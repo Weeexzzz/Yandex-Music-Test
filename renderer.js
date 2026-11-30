@@ -162,11 +162,11 @@
       fontFileFormat: '',
       languageFile: '',
       languageName: '',
-      actionPlacement: 'split',
+      actionPlacement: 'controls',
       actionOrder: 'like-first',
       visualizerMode: 'bars',
       settingsCategory: 'all',
-      playerLayout: { cover: true, title: true, artist: true, progress: true, controls: true, volume: true, like: true, dislike: true, shuffle: true, repeat: true },
+      playerLayout: { cover: true, title: true, artist: true, progress: true, controls: true, volume: true, like: true, dislike: true, shuffle: true, repeat: true, eq: true },
       miniLayout: { cover: true, title: true, artist: true, controls: true, progress: true },
       miniPlayerEnabled: false,
       miniPlayerAlwaysOnTop: true,
@@ -240,11 +240,14 @@
     queueSource: [],
     preloaded: null,
     preloadedMap: new Map(),
+    preloadPending: new Map(),
+    audioNextReadyId: null,
     crossfading: false,
     crossfadeTimer: null,
     previewNotified: new Set(),
     waveAutoLoadNextAt: 0,
     waveAutoLoadFailures: 0,
+    waveAutoLoadInFlight: false,
     sleepUntil: 0,
     censorIds: new Set(),
     censorMap: {},
@@ -390,6 +393,29 @@
       Math.round(channel * (1 - ratio) + target[index] * ratio)).join(', ') + ')';
   }
 
+  function relativeLuminance(rgbString) {
+    const channels = String(rgbString || '').split(',').map((value) => {
+      const channel = Math.min(1, Math.max(0, Number(value) / 255));
+      return channel <= 0.03928 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+  }
+
+  function contrastRatio(first, second) {
+    const a = relativeLuminance(first);
+    const b = relativeLuminance(second);
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  }
+
+  function readableInk(bgRgb, preferredRgb) {
+    const light = preferredRgb && contrastRatio(preferredRgb, bgRgb) >= 4.5
+      ? preferredRgb
+      : '245, 245, 245';
+    const dark = '11, 9, 17';
+    if (contrastRatio(light, bgRgb) >= contrastRatio(dark, bgRgb)) return light;
+    return dark;
+  }
+
   function updateRangeFill(input) {
     if (!input || input.type !== 'range') return;
     const min = Number(input.min || 0);
@@ -522,26 +548,40 @@
 
     const textColor = colors.text || s.textColor || (mode === 'light' ? '#17121f' : '#f8f4f7');
     const textRgb = colorToRgb(textColor, '248, 244, 247');
-    root.style.setProperty('--color-text', textColor);
-    root.style.setProperty('--color-text-muted', colors.textMuted || 'rgba(' + textRgb + ', 0.64)');
+    const bgRgb = colorToRgb(colors.player || colors.surface || colors.backgroundAlt || colors.background || tint, tint);
+    const safeTextRgb = readableInk(bgRgb, textRgb);
+    const safeTextColor = 'rgb(' + safeTextRgb + ')';
+    const requestedMuted = colors.textMuted || 'rgba(' + textRgb + ', 0.64)';
+    const mutedRgb = colorToRgb(requestedMuted, safeTextRgb);
+    const muted = contrastRatio(mutedRgb, bgRgb) >= 2.6 ? requestedMuted : 'rgba(' + safeTextRgb + ', 0.68)';
+    const faint = 'rgba(' + safeTextRgb + ', 0.48)';
+    const isDarkInk = safeTextRgb === '11, 9, 17';
+    root.style.setProperty('--color-text', safeTextColor);
+    root.style.setProperty('--color-text-muted', muted);
     root.style.setProperty('--color-bg', colors.background || '#0b0911');
     root.style.setProperty('--color-bg-alt', colors.backgroundAlt || '#17111f');
     root.style.setProperty('--color-surface', colors.surface || 'rgba(22, 20, 30, 0.58)');
     root.style.setProperty('--color-surface-alt', colors.surfaceAlt || 'rgba(27, 24, 36, 0.84)');
-    root.style.setProperty('--color-border', colors.border || 'rgba(255, 255, 255, 0.10)');
+    root.style.setProperty('--color-border', colors.border || (isDarkInk ? 'rgba(0, 0, 0, 0.14)' : 'rgba(255, 255, 255, 0.12)'));
     root.style.setProperty('--color-sidebar', colors.sidebar || 'rgba(255, 255, 255, 0.03)');
     root.style.setProperty('--color-sidebar-button', colors.sidebarButton || 'transparent');
-    root.style.setProperty('--color-sidebar-button-hover', colors.sidebarButtonHover || 'rgba(255, 255, 255, 0.08)');
+    root.style.setProperty('--color-sidebar-button-hover', colors.sidebarButtonHover || (isDarkInk ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.09)'));
     root.style.setProperty('--color-sidebar-button-active', colors.sidebarButtonActive || accent);
     root.style.setProperty('--color-player', colors.player || '#14121c');
-    root.style.setProperty('--color-player-text', colors.playerText || textColor);
+    root.style.setProperty('--color-player-text', safeTextColor);
     root.style.setProperty('--color-lyrics-bg', colors.lyricsBg || 'rgba(255, 255, 255, 0.04)');
-    root.style.setProperty('--color-lyrics-text', colors.lyricsText || 'rgba(' + textRgb + ', 0.38)');
+    root.style.setProperty('--color-lyrics-text', faint);
     root.style.setProperty('--color-lyrics-active', colors.lyricsActive || accent);
-    root.style.setProperty('--ink', textColor);
-    root.style.setProperty('--text-rgb', textRgb);
-    root.style.setProperty('--muted', colors.textMuted || 'rgba(' + textRgb + ', 0.64)');
-    root.style.setProperty('--muted-2', 'rgba(' + textRgb + ', 0.44)');
+    root.style.setProperty('--ink', safeTextColor);
+    root.style.setProperty('--text-rgb', safeTextRgb);
+    root.style.setProperty('--muted', muted);
+    root.style.setProperty('--muted-2', faint);
+    root.style.setProperty('--contrast-ink', safeTextColor);
+    root.style.setProperty('--contrast-muted', muted);
+    root.style.setProperty('--contrast-faint', faint);
+    root.style.setProperty('--contrast-hover', isDarkInk ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.10)');
+    root.style.setProperty('--contrast-border', isDarkInk ? 'rgba(0, 0, 0, 0.14)' : 'rgba(255, 255, 255, 0.14)');
+    root.style.setProperty('--contrast-track', isDarkInk ? 'rgba(0, 0, 0, 0.18)' : 'rgba(255, 255, 255, 0.16)');
     const fontStack = s.textFontFamily
       ? String(s.textFontFamily)
       : '"Segoe UI Variable Display", "Segoe UI", Roboto, Arial, sans-serif';
@@ -580,7 +620,8 @@
      ['artist', '#player-artist', 'hide-player-artist'], ['progress', '.progress-row', 'hide-player-progress'],
      ['controls', '.player-controls', 'hide-player-controls'], ['volume', '.volume-wrap', 'hide-player-volume'],
      ['like', '.action-like', 'hide-player-like'], ['dislike', '.action-dislike', 'hide-player-dislike'],
-     ['shuffle', '#shuffle-button', 'hide-player-shuffle'], ['repeat', '#repeat-button', 'hide-player-repeat']]
+     ['shuffle', '#shuffle-button', 'hide-player-shuffle'], ['repeat', '#repeat-button', 'hide-player-repeat'],
+      ['eq', '#player-eq', 'hide-player-eq']]
       .forEach(([key, selector, className]) => {
         const visible = layout[key] !== false;
         document.body.classList.toggle(className, !visible);
@@ -594,18 +635,13 @@
       left: $('#player-actions-left'),
     };
     const actions = $$('[data-player-action]');
-    if (s.actionPlacement === 'split' && actionHosts.left && actionHosts.right) {
-      actions.forEach((button) => {
-        const host = button.dataset.playerAction === 'like' ? actionHosts.right : actionHosts.left;
-        host.appendChild(button);
-      });
-    } else {
-      const target = actionHosts[s.actionPlacement] || actionHosts.right;
-      if (target) {
-        const order = s.actionOrder === 'dislike-first' ? ['dislike', 'like'] : ['like', 'dislike'];
-        actions.sort((a, b) => order.indexOf(a.dataset.playerAction) - order.indexOf(b.dataset.playerAction));
-        actions.forEach((button) => target.appendChild(button));
-      }
+    // Старый режим «по краям» больше не используется: лайк всегда в центре.
+    const placement = s.actionPlacement === 'split' ? 'controls' : s.actionPlacement;
+    const target = actionHosts[placement] || actionHosts.controls;
+    if (target) {
+      const order = s.actionOrder === 'dislike-first' ? ['dislike', 'like'] : ['like', 'dislike'];
+      actions.sort((a, b) => order.indexOf(a.dataset.playerAction) - order.indexOf(b.dataset.playerAction));
+      actions.forEach((button) => target.appendChild(button));
     }
 
     const fit = ['cover', 'contain', 'stretch', 'tile', 'custom'].includes(s.wallpaperFit) ? s.wallpaperFit : 'cover';
@@ -796,6 +832,21 @@
     if (sideArtist) sideArtist.textContent = track.artist || 'Неизвестный исполнитель';
   }
 
+  function syncCurrentRow(forcePlaying) {
+    const id = state.current && String(state.current.id);
+    $$('#view .track-row[data-track-id]').forEach((row) => {
+      const isCurrent = Boolean(id) && String(row.dataset.trackId) === id;
+      const isPlaying = isCurrent && (forcePlaying === undefined ? !audio.paused : Boolean(forcePlaying));
+      row.classList.toggle('is-current', isCurrent);
+      row.classList.toggle('is-playing', isPlaying);
+      row.setAttribute('aria-current', isCurrent ? 'true' : 'false');
+      const title = row.querySelector('.row-title');
+      if (title) title.classList.toggle('is-current', isCurrent);
+      const play = row.querySelector('.row-play');
+      if (play) play.innerHTML = isPlaying ? icon('pause') : icon('play');
+    });
+  }
+
   function setQueue(track, list, keepOrder) {
     const source = Array.isArray(list) ? list.filter((item) => item && item.id) : [];
     state.queueSource = source.slice();
@@ -816,8 +867,13 @@
       state.queueSource = [track];
       state.queueIndex = 0;
     }
-    state.preloaded = null;
-    state.preloadedMap.clear();
+    // Сохраняем уже полученные потоки для треков, которые остались в новой очереди:
+    // это убирает повторный запрос и щелчок при кроссфейде.
+    const allowed = new Set(state.queue.map((item) => String(item.id)));
+    for (const key of Array.from(state.preloadedMap.keys())) {
+      if (!allowed.has(key)) state.preloadedMap.delete(key);
+    }
+    if (state.preloaded && !allowed.has(String(state.preloaded.id))) state.preloaded = null;
   }
 
   function savePlayback() {
@@ -841,6 +897,7 @@
     state.queueIndex = Math.min(Math.max(0, Number(saved.queueIndex) || 0), state.queue.length - 1);
     state.current = state.queue[state.queueIndex] || saved.current;
     updatePlayer(state.current);
+    syncCurrentRow(false);
     const position = Math.max(0, Number(saved.position) || 0);
     try {
       const source = await resolveAudioSource(state.current);
@@ -927,9 +984,12 @@
       clearInterval(state.crossfadeTimer);
       state.crossfadeTimer = null;
     }
+    const wasFading = state.crossfading;
     state.crossfading = false;
     audioNext.pause();
     audioNext.removeAttribute('src');
+    state.audioNextReadyId = null;
+    if (wasFading) setOutputVolume(currentVolume());
   }
 
   function applyAudioSettings() {
@@ -937,7 +997,7 @@
     audio.playbackRate = Number.isFinite(speed) && speed > 0 ? Math.min(3, Math.max(0.25, speed)) : 1;
     audioNext.playbackRate = audio.playbackRate;
     setOutputVolume(currentVolume());
-    audioNext.volume = currentVolume();
+    if (!state.crossfading) audioNext.volume = currentVolume();
   }
 
   function applyEqualizerSettings() {
@@ -982,7 +1042,11 @@
     }
     const replacement = replacementUrl(track);
     if (replacement) return replacement;
-    const cached = state.preloadedMap.get(String(track.id));
+    const key = String(track.id);
+    if (state.preloadPending.has(key)) {
+      await state.preloadPending.get(key).catch(() => null);
+    }
+    const cached = state.preloadedMap.get(key);
     if (cached) {
       state.preloadedMap.delete(String(track.id));
       return cached;
@@ -1004,32 +1068,71 @@
     return result.stream.url;
   }
 
-  // В «Моей волне» держим под рукой всегда пять следующих треков,
-  // независимо от переключателя обычной предзагрузки.
+  function primeAudioNext(id, url) {
+    if (!url || (state.audioNextReadyId === String(id) && audioNext.src === url)) return;
+    audioNext.pause();
+    audioNext.removeAttribute('src');
+    audioNext.src = url;
+    audioNext.preload = 'auto';
+    audioNext.load();
+    audioNext.currentTime = 0;
+    if (!state.crossfading) audioNext.volume = currentVolume();
+    state.audioNextReadyId = String(id);
+  }
+
+  // «Моя волна» всегда держит пять следующих треков; обычный режим — один.
+  // Следующий трек не только получает ссылку, но и начинает буферизоваться
+  // в audio-next, чтобы кроссфейд не начинался с нуля.
   async function preloadNextTrack() {
-    if (!state.queue.length) return;
+    if (!state.queue.length || !state.current) return;
     const isWave = state.view === 'home' || state.myWave.some((item) => String(item.id) === String(state.current && state.current.id));
+    if (!isWave && state.settings.preloadNext === false) return;
     const count = isWave ? 5 : 1;
-    if (!count) return;
-    const source = state.queueSource.length ? state.queueSource : state.queue;
-    const currentIndex = source.findIndex((item) => String(item.id) === String(state.current && state.current.id));
-    const start = currentIndex >= 0 ? currentIndex + 1 : state.queueIndex + 1;
+    const start = state.queueIndex + 1;
+    const next = state.queue[start % state.queue.length];
     const jobs = [];
     for (let offset = 0; offset < count && jobs.length < count; offset += 1) {
-      const track = source[(start + offset) % source.length];
-      if (!track || track.localPath || String(track.id) === String(state.current && state.current.id)) continue;
+      const track = state.queue[(start + offset) % state.queue.length];
+      if (!track || track.localPath || String(track.id) === String(state.current.id)) continue;
       const key = String(track.id);
-      if (state.preloadedMap.has(key)) continue;
-      jobs.push((async () => {
+      const shouldPrime = Boolean(next && String(next.id) === key);
+      if (state.preloadedMap.has(key)) {
+        if (shouldPrime) primeAudioNext(key, state.preloadedMap.get(key));
+        continue;
+      }
+      if (state.preloadPending.has(key)) {
+        jobs.push(state.preloadPending.get(key).then((url) => {
+          if (url && shouldPrime) primeAudioNext(key, url);
+        }).catch(() => {}));
+        continue;
+      }
+      const job = (async () => {
         const replacement = replacementUrl(track);
-        if (replacement) { state.preloadedMap.set(key, replacement); return; }
+        if (replacement) {
+          state.preloadedMap.set(key, replacement);
+          if (shouldPrime) primeAudioNext(key, replacement);
+          return replacement;
+        }
         try {
           const result = await api.getStream({ trackId: track.id, quality: state.settings.quality || 'hq' });
-          if (result.ok) state.preloadedMap.set(key, result.stream.url);
+          if (result.ok) {
+            state.preloadedMap.set(key, result.stream.url);
+            if (shouldPrime) primeAudioNext(key, result.stream.url);
+            return result.stream.url;
+          }
         } catch (_) {}
-      })());
+        return null;
+      })();
+      state.preloadPending.set(key, job);
+      jobs.push(job.finally(() => {
+        if (state.preloadPending.get(key) === job) state.preloadPending.delete(key);
+      }));
     }
     await Promise.all(jobs);
+    const allowed = new Set(state.queue.map((item) => String(item.id)));
+    for (const key of Array.from(state.preloadedMap.keys())) {
+      if (!allowed.has(key)) state.preloadedMap.delete(key);
+    }
     while (state.preloadedMap.size > 12) {
       const oldest = state.preloadedMap.keys().next().value;
       state.preloadedMap.delete(oldest);
@@ -1055,6 +1158,7 @@
     setQueue(track, list, list === state.queue || opts.keepOrder);
     state.current = track;
     updatePlayer(track);
+    syncCurrentRow(false);
     setPlayingUi(false);
     applyAudioSettings();
     if (!opts.silent) toast('Загружаю «' + track.title + '»…');
@@ -1063,6 +1167,7 @@
       if (request !== playRequest) return;
       audio.src = source;
       await audio.play();
+      syncCurrentRow(true);
       notifyTrack(true);
       savePlayback();
       preloadNextTrack();
@@ -1095,6 +1200,7 @@
       return;
     }
     state.queueIndex = index;
+    syncCurrentRow(false);
     const track = state.queue[index];
     if (state.hooks.beforeNext) state.hooks.beforeNext(track, reason);
     playTrack(track, state.queue, { keepOrder: true, silent: reason === 'crossfade' || reason === 'together' });
@@ -1118,54 +1224,89 @@
       }
       cancelCrossfade();
       applyAudioSettings();
+      if (state.current && audio.paused) audio.play().catch(() => {});
     };
 
-    resolveAudioSource(incoming).then((source) => {
-      if (!state.crossfading || request !== playRequest) return;
-      audioNext.src = source;
-      audioNext.currentTime = 0;
-      audioNext.volume = 0;
-      audioNext.play().then(() => {
+    const beginFade = () => {
+      if (!state.crossfading || request !== playRequest) { abort(); return; }
+      const start = performance.now();
+      state.crossfadeTimer = setInterval(() => {
         if (!state.crossfading || request !== playRequest) { abort(); return; }
-        const start = performance.now();
-        state.crossfadeTimer = setInterval(() => {
-          if (!state.crossfading || request !== playRequest) { abort(); return; }
-          const progress = Math.min(1, (performance.now() - start) / (duration * 1000));
-          setOutputVolume(from * (1 - progress));
-          audioNext.volume = from * progress;
-          if (progress < 1) return;
-          if (state.crossfadeTimer) {
-            clearInterval(state.crossfadeTimer);
-            state.crossfadeTimer = null;
-          }
-          const position = audioNext.currentTime;
-          const url = audioNext.src;
-          audio.pause();
-          audioNext.pause();
-          audioNext.removeAttribute('src');
-          setOutputVolume(from);
+        const progress = Math.min(1, (performance.now() - start) / (duration * 1000));
+        setOutputVolume(from * (1 - progress));
+        audioNext.volume = from * progress;
+        if (progress < 1) return;
+        if (state.crossfadeTimer) {
+          clearInterval(state.crossfadeTimer);
+          state.crossfadeTimer = null;
+        }
 
-          const swap = () => {
-            audio.src = url;
-            if (position > 0 && audio.duration && position / 1000 < audio.duration - 1) audio.currentTime = position / 1000;
+        const position = audioNext.currentTime;
+        const url = audioNext.src;
+        let swapped = false;
+
+        // Основной элемент загружается и запускается, пока audioNext ещё звучит.
+        // Пауза и сброс audioNext происходят только после успешного play().
+        setOutputVolume(0);
+        audio.src = url;
+        audio.load();
+
+        const finish = () => {
+          if (swapped || !state.crossfading || request !== playRequest) return;
+          if (!audio.duration || !Number.isFinite(audio.duration)) return;
+          swapped = true;
+
+          if (position > 0) {
+            audio.currentTime = Math.min(position, Math.max(0, audio.duration - 0.25));
+          }
+
+          audio.play().then(() => {
+            audioNext.pause();
+            audioNext.removeAttribute('src');
+            state.audioNextReadyId = null;
+            setOutputVolume(from);
+
             state.crossfading = false;
             state.queueIndex = index;
             state.current = incoming;
             updatePlayer(incoming);
-            audio.play().then(() => {
-              notifyTrack(true);
-              savePlayback();
-              preloadNextTrack();
-            }).catch(() => { setPlayingUi(false); });
-          };
-          if (audio.readyState >= 1) swap();
-          else {
-            audio.addEventListener('loadedmetadata', swap, { once: true });
-            setTimeout(() => { if (state.crossfading) swap(); }, 4000);
-          }
-        }, 60);
-      }).catch(abort);
-    }).catch(abort);
+            syncCurrentRow(true);
+            notifyTrack(true);
+            savePlayback();
+            preloadNextTrack();
+          }).catch(() => {
+            audioNext.volume = from;
+            audioNext.play().catch(() => {});
+            abort();
+          });
+        };
+
+        if (audio.readyState >= 1 && Number.isFinite(audio.duration)) finish();
+        else {
+          audio.addEventListener('canplay', finish, { once: true });
+          audio.addEventListener('loadedmetadata', finish, { once: true });
+          setTimeout(() => { if (state.crossfading) finish(); }, 4000);
+        }
+      }, 60);
+    };
+
+    const playIncoming = (source) => {
+      if (!state.crossfading || request !== playRequest) return;
+      audioNext.src = source;
+      audioNext.currentTime = 0;
+      audioNext.volume = 0;
+      state.audioNextReadyId = String(incoming.id);
+      audioNext.play().then(beginFade).catch(abort);
+    };
+
+    if (state.audioNextReadyId === String(incoming.id) && audioNext.src) {
+      audioNext.currentTime = 0;
+      audioNext.volume = 0;
+      audioNext.play().then(beginFade).catch(abort);
+      return;
+    }
+
+    resolveAudioSource(incoming).then(playIncoming).catch(abort);
   }
 
   async function downloadTrack(track) {
@@ -1268,19 +1409,26 @@
 
   function trackRow(track, index, listName) {
     const favorite = isFavorite(track);
-    const playing = state.current && String(state.current.id) === String(track.id);
-    return '<div class="track-row' + (playing ? ' is-playing' : '') + '" data-track-id="' + escapeAttr(track.id) + '">' +
-      '<button type="button" class="row-play" data-action="play" data-track-id="' + escapeAttr(track.id) + '" data-list="' + escapeAttr(listName) + '" aria-label="Играть">' + (playing && !audio.paused ? icon('pause') : icon('play')) + '</button>' +
+    const current = Boolean(state.current && String(state.current.id) === String(track.id));
+    const playing = current && !audio.paused;
+    const waveRow = listName === 'wave' || listName === 'home';
+    return '<div class="track-row' +
+      (current ? ' is-current' : '') + (playing ? ' is-playing' : '') +
+      (waveRow ? ' is-wave-row no-actions' : '') +
+      '" data-track-id="' + escapeAttr(track.id) + '">' +
+      '<button type="button" class="row-play" data-action="play" data-track-id="' + escapeAttr(track.id) + '" data-list="' + escapeAttr(listName) + '" aria-label="Играть">' + (playing ? icon('pause') : icon('play')) + '</button>' +
       '<div style="display:flex;align-items:center;gap:10px;min-width:0">' +
       '<div class="row-cover" style="' + coverStyle(track.cover) + '"></div>' +
-      '<div class="row-copy"><div class="row-title">' + escapeHtml(track.title) + '</div><div class="row-artist">' + escapeHtml(track.artist) + '</div></div>' +
+      '<div class="row-copy"><div class="row-title' + (current ? ' is-current' : '') + '">' + escapeHtml(track.title) + '</div><div class="row-artist">' + escapeHtml(track.artist) + '</div></div>' +
       '</div>' +
       '<div class="row-album">' + escapeHtml(track.album || '—') + '</div>' +
       '<div class="row-time">' + formatTime(track.duration) + '</div>' +
-      '<div class="row-actions">' +
-      '<button type="button" class="icon-button' + (favorite ? ' is-active' : '') + '" data-action="like" data-track-id="' + escapeAttr(track.id) + '" data-list="' + escapeAttr(listName || 'wave') + '" aria-label="В любимое">' + (favorite ? icon('heartFill') : icon('heart')) + '</button>' +
-      '<button type="button" class="icon-button" data-action="download" data-track-id="' + escapeAttr(track.id) + '" data-list="' + escapeAttr(listName || 'wave') + '" aria-label="Скачать">' + icon('download') + '</button>' +
-      '</div></div>';
+      (waveRow ? '' :
+        '<div class="row-actions">' +
+        '<button type="button" class="icon-button' + (favorite ? ' is-active' : '') + '" data-action="like" data-track-id="' + escapeAttr(track.id) + '" data-list="' + escapeAttr(listName || 'wave') + '" aria-label="В любимое">' + (favorite ? icon('heartFill') : icon('heart')) + '</button>' +
+        '<button type="button" class="icon-button" data-action="download" data-track-id="' + escapeAttr(track.id) + '" data-list="' + escapeAttr(listName || 'wave') + '" aria-label="Скачать">' + icon('download') + '</button>' +
+        '</div>') +
+      '</div>';
   }
 
   function listForName(name) {
@@ -1317,8 +1465,6 @@
       (state.loadingHome ? 'Подбираю треки…' : tracks.length + ' треков · ' + (state.guest ? 'гостевой режим, превью треков' : 'рекомендации и вся ваша музыка')) + '</p></div>' +
       '<div class="action-row" style="margin-top:0">' +
       (tracks.length ? '<button type="button" class="primary-button" data-action="play" data-track-id="' + escapeAttr(tracks[0].id) + '" data-list="wave">' + icon('play') + ' Слушать волну</button>' : '') +
-      '<button type="button" class="small-button" data-action="refresh-wave">Обновить</button>' +
-      '<button type="button" class="small-button" data-action="more-wave"' + (state.waveMoreLoading ? ' disabled' : '') + '>' + (state.waveMoreLoading ? 'Добавляю…' : 'Продолжить волну') + '</button>' +
       '</div></div>' +
       (visible.length ? '<div class="track-list">' + visible.map((track, index) => trackRow(track, index, 'wave')).join('') + '</div>' :
         emptyState({ icon: icon('note'), title: 'meoWWave пока пуст', text: 'Попробуйте обновить приложение или поискать музыку вручную.' })) +
@@ -1557,6 +1703,7 @@
       if (state.hooks.afterRender) state.hooks.afterRender(state.view, view);
       applyTranslations(view);
       paintRanges(view);
+      syncCurrentRow();
       return;
     }
     if (state.view === 'home') renderHome();
@@ -1567,6 +1714,7 @@
     if (state.hooks.afterRender) state.hooks.afterRender(state.view, view);
     applyTranslations(view);
     paintRanges(view);
+    syncCurrentRow();
   }
 
   /* ------------------------------------------------------------------ */
@@ -1577,6 +1725,8 @@
     if (!state.authed && !state.guest) return;
     state.loadingHome = true;
     state.waveVisible = 100;
+    state.waveAutoLoadNextAt = 0;
+    state.waveAutoLoadFailures = 0;
     renderCurrentView();
     try {
       const wave = await api.getMyWave();
@@ -1591,8 +1741,8 @@
   async function loadMoreWave() {
     if ((!state.authed && !state.guest) || state.waveMoreLoading) return;
     state.waveMoreLoading = true;
-    renderCurrentView();
     try {
+      renderCurrentView();
       const result = await api.getWaveMore();
       if (result.ok && result.tracks.length) {
         const known = new Set(state.myWave.map((track) => String(track.id)));
@@ -1611,13 +1761,14 @@
       }
     } catch (error) {
       toast(error.message || 'Не удалось продолжить волну', true);
+    } finally {
+      state.waveMoreLoading = false;
+      renderCurrentView();
     }
-    state.waveMoreLoading = false;
-    renderCurrentView();
   }
 
-  // Когда в волне остаётся предпоследний трек, тихо догружаем ещё пять,
-  // чтобы очередь не обрывалась. Текущее воспроизведение не трогаем.
+  // Заранее догружаем волну, пока в очереди осталось около десятка треков,
+  // чтобы она не обрывалась. Текущее воспроизведение не трогаем.
   async function autoAppendWaveMoreIfNeeded() {
     if ((!state.authed && !state.guest) || state.waveAutoLoadInFlight || state.waveMoreLoading) return;
     if (Date.now() < state.waveAutoLoadNextAt) return;
@@ -1627,7 +1778,8 @@
       state.queue.some((track) => state.myWave.some((wave) => String(wave.id) === String(track.id)));
     if (!isWaveContext) return;
     const length = state.queue.length;
-    if (length >= 2 && state.queueIndex !== length - 2) return;
+    // Догружаем заранее, а не только на предпоследнем треке.
+    if (length >= 2 && state.queueIndex < length - 8) return;
     state.waveAutoLoadInFlight = true;
     const fail = () => {
       state.waveAutoLoadFailures += 1;
@@ -2112,7 +2264,7 @@
       const volume = Number(event.target.value);
       state.settings.volume = volume;
       setOutputVolume(volume / 100);
-      audioNext.volume = currentVolume();
+      if (!state.crossfading) audioNext.volume = currentVolume();
       updateRangeFill(event.target);
       scheduleSettingsSave();
     });
@@ -2126,8 +2278,8 @@
     });
     updateRangeFill($('#progress'));
 
-    audio.addEventListener('play', () => setPlayingUi(true));
-    audio.addEventListener('pause', () => setPlayingUi(false));
+    audio.addEventListener('play', () => { setPlayingUi(true); syncCurrentRow(true); });
+    audio.addEventListener('pause', () => { setPlayingUi(false); syncCurrentRow(false); });
     audio.addEventListener('timeupdate', () => {
       const current = $('#time-current');
       const total = $('#time-total');
@@ -2147,7 +2299,6 @@
       }
       if (state.hooks.timeupdate) state.hooks.timeupdate(audio.currentTime * 1000);
       if (Date.now() >= state.waveAutoLoadNextAt) {
-        state.waveAutoLoadNextAt = Date.now() + 2000;
         autoAppendWaveMoreIfNeeded();
       }
       recordStats();
@@ -2452,6 +2603,7 @@
     login, logout, enterGuest, closeDeviceModal, downloadTrack, toggleFavorite, toggleDislike, scheduleSettingsSave,
     allThemePresets, applyThemePreset, saveThemePreset, deleteThemePreset, applyUserFont,
     paintRanges, onAction, bindEvents, boot,
+    syncCurrentRow, readableInk, contrastRatio, relativeLuminance,
     hooks: state.hooks,
   };
 

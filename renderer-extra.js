@@ -97,10 +97,26 @@
   app.hexToRgba = hexToRgba;
   app.rgbaToHexAlpha = rgbaToHexAlpha;
 
+  function rgbChannels(value) {
+    const text = String(value == null ? '' : value).trim();
+    const plain = /^([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)$/.exec(text);
+    if (plain) return [0, 1, 2].map((index) => clampNumber(plain[index + 1], 0, 0, 255));
+    return colorToRgb(text);
+  }
+
+  function relativeLuminance(channels) {
+    const linear = channels.map((channel) => {
+      const value = clampNumber(channel, 0, 0, 255) / 255;
+      return value <= 0.03928 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+  }
+
   /* Палитра обложки: картинка приходит из main через data URL, поэтому
      canvas в renderer не загрязняется и getImageData работает без CORS. */
   let paletteToken = 0;
   let lastPaletteCover = '';
+  let paletteAppearanceGuard = false;
 
   async function extractPalette(dataUrl) {
     const image = new Image();
@@ -145,20 +161,31 @@
     root.style.setProperty('--cover-rgb', rgb(main));
     root.style.setProperty('--cover-2-rgb', rgb(second));
     root.style.setProperty('--cover-3-rgb', rgb(third));
-    const text = textColor || '#f5f5f5';
+    const derivedTextRgb = rgb(rgbChannels(textColor || '#f5f5f5'));
+    const readable = typeof app.readableInk === 'function'
+      ? app.readableInk(rgb(main), derivedTextRgb)
+      : '';
+    const safeRgb = readable ? rgbChannels(readable)
+      : (relativeLuminance(main) > 0.42 ? [11, 11, 17] : [245, 245, 245]);
+    const safeTextRgb = rgb(safeRgb);
+    const safeText = 'rgb(' + safeTextRgb + ')';
     state.coverThemeColors = {
       accent,
+      text: safeText,
       sidebarButtonActive: accent,
       backgroundAlt: 'rgba(' + rgb(second) + ', 0.16)',
       surface: 'rgba(' + rgb(main) + ', 0.16)',
       surfaceAlt: 'rgba(' + rgb(second) + ', 0.22)',
       player: 'rgba(' + rgb(second) + ', 0.2)',
-      playerText: text,
+      playerText: safeText,
+      textMuted: 'rgba(' + safeTextRgb + ', 0.62)',
+      border: 'rgba(' + safeTextRgb + ', 0.2)',
       lyricsBg: 'rgba(' + rgb(third) + ', 0.2)',
-      lyricsText: hexToRgba(text, 0.44),
+      lyricsText: 'rgba(' + safeTextRgb + ', 0.44)',
       lyricsActive: accent,
     };
-    if (state.settings.coverTheme) app.applyAppearance();
+    paletteAppearanceGuard = true;
+    try { app.applyAppearance(); } finally { paletteAppearanceGuard = false; }
     if (state.fullscreenOpen) renderFullscreen();
     if (state.view === 'lyrics') renderCurrentView();
   }
@@ -601,25 +628,53 @@
     syncLyrics(audio.currentTime * 1000);
   }
 
+  function armLyricsAutoScroll(host) {
+    if (!host || host.dataset.lyricsScrollArmed === '1') return;
+    host.dataset.lyricsScrollArmed = '1';
+    let timer = null;
+    const markScrolling = () => {
+      host.dataset.userScrolling = '1';
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        delete host.dataset.userScrolling;
+        delete host.dataset.scrolledActiveIndex;
+        syncLyrics(audio.currentTime * 1000);
+      }, 3000);
+    };
+    host.addEventListener('wheel', markScrolling, { passive: true });
+    host.addEventListener('touchstart', markScrolling, { passive: true });
+  }
+
   function syncLyrics(positionMs) {
     const lines = lyricsLines();
     if (!lines.length) return;
-    const seconds = positionMs / 1000;
+    const seconds = Number(positionMs) / 1000;
+    if (!Number.isFinite(seconds)) return;
     let active = -1;
-    lines.forEach((line, index) => {
-      if (line.time != null && line.time <= seconds + 0.15) active = index;
-    });
+    for (let index = 0; index < lines.length; index += 1) {
+      const rawTime = lines[index] && lines[index].time;
+      if (rawTime == null || rawTime === '') continue;
+      const time = Number(rawTime);
+      if (!Number.isFinite(time)) continue;
+      if (time > seconds + 0.15) break;
+      active = index;
+    }
     [$('#lyrics-lines'), $('#fs-lyrics-lines')].forEach((host) => {
       if (!host) return;
       const buttons = Array.from(host.querySelectorAll('.lyric-line, .fs-lyric-line'));
       buttons.forEach((button, index) => button.classList.toggle('is-active', index === active));
-      if (host.dataset.activeIndex === String(active)) return;
-      host.dataset.activeIndex = String(active);
-      if (active >= 0 && buttons[active] && !host.dataset.userScrolling) {
-        const node = buttons[active];
-        const top = node.offsetTop - host.clientHeight / 2 + node.clientHeight / 2;
-        host.scrollTo({ top: Math.max(0, top), behavior: state.settings.animations === false ? 'auto' : 'smooth' });
+      if (host.dataset.userScrolling) {
+        host.dataset.scrolledActiveIndex = String(active);
+        return;
       }
+      if (host.dataset.scrolledActiveIndex === String(active)) return;
+      host.dataset.scrolledActiveIndex = String(active);
+      if (active < 0 || !buttons[active]) return;
+      const hostBox = host.getBoundingClientRect();
+      const nodeBox = buttons[active].getBoundingClientRect();
+      const top = nodeBox.top - hostBox.top + host.scrollTop - host.clientHeight / 2 + nodeBox.height / 2;
+      host.scrollTo({ top: Math.max(0, top), behavior: state.settings.animations === false ? 'auto' : 'smooth' });
     });
   }
 
@@ -916,7 +971,8 @@
       '<option value="' + escapeAttr(id) + '"' + (s.themePreset === id ? ' selected' : '') + '>' +
       escapeHtml(presetList[id].label || id) + '</option>').join('');
     const layoutKeys = [['cover', 'Обложка'], ['title', 'Название'], ['artist', 'Исполнитель'], ['progress', 'Прогресс'],
-      ['shuffle', 'Перемешивание'], ['repeat', 'Повтор'], ['volume', 'Громкость'], ['like', 'Лайк'], ['dislike', 'Дизлайк']];
+      ['shuffle', 'Перемешивание'], ['repeat', 'Повтор'], ['eq', 'Эквалайзер'], ['volume', 'Громкость'],
+      ['like', 'Лайк'], ['dislike', 'Дизлайк']];
     const layoutToggles = layoutKeys.map(([key, label]) => '<label class="chip-toggle" title="Показать или скрыть: ' + escapeAttr(label) + '">' +
       '<input type="checkbox" data-layout="' + key + '"' + (s.playerLayout && s.playerLayout[key] !== false ? ' checked' : '') + '> ' + label + '</label>').join('');
     const eqBands = Array.isArray(s.equalizerBands) ? s.equalizerBands : EQ_PRESETS.flat;
@@ -1106,32 +1162,9 @@
       }
       markAi(element, policy);
     });
-    if (name === 'home') addWaveFeedback(root);
-  }
-
-  function addWaveFeedback(root) {
-    const row = root.querySelector('.wave-page .action-row');
-    if (!row || !state.current || row.querySelector('.wave-feedback')) return;
-    const group = document.createElement('span');
-    group.className = 'wave-feedback';
-    group.innerHTML = smallButton('wave-like', '♥ Нравится') + smallButton('wave-dislike', '✕ Не нравится') +
-      smallButton('wave-next', 'Дальше');
-    row.appendChild(group);
-  }
-
-  async function waveFeedback(type) {
-    if (!state.current) return;
-    if (!state.authed && state.guest) {
-      toast(type === 'like' ? 'Лайк сохранён локально'
-        : type === 'dislike' ? 'Дизлайк сохранён локально' : 'Трек пропущен');
-      return;
-    }
-    const result = await api.waveFeedback({ trackId: state.current.id, type, totalPlayedSeconds: audio.currentTime });
-    if (result && result.ok) {
-      toast(type === 'like' ? 'Лайк отправлен в волну' : type === 'dislike' ? 'Дизлайк отправлен в волну' : 'Сигнал отправлен');
-    } else {
-      toast((result && result.error) || 'Не удалось отправить отклик', true);
-    }
+    armLyricsAutoScroll($('#lyrics-lines'));
+    armLyricsAutoScroll($('#fs-lyrics-lines'));
+    if (typeof app.syncCurrentRow === 'function') app.syncCurrentRow();
   }
 
   /* ------------------------------------------------------------------ */
@@ -1482,7 +1515,7 @@
     if (action === 'open-stats') { state.view = 'stats'; app.setActiveNav(''); renderCurrentView(); return true; }
     if (action === 'stats-reset') { localStorage.removeItem('volna:stats'); renderCurrentView(); return true; }
     if (action === 'player-layout-reset') {
-      state.settings.playerLayout = { cover: true, title: true, artist: true, progress: true, shuffle: true, repeat: true, volume: true, like: true, dislike: true };
+      state.settings.playerLayout = { cover: true, title: true, artist: true, progress: true, shuffle: true, repeat: true, eq: true, volume: true, like: true, dislike: true };
       scheduleSettingsSave();
       applyAppearance();
       renderCurrentView();
@@ -1527,9 +1560,6 @@
       return true;
     }
     if (action === 'together-open-log') { api.openLog((state.together.status && state.together.status.logPath) || ''); return true; }
-    if (action === 'wave-like') { toggleFavorite(state.current); waveFeedback('like'); return true; }
-    if (action === 'wave-dislike') { toggleDislike(state.current); waveFeedback('dislike'); return true; }
-    if (action === 'wave-next') { waveFeedback('skip'); playNext(1); return true; }
     return false;
   }
 
@@ -1590,6 +1620,7 @@
         '<button type="button" class="fs-lyric-line" data-index="' + index + '" style="--i:' + Math.min(index, 18) + '"' +
         (line.time != null ? ' data-time="' + line.time + '"' : '') + '>' + escapeHtml(line.text) + '</button>').join('')
       : '<p class="fs-lyrics-empty">' + escapeHtml(state.lyricsError || 'Текст появится для текущей песни') + '</p>';
+    armLyricsAutoScroll(host);
     syncLyrics(audio.currentTime * 1000);
   }
 
@@ -1727,9 +1758,11 @@
 
   state.hooks.trackChange = (track, playing) => {
     applyCoverPalette(track);
-    state.lyrics = null;
-    state.lyricsTrack = null;
-    state.geniusSong = null;
+    if (String(state.lyricsTrack || '') !== String(track && track.id || '')) {
+      state.lyrics = null;
+      state.lyricsTrack = null;
+      state.geniusSong = null;
+    }
     if (state.fullscreenOpen) {
       renderFullscreen();
       renderLyricsOverlay();
@@ -1765,7 +1798,8 @@
 
   state.hooks.appearance = () => {
     applyTranslations(document);
-    if (state.current && state.current.cover !== lastPaletteCover) {
+    syncEqVisibility();
+    if (!paletteAppearanceGuard && state.current && state.current.cover !== lastPaletteCover) {
       applyCoverPalette(state.current);
     }
     $$('[data-layout]', view).forEach((input) => {
@@ -1863,6 +1897,20 @@
   if (badge) badge.addEventListener('click', () => switchView('together'));
 
   bindFullscreenEvents();
+
+  function syncEqVisibility() {
+    const button = $('#player-eq');
+    if (!button) return;
+    const layout = state.settings.playerLayout || {};
+    button.style.display = layout.eq === false ? 'none' : '';
+  }
+
+  const eqButton = $('#player-eq');
+  if (eqButton) eqButton.addEventListener('click', () => {
+    switchView('settings');
+    handleAction('settings-jump', { dataset: { category: 'audio' } });
+  });
+  syncEqVisibility();
 
   if (api.reportError) {
     const reported = new Map();

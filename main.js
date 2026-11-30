@@ -463,6 +463,7 @@ async function getLikedTracks() {
 
 let waveSessionId = null;
 let waveBatchId = null;
+let waveSessionQueue = [];
 let guestWaveSession = { batchId: null, radioSessionId: null, seen: new Set() };
 let waveMoreCache = null;
 
@@ -517,10 +518,11 @@ async function fetchWaveRecommendations(batches, limit) {
   const collect = (raw) => {
     if (tracks.length >= wanted) return;
     const track = normalizeTrack(raw && raw.track ? raw.track : raw);
-    if (track && track.id && !seen.has(String(track.id))) {
-      seen.add(String(track.id));
-      tracks.push(track);
-    }
+    const id = String(track && track.id || '');
+    if (!id || seen.has(id)) return;
+    seen.add(id);
+    if (!waveSessionQueue.includes(id)) waveSessionQueue.push(id);
+    tracks.push(track);
   };
 
   let sessionId = waveSessionId;
@@ -533,6 +535,7 @@ async function fetchWaveRecommendations(batches, limit) {
     const session = unwrap(json) || json || {};
     sessionId = session.radioSessionId || null;
     waveBatchId = session.batchId || null;
+    waveSessionQueue = [];
     (session.sequence || []).forEach(collect);
     if (!sessionId) return tracks;
     waveSessionId = sessionId;
@@ -544,7 +547,7 @@ async function fetchWaveRecommendations(batches, limit) {
       const json = await apiFetch('/rotor/session/' + encodeURIComponent(sessionId) + '/tracks', {
         method: 'POST',
         headers,
-        body: JSON.stringify({ queue: [] }),
+        body: JSON.stringify({ queue: waveSessionQueue.slice() }),
       });
       const data = unwrap(json) || json || {};
       if (data.batchId) waveBatchId = data.batchId;
@@ -552,11 +555,14 @@ async function fetchWaveRecommendations(batches, limit) {
       if (data.terminated || data.unknownSession) {
         waveSessionId = null;
         waveBatchId = null;
+        waveSessionQueue = [];
         break;
       }
     } catch (error) {
       logOnce('wave-batch', '[volna] wave batch failed', error);
       waveSessionId = null;
+      waveBatchId = null;
+      waveSessionQueue = [];
       break;
     }
   }
@@ -1239,10 +1245,10 @@ function createWindow() {
     minHeight: 660,
     show: false,
     frame: false,
-    transparent: true,
-    backgroundColor: '#00000000',
-    roundedCorners: true,
-    hasShadow: true,
+    transparent: false,
+    backgroundColor: '#050505',
+    roundedCorners: false,
+    hasShadow: false,
     title: APP_NAME,
     icon: LOGO_PATH,
     webPreferences: {
@@ -1536,7 +1542,7 @@ require('./backend-extra.js').register({
   getUser: () => authUser,
   getWaveSession: () => waveSessionId,
   getWaveBatch: () => waveBatchId,
-  clearWaveSession: () => { waveSessionId = null; waveBatchId = null; },
+  clearWaveSession: () => { waveSessionId = null; waveBatchId = null; waveSessionQueue = []; },
   setSettingsHook: (fn) => { settingsHook = fn; },
   DEFAULT_DOWNLOADS,
   DATA_DIR: app.getPath('userData'),

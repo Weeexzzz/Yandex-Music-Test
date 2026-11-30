@@ -62,12 +62,12 @@ html, body {
   margin: 0;
   width: 100%;
   height: 100%;
-  background: transparent;
+  background: var(--color-bg, #050505);
   overflow: hidden;
 }
 
 body {
-  padding: 10px;
+  padding: 0;
   color: var(--ink);
   font-family: var(--font);
   font-size: 14px;
@@ -135,18 +135,16 @@ svg { display: block; }
 .app-shell {
   position: relative;
   z-index: 1;
-  width: 100%;
-  height: calc(100vh - 20px);
+  width: 100vw;
+  height: 100vh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-radius: var(--r-xl);
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 0;
+  border: 0;
   background:
     linear-gradient(150deg, rgba(var(--glass-tint), 0.78), rgba(10, 9, 15, 0.88));
-  box-shadow:
-    var(--shadow-lg),
-    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  box-shadow: none;
   backdrop-filter: blur(var(--glass-blur)) saturate(135%);
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(135%);
 }
@@ -1485,7 +1483,6 @@ body.no-covers .player-cover { background-image: none !important; }
   font-size: 9px; font-weight: 800;
 }
 .is-hidden-track { display: none !important; }
-.wave-feedback { display: inline-flex; gap: 6px; margin-left: 8px; }
 
 #visualizer {
   position: fixed; inset: 0; z-index: 30; width: 100vw; height: 100vh;
@@ -1658,7 +1655,7 @@ body.no-glass-blur .library-menu { backdrop-filter: none; }
 /* ------------------------------------------------------------------ */
 
 .app-shell {
-  border-color: rgba(var(--accent-rgb), 0.2);
+  border-color: transparent;
   background:
     radial-gradient(circle at 12% 4%, rgba(var(--accent-rgb), 0.12), transparent 38%),
     linear-gradient(150deg, rgba(var(--glass-tint), 0.76), rgba(var(--glass-tint), 0.9));
@@ -2168,8 +2165,8 @@ body.text-gradient .fs-lyric-line.is-active { transform: translateX(6px); }
 /* Масштаб интерфейса: трансформация с компенсацией размеров.
    В отличие от zoom на body, не ломает fixed-слои, canvas и скроллы. */
 .app-shell {
-  width: calc((100vw - 20px) / var(--ui-scale));
-  height: calc((100vh - 20px) / var(--ui-scale));
+  width: calc(100vw / var(--ui-scale));
+  height: calc(100vh / var(--ui-scale));
   transform: scale(var(--ui-scale));
   transform-origin: top left;
 }
@@ -2215,6 +2212,12 @@ body.text-gradient .fs-lyric-line.is-active { transform: translateX(6px); }
   --cover-rgb: 255, 255, 255;
   --cover-2-rgb: 235, 235, 235;
   --cover-3-rgb: 190, 190, 190;
+  --contrast-ink: var(--color-text, #f5f5f5);
+  --contrast-muted: rgba(var(--text-rgb), 0.66);
+  --contrast-faint: rgba(var(--text-rgb), 0.44);
+  --contrast-hover: rgba(var(--text-rgb), 0.1);
+  --contrast-border: rgba(var(--text-rgb), 0.16);
+  --contrast-track: rgba(var(--text-rgb), 0.2);
 }
 
 .startup-splash {
@@ -2708,4 +2711,78 @@ body, .panel-text, .setting-name, .side-title, .fs-artist, .fs-title, .device-co
   gap: 3px;
   min-width: 0;
 }
+
+/* ------------------------------------------------------------------ */
+/* Поздние переопределения: окно в край, подсветка трека, контраст      */
+/* ------------------------------------------------------------------ */
+
+.app-shell {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: hidden;
+}
+
+#lyrics-lines,
+#fs-lyrics-lines,
+.fs-lyrics-lines,
+.lyrics-player-lines {
+  position: relative;
+  overflow-x: hidden;
+}
+.lyric-line,
+.fs-lyric-line {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  white-space: normal;
+}
+
+.win-btn { color: var(--contrast-muted); }
+.win-btn:hover { background: var(--contrast-hover); color: var(--contrast-ink); }
+:root[data-theme="light"] .win-btn { color: var(--contrast-muted); }
+:root[data-theme="light"] .win-btn:hover { background: var(--contrast-hover); color: var(--contrast-ink); }
+
+.icon-button,
+.mini-button { color: var(--contrast-muted); }
+.icon-button:hover,
+.mini-button:hover { background: var(--contrast-hover); color: var(--contrast-ink); }
+
+.track-row:hover { background: var(--contrast-hover); border-color: var(--contrast-border); }
+.row-play { background: var(--contrast-hover); color: var(--contrast-ink); }
+.row-play:hover { background: var(--accent); color: var(--accent-ink); }
+
+input[type="range"]::-webkit-slider-runnable-track {
+  background: linear-gradient(90deg, var(--accent) 0 var(--fill), var(--contrast-track) var(--fill) 100%);
+}
+input[type="range"]::-moz-range-track { background: var(--contrast-track); }
+input[type="range"]::-webkit-slider-thumb,
+input[type="range"]::-moz-range-thumb { border-color: var(--contrast-ink); }
+
+.lyric-line { color: var(--contrast-muted); }
+.lyric-line:hover { color: var(--contrast-ink); background: var(--contrast-hover); }
+.lyric-line.is-active { color: var(--contrast-ink); background: var(--contrast-hover); }
+.lyrics-player-lines .lyric-line { color: var(--contrast-faint); }
+.lyrics-player-lines .lyric-line:hover,
+.lyrics-player-lines .lyric-line.is-active { color: var(--contrast-ink); }
+.fs-lyric-line { color: var(--contrast-faint); background: var(--contrast-hover); }
+.fs-lyric-line:hover { color: var(--contrast-muted); background: var(--contrast-hover); }
+.fs-lyric-line.is-active { color: var(--accent); background: var(--contrast-hover); border-color: var(--contrast-border); }
+
+.track-row.is-current,
+.track-row.is-playing {
+  background: linear-gradient(90deg, rgba(var(--accent-rgb), 0.2), rgba(var(--cover-rgb), 0.08));
+  border-color: rgba(var(--accent-rgb), 0.42);
+}
+.track-row.is-current .row-title {
+  color: var(--color-accent, var(--accent));
+  font-weight: 800;
+}
+.track-row.is-current .row-play {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.player-right { justify-content: flex-end; flex-wrap: nowrap; }
+.player-actions,
+.player-controls { justify-content: center; }
 
