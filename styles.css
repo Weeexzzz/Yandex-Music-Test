@@ -2786,3 +2786,105 @@ input[type="range"]::-moz-range-thumb { border-color: var(--contrast-ink); }
 .player-actions,
 .player-controls { justify-content: center; }
 
+/* ------------------------------------------------------------------ */
+/* Единая сетка приложения: модуль 8 px, поля 24 px, гаттеры 16/24 px   */
+/* 12 колонок в настройках, одинаковый ритм во всех разделах           */
+/* ------------------------------------------------------------------ */
+
+:root {
+  --grid-unit: 8px;
+  --grid-gutter: 16px;
+  --grid-margin: 24px;
+  --grid-rail: 256px;
+  --control-col: 224px;
+  --value-col: 56px;
+}
+
+.app-body { grid-template-columns: var(--grid-rail) minmax(0, 1fr); }
+.sidebar { gap: var(--grid-unit); padding: var(--grid-unit) calc(var(--grid-unit) * 2) calc(var(--grid-unit) * 2); }
+.side-brand { gap: var(--grid-gutter); padding: var(--grid-unit) var(--grid-gutter) calc(var(--grid-unit) * 2); }
+.nav { gap: var(--grid-unit); }
+.nav-item { height: calc(var(--grid-unit) * 6); padding: 0 var(--grid-gutter); border-radius: calc(var(--grid-unit) * 2); }
+
+.view { padding: 0 var(--grid-margin) var(--grid-margin); }
+.section { margin-top: calc(var(--grid-unit) * 4); }
+.section-head { gap: var(--grid-gutter); margin-bottom: var(--grid-gutter); }
+.page-subtitle { margin-top: var(--grid-unit); }
+.hero { grid-template-columns: minmax(0, 3fr) minmax(200px, 2fr); gap: calc(var(--grid-unit) * 3); padding: calc(var(--grid-unit) * 4); }
+.hero-actions { gap: var(--grid-gutter); }
+.mood-grid,
+.track-grid,
+.card-grid { gap: var(--grid-gutter); }
+.track-row { grid-template-columns: 48px minmax(120px, 1.4fr) minmax(112px, 1fr) 64px 104px; gap: var(--grid-gutter); }
+
+.settings-layout { grid-template-columns: minmax(0, 1fr) calc(var(--grid-unit) * 24); gap: calc(var(--grid-unit) * 3); }
+.settings-index { top: var(--grid-gutter); padding: var(--grid-unit); }
+.settings-index-button { height: calc(var(--grid-unit) * 5); margin-bottom: var(--grid-unit); padding: 0 var(--grid-gutter); border-radius: var(--grid-unit); }
+.settings-grid { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: calc(var(--grid-unit) * 2); align-items: start; }
+.settings-grid > .panel { grid-column: span 6; }
+.settings-grid > .panel-wide { grid-column: 1 / -1; }
+.panel { padding: calc(var(--grid-unit) * 3); border-radius: calc(var(--grid-unit) * 3); }
+.panel-text { margin-top: var(--grid-unit); }
+
+/* Все строки настроек имеют две колонки: подпись и элемент управления.
+   Ползунки всегда начинаются и заканчиваются на одной и той же линии. */
+.setting-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, var(--control-col));
+  align-items: center;
+  gap: var(--grid-gutter);
+  padding: var(--grid-gutter) 0;
+}
+.setting-row:last-child { padding-bottom: 0; }
+.setting-copy { min-width: 0; }
+.setting-hint { margin-top: var(--grid-unit); }
+.setting-row > .switch,
+.setting-row > .color-input { justify-self: end; }
+.setting-row > .select,
+.setting-row > .text-input { width: 100%; min-width: 0; }
+.setting-row > .action-row { margin-top: 0; justify-content: flex-end; }
+.setting-row > .setting-value { justify-self: end; }
+.setting-control {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--value-col);
+  align-items: center;
+  gap: var(--grid-gutter);
+  width: 100%;
+  min-width: 0;
+}
+.setting-control .slider,
+.eq-row .setting-control .slider { width: 100%; flex: none; }
+.setting-value { text-align: right; }
+.eq-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 calc(var(--grid-unit) * 3); }
+.action-row { gap: var(--grid-unit); margin-top: var(--grid-gutter); }
+.small-button,
+.select { height: calc(var(--grid-unit) * 4); }
+.small-button { padding: 0 var(--grid-gutter); }
+.wallpaper-preview { height: calc(var(--grid-unit) * 16); margin-top: var(--grid-gutter); border-radius: calc(var(--grid-unit) * 2); }
+
+.player { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 0.9fr); gap: calc(var(--grid-unit) * 3); margin: 0 var(--grid-margin) var(--grid-margin); padding: var(--grid-gutter) calc(var(--grid-unit) * 3); }
+.player-track { gap: var(--grid-gutter); }
+.player-controls { gap: var(--grid-unit); }
+.play-button { width: calc(var(--grid-unit) * 6); height: calc(var(--grid-unit) * 6); }
+.progress-row { gap: var(--grid-unit); }
+.player-right { gap: var(--grid-unit); }
+.volume-wrap { gap: var(--grid-unit); }
+.volume-wrap input { width: calc(var(--grid-unit) * 12); }
+
+@media (max-width: 1180px) {
+  .settings-layout { grid-template-columns: minmax(0, 1fr); gap: var(--grid-gutter); }
+  .settings-grid { grid-template-columns: minmax(0, 1fr); }
+  .settings-grid > .panel,
+  .settings-grid > .panel-wide { grid-column: 1 / -1; }
+}
+
+@media (max-width: 900px) {
+  .view { padding: 0 var(--grid-gutter) var(--grid-gutter); }
+  .player { grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: var(--grid-gutter); }
+  .player-right { display: flex; }
+  .player-right #expand-player,
+  .player-right #download-current { display: none; }
+  .volume-wrap input { width: calc(var(--grid-unit) * 8); }
+  .setting-row { grid-template-columns: minmax(0, 1fr) minmax(160px, 192px); }
+}
+

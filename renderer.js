@@ -125,6 +125,7 @@
       wallpaperRepeat: false,
       wallpaperBlur: 0,
       wallpaperOpacity: 100,
+      wallpaperTheme: true,
       startupAnimation: true,
       glassOpacity: 0.52,
       glassBlur: 24,
@@ -135,7 +136,6 @@
       themePreset: 'mono',
       themePresets: {},
       themeColors: Object.assign({}, DEFAULT_THEME_COLORS),
-      coverTheme: true,
       animations: true,
       thinScrollbars: false,
       uiScale: 100,
@@ -212,7 +212,7 @@
     deviceLoginActive: false,
     deviceLoginDismissed: false,
     version: '1.0.0',
-    coverThemeColors: null,
+    wallpaperThemeColors: null,
     view: 'home',
     myWave: [],
     waveVisible: 100,
@@ -519,7 +519,8 @@
     const tint = colorToRgb(s.glassTint, '20, 18, 28');
     const colors = Object.assign({}, DEFAULT_THEME_COLORS, s.themeColors || {});
     const mode = ['dark', 'light', 'custom'].includes(s.themeMode) ? s.themeMode : 'dark';
-    if (s.coverTheme && state.coverThemeColors) Object.assign(colors, state.coverThemeColors);
+    // Палитра подстраивается только под пользовательские обои, не под обложки треков.
+    if (s.wallpaperTheme !== false && state.wallpaperThemeColors) Object.assign(colors, state.wallpaperThemeColors);
     const accent = colors.accent || s.accent || '#a9a4ff';
     const accentRgb = colorToRgb(accent, '169, 164, 255');
     const accent2 = mixHex(accent, '#ffffff', 0.35);
@@ -745,6 +746,9 @@
       layer.style.backgroundImage = '';
       state.wallpaperDataUrl = null;
       state.settings.wallpaperPath = null;
+    }
+    if (state.hooks.wallpaperPalette) {
+      state.hooks.wallpaperPalette(state.wallpaperDataUrl);
     }
   }
 
@@ -1574,6 +1578,10 @@
       '<div class="setting-row"><div class="setting-copy"><div class="setting-name">' + name + '</div>' +
       (hint ? '<div class="setting-hint">' + hint + '</div>' : '') + '</div>' +
       '<select class="select" data-setting="' + key + '">' + options + '</select></div>';
+    const toggleRow = (name, key, hint) =>
+      '<div class="setting-row"><div class="setting-copy"><div class="setting-name">' + name + '</div>' +
+      (hint ? '<div class="setting-hint">' + hint + '</div>' : '') + '</div>' +
+      '<input type="checkbox" class="switch" data-setting="' + key + '"' + (s[key] !== false ? ' checked' : '') + '></div>';
 
     view.innerHTML = '<div class="section-head"><div><div class="eyebrow">Настройки</div><h1 class="page-title">Сделай по-своему</h1><p class="page-subtitle">Стекло, обои, звук и аккаунт — всё в одном месте.</p></div></div>' +
       listNote + '<div class="settings-layout"><div class="settings-content"><div class="settings-grid">' +
@@ -1590,6 +1598,7 @@
       panel('appearance', 'Обои', '<p class="panel-text">Своя картинка за стеклянными панелями. Настройте растяжение, положение и масштаб прямо здесь.</p>' +
         '<div class="wallpaper-preview" id="wallpaper-preview" style="' + wallpaperStyle + '"><span>' + (s.wallpaperPath ? escapeHtml(s.wallpaperPath.split(/[\\/]/).pop()) : 'Стандартный градиент') + '</span></div>' +
         '<div class="action-row"><button type="button" class="small-button" data-action="pick-wallpaper">Выбрать</button><button type="button" class="small-button danger" data-action="clear-wallpaper">Убрать</button></div>' +
+        toggleRow('Тема по обоям', 'wallpaperTheme', 'Цвета интерфейса берутся из вашей картинки. Без обоев остаётся выбранная тема.') +
         selectRow('Заполнение', 'wallpaperFit', [
           ['cover', 'Заполнить'], ['custom', 'Свой масштаб'], ['contain', 'Вписать'],
           ['stretch', 'Растянуть'], ['tile', 'Плиткой'],
@@ -1604,8 +1613,7 @@
         textSlider('Масштаб Y', 'wallpaperScaleY', 20, 400, Number(s.wallpaperScaleY == null ? s.wallpaperScale : s.wallpaperScaleY) || 100, '%') +
         textSlider('Размытие', 'wallpaperBlur', 0, 40, Number(s.wallpaperBlur) || 0, 'px') +
         textSlider('Прозрачность', 'wallpaperOpacity', 10, 100, Number(s.wallpaperOpacity) || 100, '%') +
-        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Плитка</div></div>' +
-        '<input type="checkbox" class="switch" data-setting="wallpaperRepeat"' + (s.wallpaperRepeat ? ' checked' : '') + '></div>') +
+        toggleRow('Плитка', 'wallpaperRepeat')) +
 
       panel('appearance', 'Стекло', '<p class="panel-text">Мягкие панели, размытие и оттенок.</p>' +
         settingSlider('Прозрачность', 'glassOpacity', 20, 92, Math.round(Number(s.glassOpacity) * 100), '%') +
@@ -2441,11 +2449,10 @@
         syncEqualizerSliders();
         applyEqualizerSettings();
       }
-      if (target.dataset.setting === 'coverTheme' && state.hooks.coverPaletteToggle) {
-        state.hooks.coverPaletteToggle();
+      if (target.dataset.setting === 'wallpaperTheme' && state.hooks.wallpaperPaletteToggle) {
+        state.hooks.wallpaperPaletteToggle();
       }
-      if (target.dataset.setting === 'theme' || target.dataset.setting === 'lyricsSource' ||
-        target.dataset.setting === 'coverTheme') applyAppearance();
+      if (target.dataset.setting === 'theme' || target.dataset.setting === 'lyricsSource') applyAppearance();
       scheduleSettingsSave();
     });
 

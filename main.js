@@ -71,6 +71,7 @@ const DEFAULT_SETTINGS = {
   wallpaperRepeat: false,
   wallpaperBlur: 0,
   wallpaperOpacity: 100,
+  wallpaperTheme: true,
   startupAnimation: true,
   glassOpacity: 0.52,
   glassBlur: 24,
@@ -88,7 +89,6 @@ const DEFAULT_SETTINGS = {
     playerText: '#f5f5f5', lyricsBg: 'rgba(255, 255, 255, 0.04)',
     lyricsText: 'rgba(245, 245, 245, 0.38)', lyricsActive: '#ffffff',
   },
-  coverTheme: true,
   compact: false,
   showWave: true,
 
