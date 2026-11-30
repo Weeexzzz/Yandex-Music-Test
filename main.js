@@ -1,26 +1,37 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, dialog, shell, net, session, Tray, Menu, globalShortcut, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, net, session, Tray, Menu, globalShortcut, nativeImage, clipboard } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const os = require('node:os');
 
-const APP_NAME = 'Volna Music';
+const APP_NAME = 'КотоВолна';
+const APP_DISPLAY = 'КотоВолна';
+const DEVELOPER = 'weeexzzz';
+const LOGO_PATH = path.join(__dirname, 'assets', 'logo.png');
+const DEVICE_VERIFY_URL = 'https://oauth.yandex.ru/device';
 const CLIENT_ID = '97fe03033fa34407ac9bcf91d5afed5b';
 const API_ROOT = 'https://api.music.yandex.net';
 const HMAC_SECRET = 'kzqU4XhfCaY6B6JTHODeq5';
 const MUSIC_CLIENT = 'YandexMusicDesktopAppWindows/5.129.0';
 
 app.setName(APP_NAME);
-app.setAppUserModelId('com.volna.music');
+app.setAppUserModelId('com.kotovolna.music');
 app.setPath('userData', path.join(app.getPath('appData'), 'VolnaMusic'));
 
 const SETTINGS_PATH = path.join(app.getPath('userData'), 'settings.json');
 const AUTH_PATH = path.join(app.getPath('userData'), 'auth.json');
 const DEVICE_PATH = path.join(app.getPath('userData'), 'device.json');
 const WALLPAPER_DIR = path.join(app.getPath('userData'), 'wallpapers');
-const DEFAULT_DOWNLOADS = path.join(app.getPath('downloads') || app.getPath('home'), 'Volna Music');
+const FONT_DIR = path.join(app.getPath('userData'), 'fonts');
+const FONT_FORMATS = {
+  '.ttf': { mime: 'font/ttf', format: 'truetype' },
+  '.otf': { mime: 'font/otf', format: 'opentype' },
+  '.woff': { mime: 'font/woff', format: 'woff' },
+  '.woff2': { mime: 'font/woff2', format: 'woff2' },
+};
+const DEFAULT_DOWNLOADS = path.join(app.getPath('downloads') || app.getPath('home'), 'КотоВолна');
 const CRASH_LOG = path.join(app.getPath('userData'), 'crash.log');
 
 function logCrash(kind, error) {
@@ -38,10 +49,32 @@ const DEFAULT_SETTINGS = {
   quality: 'hq',
   downloadFolder: null,
   wallpaperPath: null,
+  wallpaperFit: 'cover',
+  wallpaperPosition: 'center',
+  wallpaperPositionX: 50,
+  wallpaperPositionY: 50,
+  wallpaperScale: 100,
+  wallpaperRepeat: false,
+  wallpaperBlur: 0,
+  wallpaperOpacity: 100,
+  startupAnimation: true,
   glassOpacity: 0.52,
   glassBlur: 24,
   glassTint: '#14121c',
   accent: '#a9a4ff',
+  themeMode: 'custom',
+  themePreset: 'cat-dark',
+  themePresets: {},
+  themeColors: {
+    text: '#f8f4f7', textMuted: '#a9a2b5', background: '#0b0911', backgroundAlt: '#17111f',
+    surface: 'rgba(22, 20, 30, 0.58)', surfaceAlt: 'rgba(27, 24, 36, 0.84)',
+    border: 'rgba(255, 255, 255, 0.10)', sidebar: 'rgba(255, 255, 255, 0.03)',
+    sidebarButton: 'transparent', sidebarButtonHover: 'rgba(255, 255, 255, 0.08)',
+    sidebarButtonActive: '#a9a4ff', accent: '#a9a4ff', player: '#14121c',
+    playerText: '#f8f4f7', lyricsBg: 'rgba(255, 255, 255, 0.04)',
+    lyricsText: 'rgba(248, 244, 247, 0.38)', lyricsActive: '#a9a4ff',
+  },
+  coverTheme: false,
   compact: false,
   showWave: true,
 
@@ -69,6 +102,10 @@ const DEFAULT_SETTINGS = {
   textGradientAngle: 120,
   textShadow: 0,
   textGlow: 0,
+  fontFilePath: null,
+  fontFileName: '',
+  fontFileFamily: 'KotoFont',
+  fontFileFormat: '',
   languageFile: '',
   languageName: '',
 
@@ -770,6 +807,67 @@ function clearWallpaper() {
 }
 
 /* ------------------------------------------------------------------ */
+/* Пользовательский шрифт                                              */
+/* ------------------------------------------------------------------ */
+
+function fontPayload(filePath) {
+  if (!filePath || !fs.existsSync(filePath)) return null;
+  const settings = getSettings();
+  const ext = path.extname(filePath).toLowerCase();
+  const info = FONT_FORMATS[ext];
+  if (!info) return null;
+  try {
+    return {
+      path: filePath,
+      family: settings.fontFileFamily || 'KotoFont',
+      format: info.format,
+      fileName: path.basename(filePath),
+      dataUrl: 'data:' + info.mime + ';base64,' + fs.readFileSync(filePath).toString('base64'),
+    };
+  } catch (_) {
+    return null;
+  }
+}
+
+async function pickFont() {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: 'Выбрать шрифт интерфейса',
+    properties: ['openFile'],
+    filters: [
+      { name: 'Шрифты', extensions: ['ttf', 'otf', 'woff', 'woff2'] },
+      { name: 'Все файлы', extensions: ['*'] },
+    ],
+  });
+  if (result.canceled || !result.filePaths.length) return null;
+  const source = result.filePaths[0];
+  const ext = path.extname(source).toLowerCase();
+  if (!FONT_FORMATS[ext]) throw new Error('Поддерживаются TTF, OTF, WOFF и WOFF2');
+  const stat = fs.statSync(source);
+  if (stat.size > 20 * 1024 * 1024) throw new Error('Файл шрифта слишком большой (максимум 20 МБ)');
+  fs.mkdirSync(FONT_DIR, { recursive: true });
+  for (const name of fs.readdirSync(FONT_DIR)) {
+    try { fs.unlinkSync(path.join(FONT_DIR, name)); } catch (_) {}
+  }
+  const target = path.join(FONT_DIR, 'interface-font' + ext);
+  fs.copyFileSync(source, target);
+  saveSettings({
+    fontFilePath: target,
+    fontFileName: path.basename(source),
+    fontFileFormat: ext.slice(1),
+  });
+  return fontPayload(target);
+}
+
+function clearFont() {
+  const settings = getSettings();
+  if (settings.fontFilePath) {
+    try { fs.unlinkSync(settings.fontFilePath); } catch (_) {}
+  }
+  saveSettings({ fontFilePath: null, fontFileName: '', fontFileFormat: '' });
+  return { ok: true };
+}
+
+/* ------------------------------------------------------------------ */
 /* OAuth                                                               */
 /* ------------------------------------------------------------------ */
 
@@ -921,7 +1019,7 @@ function cancelDeviceLogin() {
 
 function loginWithDeviceCode() {
   if (deviceLogin || deviceLoginStarting) {
-    return Promise.resolve({ ok: false, authed: false, error: 'Вход по коду уже запущен' });
+    return Promise.resolve({ ok: false, authed: false, error: 'Код уже запрошен' });
   }
   deviceLoginStarting = true;
   deviceLoginCancelRequested = false;
@@ -931,7 +1029,7 @@ function loginWithDeviceCode() {
       started = await postOAuthForm('/device/code', {
         client_id: CLIENT_ID,
         device_id: getDeviceId(),
-        device_name: 'Volna на ' + (os.hostname() || 'устройстве'),
+        device_name: 'КотоВолна на ' + (os.hostname() || 'устройстве'),
         scope: 'music:content music:read music:write',
       });
     } catch (error) {
@@ -948,12 +1046,12 @@ function loginWithDeviceCode() {
     }
 
     if (deviceLoginCancelRequested) return { ok: false, authed: false, cancelled: true };
-    const interval = Math.max(2, Number(details.interval) || 5);
+    const interval = Math.max(5, Number(details.interval) || 5);
     const expiresAt = Date.now() + (Number(details.expires_in) || 300) * 1000;
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('volna:device-code', {
         userCode: details.user_code,
-        verificationUrl: details.verification_url || 'https://ya.ru/device',
+        verificationUrl: details.verification_url || DEVICE_VERIFY_URL,
         expiresIn: Number(details.expires_in) || 300,
         interval,
       });
@@ -1020,9 +1118,14 @@ function loginWithDeviceCode() {
           return;
         }
         const code = data.error || '';
-        if (code === 'authorization_pending') { schedule(session.interval); return; }
-        if (code === 'slow_down') { session.interval += 5; schedule(session.interval); return; }
-        if (code === 'expired_token') {
+        if (!code && !result.response.ok && result.response.status >= 500) {
+          schedule(session.interval); return;
+        }
+        if (code === 'authorization_pending' || code === 'slow_down' || result.response.status === 429) {
+          if (code === 'slow_down') session.interval += 5;
+          schedule(session.interval); return;
+        }
+        if (code === 'expired_token' || code === 'invalid_grant' || code === 'bad_verification_code') {
           finish({ ok: false, authed: false, error: 'Код истёк, запустите вход заново' });
           return;
         }
@@ -1078,6 +1181,7 @@ function createWindow() {
     roundedCorners: true,
     hasShadow: true,
     title: APP_NAME,
+    icon: LOGO_PATH,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -1167,6 +1271,38 @@ ipcMain.handle('volna:pick-wallpaper', async () => {
   catch (error) { return { error: error.message || String(error) }; }
 });
 ipcMain.handle('volna:clear-wallpaper', async () => clearWallpaper());
+
+ipcMain.handle('volna:get-font', async () => fontPayload(getSettings().fontFilePath));
+ipcMain.handle('volna:pick-font', async () => {
+  try { return await pickFont(); }
+  catch (error) { return { error: error.message || String(error) }; }
+});
+ipcMain.handle('volna:clear-font', async () => clearFont());
+ipcMain.handle('volna:clipboard-write', async (_event, text) => {
+  try {
+    clipboard.writeText(String(text || ''));
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: error.message || String(error) };
+  }
+});
+ipcMain.handle('volna:fetch-image-data-url', async (_event, rawUrl) => {
+  try {
+    const url = new URL(String(rawUrl || ''));
+    if (!['http:', 'https:'].includes(url.protocol)) return { ok: false, error: 'Недопустимый адрес' };
+    const response = await net.fetch(url.toString(), {
+      headers: { 'User-Agent': MUSIC_CLIENT, 'X-Yandex-Music-Client': MUSIC_CLIENT },
+    });
+    if (!response.ok) return { ok: false, error: 'HTTP ' + response.status };
+    const buffer = Buffer.from(await response.arrayBuffer());
+    if (buffer.length > 6 * 1024 * 1024) return { ok: false, error: 'Обложка слишком большая' };
+    const type = String(response.headers.get('content-type') || 'image/jpeg').split(';')[0];
+    if (!type.startsWith('image/')) return { ok: false, error: 'Это не изображение' };
+    return { ok: true, dataUrl: 'data:' + type + ';base64,' + buffer.toString('base64') };
+  } catch (error) {
+    return { ok: false, error: error.message || String(error) };
+  }
+});
 
 ipcMain.handle('volna:auth-status', async () => {
   const guest = !authToken && !!getSettings().guest;

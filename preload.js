@@ -23,6 +23,11 @@ contextBridge.exposeInMainWorld('volna', {
   getWallpaper: () => invoke('volna:get-wallpaper'),
   pickWallpaper: () => invoke('volna:pick-wallpaper'),
   clearWallpaper: () => invoke('volna:clear-wallpaper'),
+  getFont: () => invoke('volna:get-font'),
+  pickFont: () => invoke('volna:pick-font'),
+  clearFont: () => invoke('volna:clear-font'),
+  copyText: (text) => invoke('volna:clipboard-write', text),
+  fetchImageDataUrl: (url) => invoke('volna:fetch-image-data-url', url),
 
   authStatus: () => invoke('volna:auth-status'),
   login: () => invoke('volna:login'),

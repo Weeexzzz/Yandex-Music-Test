@@ -22,7 +22,25 @@
     const play = $('#play');
     if (!shell) return;
 
-    document.documentElement.style.setProperty('--accent', (payload && payload.accent) || '#a9a4ff');
+    const colors = (payload && payload.colors) || {};
+    const rootStyle = document.documentElement.style;
+    rootStyle.setProperty('--accent', (payload && payload.accent) || colors.accent || '#a9a4ff');
+    rootStyle.setProperty('--color-text', colors.text || '#f8f4f7');
+    rootStyle.setProperty('--color-text-muted', colors.textMuted || '#aaa3b6');
+    rootStyle.setProperty('--color-player', colors.player || 'rgba(32, 28, 42, .92)');
+    const family = (payload && payload.fontFamily)
+      ? '"' + payload.fontFamily + '", ' + (payload.textFontFamily || '')
+      : (payload && payload.textFontFamily || '"Segoe UI Variable Display", "Segoe UI", sans-serif');
+    rootStyle.setProperty('--font', family);
+    if (payload && payload.fontFace) {
+      let style = document.getElementById('mini-user-font');
+      if (!style) {
+        style = document.createElement('style');
+        style.id = 'mini-user-font';
+        document.head.appendChild(style);
+      }
+      style.textContent = payload.fontFace;
+    }
     document.body.classList.toggle('no-animations', payload && payload.animations === false);
 
     const layout = (payload && payload.layout) || {};

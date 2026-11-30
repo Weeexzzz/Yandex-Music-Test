@@ -4,6 +4,70 @@
   const api = window.volna;
   const $ = (selector, root) => (root || document).querySelector(selector);
   const $$ = (selector, root) => Array.from((root || document).querySelectorAll(selector));
+  const DEVICE_VERIFY_URL = 'https://oauth.yandex.ru/device';
+
+  const DEFAULT_THEME_COLORS = {
+    text: '#f8f4f7',
+    textMuted: '#a9a2b5',
+    background: '#0b0911',
+    backgroundAlt: '#17111f',
+    surface: 'rgba(22, 20, 30, 0.58)',
+    surfaceAlt: 'rgba(27, 24, 36, 0.84)',
+    border: 'rgba(255, 255, 255, 0.10)',
+    sidebar: 'rgba(255, 255, 255, 0.03)',
+    sidebarButton: 'transparent',
+    sidebarButtonHover: 'rgba(255, 255, 255, 0.08)',
+    sidebarButtonActive: '#a9a4ff',
+    accent: '#a9a4ff',
+    player: '#14121c',
+    playerText: '#f8f4f7',
+    lyricsBg: 'rgba(255, 255, 255, 0.04)',
+    lyricsText: 'rgba(248, 244, 247, 0.38)',
+    lyricsActive: '#a9a4ff',
+  };
+
+  const BUILTIN_THEME_PRESETS = {
+    'cat-dark': {
+      label: 'Кот · ночь',
+      colors: Object.assign({}, DEFAULT_THEME_COLORS),
+    },
+    'cat-cream': {
+      label: 'Кот · крем',
+      colors: {
+        text: '#2b2130', textMuted: '#77697d', background: '#f5efe8', backgroundAlt: '#e9ded4',
+        surface: 'rgba(255, 252, 248, 0.82)', surfaceAlt: 'rgba(255, 248, 240, 0.94)',
+        border: 'rgba(64, 44, 58, 0.14)', sidebar: 'rgba(90, 62, 82, 0.05)',
+        sidebarButton: 'transparent', sidebarButtonHover: 'rgba(90, 62, 82, 0.09)',
+        sidebarButtonActive: '#a06a92', accent: '#a06a92', player: '#f7f0e9',
+        playerText: '#2b2130', lyricsBg: 'rgba(90, 62, 82, 0.06)',
+        lyricsText: 'rgba(43, 33, 48, 0.45)', lyricsActive: '#a06a92',
+      },
+    },
+    'cat-mint': {
+      label: 'Кот · мята',
+      colors: {
+        text: '#eafaf3', textMuted: '#9dbdb0', background: '#07140f', backgroundAlt: '#0d2119',
+        surface: 'rgba(16, 46, 35, 0.62)', surfaceAlt: 'rgba(17, 52, 40, 0.88)',
+        border: 'rgba(125, 240, 195, 0.16)', sidebar: 'rgba(125, 240, 195, 0.04)',
+        sidebarButton: 'transparent', sidebarButtonHover: 'rgba(125, 240, 195, 0.11)',
+        sidebarButtonActive: '#6fe0b3', accent: '#6fe0b3', player: '#102b21',
+        playerText: '#eafaf3', lyricsBg: 'rgba(125, 240, 195, 0.07)',
+        lyricsText: 'rgba(234, 250, 243, 0.42)', lyricsActive: '#6fe0b3',
+      },
+    },
+    'cat-violet': {
+      label: 'Кот · ультрафиолет',
+      colors: {
+        text: '#f7f1ff', textMuted: '#b6a6c9', background: '#100a1d', backgroundAlt: '#1d1233',
+        surface: 'rgba(35, 21, 58, 0.64)', surfaceAlt: 'rgba(41, 25, 68, 0.88)',
+        border: 'rgba(190, 150, 255, 0.17)', sidebar: 'rgba(190, 150, 255, 0.05)',
+        sidebarButton: 'transparent', sidebarButtonHover: 'rgba(190, 150, 255, 0.12)',
+        sidebarButtonActive: '#be96ff', accent: '#be96ff', player: '#24153d',
+        playerText: '#f7f1ff', lyricsBg: 'rgba(190, 150, 255, 0.08)',
+        lyricsText: 'rgba(247, 241, 255, 0.42)', lyricsActive: '#be96ff',
+      },
+    },
+  };
 
   const state = {
     settings: {
@@ -11,11 +75,25 @@
       quality: 'hq',
       downloadFolder: null,
       wallpaperPath: null,
+      wallpaperFit: 'cover',
+      wallpaperPosition: 'center',
+      wallpaperPositionX: 50,
+      wallpaperPositionY: 50,
+      wallpaperScale: 100,
+      wallpaperRepeat: false,
+      wallpaperBlur: 0,
+      wallpaperOpacity: 100,
+      startupAnimation: true,
       glassOpacity: 0.52,
       glassBlur: 24,
       glassTint: '#14121c',
       accent: '#a9a4ff',
       theme: 'dark',
+      themeMode: 'custom',
+      themePreset: 'cat-dark',
+      themePresets: {},
+      themeColors: Object.assign({}, DEFAULT_THEME_COLORS),
+      coverTheme: false,
       animations: true,
       thinScrollbars: false,
       uiScale: 100,
@@ -36,6 +114,10 @@
       textGradientAngle: 120,
       textShadow: 0,
       textGlow: 0,
+      fontFilePath: null,
+      fontFileName: '',
+      fontFileFamily: 'KotoFont',
+      fontFileFormat: '',
       languageFile: '',
       languageName: '',
       actionPlacement: 'split',
@@ -79,6 +161,7 @@
     guest: false,
     deviceLoginInfo: null,
     deviceLoginActive: false,
+    coverThemeColors: null,
     view: 'home',
     myWave: [],
     waveVisible: 100,
@@ -216,20 +299,21 @@
   }
 
   function colorToRgb(hex, fallback) {
-    const match = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(String(hex || ''));
+    const value = String(hex || '').trim();
+    const rgbMatch = /^rgba?\(\s*(\d+)\s*[, ]\s*(\d+)\s*[, ]\s*(\d+)/i.exec(value);
+    if (rgbMatch) return [rgbMatch[1], rgbMatch[2], rgbMatch[3]].join(', ');
+    const match = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(value);
     if (!match) return fallback || '169, 164, 255';
     return [1, 2, 3].map((index) => parseInt(match[index], 16)).join(', ');
   }
 
   function mixHex(hex, targetHex, weight) {
-    const parse = (value, fallback) => {
-      const match = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(String(value || ''));
-      return match ? [1, 2, 3].map((index) => parseInt(match[index], 16)) : fallback;
-    };
-    const base = parse(hex, [169, 164, 255]);
-    const target = parse(targetHex, [255, 255, 255]);
+    const parse = (value) => colorToRgb(value).split(',').map(Number);
+    const base = parse(hex);
+    const target = parse(targetHex);
     const ratio = Math.min(1, Math.max(0, Number(weight) || 0));
-    return '#' + base.map((channel, index) => Math.round(channel * (1 - ratio) + target[index] * ratio).toString(16).padStart(2, '0')).join('');
+    return 'rgb(' + base.map((channel, index) =>
+      Math.round(channel * (1 - ratio) + target[index] * ratio)).join(', ') + ')';
   }
 
   function updateRangeFill(input) {
@@ -333,7 +417,10 @@
     const opacity = Math.min(1, Math.max(0.15, Number(s.glassOpacity) || 0.52));
     const blur = Math.min(48, Math.max(0, Number(s.glassBlur) || 0));
     const tint = colorToRgb(s.glassTint, '20, 18, 28');
-    const accent = s.accent || '#a9a4ff';
+    const colors = Object.assign({}, DEFAULT_THEME_COLORS, s.themeColors || {});
+    const mode = ['dark', 'light', 'custom'].includes(s.themeMode) ? s.themeMode : 'dark';
+    if (s.coverTheme && state.coverThemeColors) Object.assign(colors, state.coverThemeColors);
+    const accent = colors.accent || s.accent || '#a9a4ff';
     const accentRgb = colorToRgb(accent, '169, 164, 255');
     const accent2 = mixHex(accent, '#ffffff', 0.35);
     const accent3 = mixHex(accent, '#000000', 0.28);
@@ -353,16 +440,40 @@
     root.style.setProperty('--accent-3-rgb', colorToRgb(accent3, accentRgb));
     root.style.setProperty('--accent-4', accent4);
     root.style.setProperty('--accent-4-rgb', colorToRgb(accent4, accentRgb));
-    root.style.setProperty('--accent-ink', luminance > 0.62 ? '#0b0911' : '#ffffff');
+    const accentInk = luminance > 0.62 ? '#0b0911' : '#ffffff';
+    root.style.setProperty('--accent-ink', accentInk);
     root.style.setProperty('--accent-soft', 'rgba(' + accentRgb + ', 0.14)');
+    root.style.setProperty('--color-accent', accent);
+    root.style.setProperty('--color-accent-ink', accentInk);
 
-    const textColor = s.textColor || (s.theme === 'light' ? '#17121f' : '#f8f4f7');
+    const textColor = colors.text || s.textColor || (mode === 'light' ? '#17121f' : '#f8f4f7');
     const textRgb = colorToRgb(textColor, '248, 244, 247');
+    root.style.setProperty('--color-text', textColor);
+    root.style.setProperty('--color-text-muted', colors.textMuted || 'rgba(' + textRgb + ', 0.64)');
+    root.style.setProperty('--color-bg', colors.background || '#0b0911');
+    root.style.setProperty('--color-bg-alt', colors.backgroundAlt || '#17111f');
+    root.style.setProperty('--color-surface', colors.surface || 'rgba(22, 20, 30, 0.58)');
+    root.style.setProperty('--color-surface-alt', colors.surfaceAlt || 'rgba(27, 24, 36, 0.84)');
+    root.style.setProperty('--color-border', colors.border || 'rgba(255, 255, 255, 0.10)');
+    root.style.setProperty('--color-sidebar', colors.sidebar || 'rgba(255, 255, 255, 0.03)');
+    root.style.setProperty('--color-sidebar-button', colors.sidebarButton || 'transparent');
+    root.style.setProperty('--color-sidebar-button-hover', colors.sidebarButtonHover || 'rgba(255, 255, 255, 0.08)');
+    root.style.setProperty('--color-sidebar-button-active', colors.sidebarButtonActive || accent);
+    root.style.setProperty('--color-player', colors.player || '#14121c');
+    root.style.setProperty('--color-player-text', colors.playerText || textColor);
+    root.style.setProperty('--color-lyrics-bg', colors.lyricsBg || 'rgba(255, 255, 255, 0.04)');
+    root.style.setProperty('--color-lyrics-text', colors.lyricsText || 'rgba(' + textRgb + ', 0.38)');
+    root.style.setProperty('--color-lyrics-active', colors.lyricsActive || accent);
     root.style.setProperty('--ink', textColor);
     root.style.setProperty('--text-rgb', textRgb);
-    root.style.setProperty('--muted', 'rgba(' + textRgb + ', 0.64)');
+    root.style.setProperty('--muted', colors.textMuted || 'rgba(' + textRgb + ', 0.64)');
     root.style.setProperty('--muted-2', 'rgba(' + textRgb + ', 0.44)');
-    root.style.setProperty('--text-font', s.textFontFamily ? String(s.textFontFamily) : 'var(--font)');
+    const fontStack = s.textFontFamily
+      ? String(s.textFontFamily)
+      : '"Segoe UI Variable Display", "Segoe UI", Roboto, Arial, sans-serif';
+    const userFont = s.fontFilePath && s.fontFileFamily ? '"' + s.fontFileFamily + '", ' : '';
+    root.style.setProperty('--font', userFont + fontStack);
+    root.style.setProperty('--text-font', userFont + fontStack);
     root.style.setProperty('--text-scale', String((Number(s.textFontSize) || 100) / 100));
     root.style.setProperty('--text-weight', String(Number(s.textWeight) || 600));
     root.style.setProperty('--text-spacing', (Number(s.textLetterSpacing) || 0) + 'px');
@@ -379,7 +490,7 @@
     root.style.setProperty('--r-md', Math.round(radius * 0.58) + 'px');
     root.style.setProperty('--r-sm', Math.round(radius * 0.42) + 'px');
 
-    root.setAttribute('data-theme', s.theme === 'light' ? 'light' : 'dark');
+    root.setAttribute('data-theme', mode);
     document.body.classList.toggle('no-animations', s.animations === false);
     document.body.classList.toggle('thin-scrollbars', !!s.thinScrollbars);
     document.body.classList.toggle('no-glass-blur', blur === 0);
@@ -409,9 +520,9 @@
       left: $('#player-actions-left'),
     };
     const actions = $$('[data-player-action]');
-    if (s.actionPlacement === 'split' && actionHosts.left && actionHosts.controls) {
+    if (s.actionPlacement === 'split' && actionHosts.left && actionHosts.right) {
       actions.forEach((button) => {
-        const host = button.dataset.playerAction === 'dislike' ? actionHosts.controls : actionHosts.left;
+        const host = button.dataset.playerAction === 'like' ? actionHosts.right : actionHosts.left;
         host.appendChild(button);
       });
     } else {
@@ -423,16 +534,92 @@
       }
     }
 
+    const fit = ['cover', 'contain', 'stretch', 'tile', 'custom'].includes(s.wallpaperFit) ? s.wallpaperFit : 'cover';
+    const wallpaperSize = fit === 'stretch' ? '100% 100%'
+      : fit === 'contain' ? 'contain'
+      : fit === 'tile' ? 'auto'
+      : fit === 'custom' ? Math.min(400, Math.max(20, Number(s.wallpaperScale) || 100)) + '% auto'
+      : 'cover';
+    const position = s.wallpaperPosition === 'custom'
+      ? Math.min(100, Math.max(0, Number(s.wallpaperPositionX) || 0)) + '% ' +
+        Math.min(100, Math.max(0, Number(s.wallpaperPositionY) || 0)) + '%'
+      : (s.wallpaperPosition || 'center');
+    root.style.setProperty('--wallpaper-size', wallpaperSize);
+    root.style.setProperty('--wallpaper-position', position);
+    root.style.setProperty('--wallpaper-repeat', s.wallpaperRepeat ? 'repeat' : 'no-repeat');
+    root.style.setProperty('--wallpaper-blur', Math.min(40, Math.max(0, Number(s.wallpaperBlur) || 0)) + 'px');
+    root.style.setProperty('--wallpaper-opacity', String(Math.min(1, Math.max(0.1, Number(s.wallpaperOpacity) / 100 || 1))));
+
     const shade = $('#wallpaper-shade');
     if (shade) shade.style.opacity = String(Math.min(1, Math.max(0, Number(s.wallpaperDim) / 100 || 0.38)));
 
     const shell = $('.app-shell');
     if (shell) {
-      const darkEnd = s.theme === 'light' ? '255, 252, 255' : '10, 9, 15';
-      shell.style.background = 'linear-gradient(150deg, rgba(' + tint + ', ' + opacity.toFixed(2) + '), rgba(' + darkEnd + ', ' + Math.min(1, opacity + 0.24).toFixed(2) + '))';
+      shell.style.background = 'linear-gradient(150deg, rgba(' + tint + ', ' + opacity.toFixed(2) + '), ' +
+        (colors.backgroundAlt || '#17111f') + ')';
     }
     paintRanges(document);
     if (state.hooks.appearance) state.hooks.appearance(s);
+  }
+
+  function allThemePresets() {
+    return Object.assign({}, BUILTIN_THEME_PRESETS, state.settings.themePresets || {});
+  }
+
+  function applyThemePreset(id) {
+    const preset = allThemePresets()[id];
+    if (!preset) return false;
+    const colors = Object.assign({}, DEFAULT_THEME_COLORS, preset.colors || {});
+    state.settings.themeMode = 'custom';
+    state.settings.themePreset = id;
+    state.settings.themeColors = colors;
+    state.settings.accent = colors.accent;
+    applyAppearance();
+    scheduleSettingsSave();
+    if (state.view === 'settings') renderSettings();
+    return true;
+  }
+
+  function saveThemePreset(name) {
+    const label = String(name || '').trim();
+    if (!label) return false;
+    const id = 'user-' + Date.now().toString(36);
+    state.settings.themePresets = Object.assign({}, state.settings.themePresets || {}, {
+      [id]: { label, colors: Object.assign({}, state.settings.themeColors || {}) },
+    });
+    applyThemePreset(id);
+    toast('Тема сохранена: ' + label);
+    return true;
+  }
+
+  function deleteThemePreset(id) {
+    if (!state.settings.themePresets || !state.settings.themePresets[id]) return false;
+    delete state.settings.themePresets[id];
+    if (state.settings.themePreset === id) {
+      state.settings.themePreset = 'cat-dark';
+      applyThemePreset('cat-dark');
+    } else if (state.view === 'settings') {
+      renderSettings();
+    }
+    scheduleSettingsSave();
+    toast('Тема удалена');
+    return true;
+  }
+
+  function applyUserFont(payload) {
+    let style = document.getElementById('volna-user-font');
+    if (!style) {
+      style = document.createElement('style');
+      style.id = 'volna-user-font';
+      document.head.appendChild(style);
+    }
+    if (payload && payload.dataUrl && payload.family && payload.format) {
+      style.textContent = '@font-face{font-family:"' + payload.family + '";src:url("' + payload.dataUrl +
+        '") format("' + payload.format + '");font-display:swap;font-weight:100 900;font-style:normal}';
+    } else {
+      style.textContent = '';
+    }
+    applyAppearance();
   }
 
   function setWallpaper(payload) {
@@ -454,7 +641,7 @@
     const guestButton = $('#guest-button');
     if (loginButton) {
       loginButton.classList.toggle('is-hidden', state.authed);
-      loginButton.textContent = 'Войти по коду';
+      loginButton.textContent = 'Код';
     }
     if (guestButton) {
       guestButton.classList.toggle('is-hidden', state.authed);
@@ -466,7 +653,7 @@
     if (sideName) sideName.textContent = state.authed && state.user ? state.user.name : 'Гость';
     if (sideStatus) sideStatus.textContent = state.authed && state.user
       ? (state.user.plus ? 'Яндекс Плюс' : '@' + (state.user.login || 'яндекс'))
-      : (state.guest ? 'Гостевой режим · превью' : 'Войдите по коду или как гость');
+      : (state.guest ? 'Гостевой режим · превью' : 'Введите код или как гость');
     if (sideAvatar) {
       if (state.authed && state.user && state.user.avatar) {
         sideAvatar.style.backgroundImage = 'url("' + state.user.avatar + '")';
@@ -956,8 +1143,8 @@
   function renderHome() {
     if (!state.authed && !state.guest) {
       view.innerHTML = '<div class="wave-page">' +
-        '<div class="section-head"><div><div class="eyebrow">Персонально</div><h1 class="page-title">Моя волна</h1><p class="page-subtitle">Войдите по коду или слушайте как гость — превью доступны без аккаунта.</p></div></div>' +
-        emptyState({ icon: icon('note'), title: 'Войти или слушать как гость', text: 'Войдите по коду, чтобы получить свою волну, либо включите гостевой режим.', action: 'login', actionLabel: 'Войти по коду' }) +
+        '<div class="section-head"><div><div class="eyebrow">Персонально</div><h1 class="page-title">Моя волна</h1><p class="page-subtitle">Введите код или слушайте как гость — превью доступны без аккаунта.</p></div></div>' +
+        emptyState({ icon: icon('note'), title: 'Войти или слушать как гость', text: 'Введите код, чтобы получить свою волну, либо включите гостевой режим.', action: 'login', actionLabel: 'Код' }) +
         '</div>';
       return;
     }
@@ -974,7 +1161,7 @@
       '<button type="button" class="small-button" data-action="more-wave"' + (state.waveMoreLoading ? ' disabled' : '') + '>' + (state.waveMoreLoading ? 'Добавляю…' : 'Продолжить волну') + '</button>' +
       '</div></div>' +
       (visible.length ? '<div class="track-list">' + visible.map((track, index) => trackRow(track, index, 'wave')).join('') + '</div>' :
-        emptyState({ icon: icon('note'), title: 'Волна пока пуста', text: 'Попробуйте обновить приложение или поискать музыку вручную.' })) +
+        emptyState({ icon: icon('note'), title: 'КотоВолна пока пуста', text: 'Попробуйте обновить приложение или поискать музыку вручную.' })) +
       (remaining > 0 ? '<div class="list-more"><button type="button" class="small-button" data-action="show-more-wave">Показать ещё ' + Math.min(100, remaining) + ' из ' + remaining + '</button></div>' : '') +
       '</div>';
     paintRanges(view);
@@ -1023,7 +1210,7 @@
   function renderLikes() {
     if (!state.authed && !state.guest) {
       view.innerHTML = '<div class="section-head"><div><div class="eyebrow">Коллекция</div><h1 class="page-title">Любимое</h1></div></div>' +
-        emptyState({ icon: icon('heart'), title: 'Войдите по коду', text: 'После входа здесь появятся треки, которые вам нравятся в Яндексе.', action: 'login', actionLabel: 'Войти по коду' });
+        emptyState({ icon: icon('heart'), title: 'Введите код', text: 'После входа здесь появятся треки, которые вам нравятся в Яндексе.', action: 'login', actionLabel: 'Код' });
       return;
     }
     if (state.loadingLikes) {
@@ -1066,7 +1253,7 @@
     const wallpaperStyle = state.wallpaperDataUrl
       ? 'background-image:url(&quot;' + escapeAttr(state.wallpaperDataUrl) + '&quot;)'
       : 'background-image:linear-gradient(135deg,rgba(var(--accent-rgb),.30),rgba(var(--accent-3-rgb),.24))';
-    const listNote = '<div class="settings-list-note">Все настройки собраны в один список и разделены на категории — просто листайте вниз.</div>';
+    const listNote = '<div class="settings-list-note">Все настройки собраны в один список и разделены на категории — просто листайте вниз. Разработчик: <strong>weeexzzz</strong></div>';
     const panel = (category, title, body, wide) =>
       '<section class="panel' + (wide ? ' panel-wide' : '') + '" data-category="' + category + '">' +
       '<h2 class="panel-title">' + title + '</h2>' + body + '</section>';
@@ -1077,6 +1264,10 @@
       '<div class="setting-row"><div class="setting-copy"><div class="setting-name">' + name + '</div></div>' +
       '<div class="setting-control"><input class="slider" type="range" min="' + min + '" max="' + max + '" value="' + escapeAttr(value) + '" data-setting="' + key + '">' +
       '<span class="setting-value" data-value-for="' + key + '">' + escapeHtml(value) + suffix + '</span></div></div>';
+    const selectRow = (name, key, options, hint) =>
+      '<div class="setting-row"><div class="setting-copy"><div class="setting-name">' + name + '</div>' +
+      (hint ? '<div class="setting-hint">' + hint + '</div>' : '') + '</div>' +
+      '<select class="select" data-setting="' + key + '">' + options + '</select></div>';
 
     view.innerHTML = '<div class="section-head"><div><div class="eyebrow">Настройки</div><h1 class="page-title">Сделай по-своему</h1><p class="page-subtitle">Стекло, обои, звук и аккаунт — всё в одном месте.</p></div></div>' +
       listNote + '<div class="settings-grid">' +
@@ -1084,15 +1275,29 @@
       panel('account', 'Аккаунт', (state.authed && user
         ? '<div class="account-card" style="margin-top:14px"><div class="account-avatar" style="' + (user.avatar ? 'background-image:url(\'' + escapeAttr(user.avatar) + '\')' : '') + '">' + (user.avatar ? '' : escapeHtml(initials(user.name))) + '</div><div><div class="account-name">' + escapeHtml(user.name) + (user.plus ? '<span class="plus-badge">PLUS</span>' : '') + '</div><div class="account-login">@' + escapeHtml(user.login || 'yandex') + '</div></div><div style="margin-left:auto"><button type="button" class="small-button danger" data-action="logout">' + icon('logout') + ' Выйти</button></div></div>'
         : '<p class="panel-text">' + (state.guest
-          ? 'Вы слушаете как гость: доступны поиск, радио и 30-секундные превью. Войдите по коду, чтобы получить полный доступ.'
-          : 'Войдите по коду — как на другом устройстве — или включите гостевой режим.') + '</p>' +
-          '<div class="action-row"><button type="button" class="small-button" data-action="login">Войти по коду</button>' +
+          ? 'Вы слушаете как гость: доступны поиск, радио и 30-секундные превью. Введите код, чтобы получить полный доступ.'
+          : 'Введите код — как на другом устройстве — или включите гостевой режим.') + '</p>' +
+          '<div class="action-row"><button type="button" class="small-button" data-action="login">Код</button>' +
           '<button type="button" class="small-button" data-action="guest">' + (state.guest ? 'Выйти из гостя' : 'Слушать как гость') + '</button></div>' +
           '<div class="token-row"><input id="token-input" type="password" placeholder="Или вставьте OAuth-токен" autocomplete="off"><button type="button" class="small-button" data-action="set-token">Применить</button></div>'), true) +
 
-      panel('appearance', 'Обои', '<p class="panel-text">Своя картинка за стеклянными панелями.</p>' +
+      panel('appearance', 'Обои', '<p class="panel-text">Своя картинка за стеклянными панелями. Настройте растяжение, положение и масштаб прямо здесь.</p>' +
         '<div class="wallpaper-preview" id="wallpaper-preview" style="' + wallpaperStyle + '"><span>' + (s.wallpaperPath ? escapeHtml(s.wallpaperPath.split(/[\\/]/).pop()) : 'Стандартный градиент') + '</span></div>' +
-        '<div class="action-row"><button type="button" class="small-button" data-action="pick-wallpaper">Выбрать</button><button type="button" class="small-button danger" data-action="clear-wallpaper">Убрать</button></div>') +
+        '<div class="action-row"><button type="button" class="small-button" data-action="pick-wallpaper">Выбрать</button><button type="button" class="small-button danger" data-action="clear-wallpaper">Убрать</button></div>' +
+        selectRow('Заполнение', 'wallpaperFit', [
+          ['cover', 'Заполнить'], ['contain', 'Вписать'], ['stretch', 'Растянуть'],
+          ['tile', 'Плиткой'], ['custom', 'Свой масштаб'],
+        ].map(([value, label]) => '<option value="' + value + '"' + (s.wallpaperFit === value ? ' selected' : '') + '>' + label + '</option>').join('')) +
+        selectRow('Положение', 'wallpaperPosition', [
+          ['center', 'Центр'], ['top', 'Сверху'], ['bottom', 'Снизу'], ['left', 'Слева'], ['right', 'Справа'], ['custom', 'Произвольно'],
+        ].map(([value, label]) => '<option value="' + value + '"' + ((s.wallpaperPosition || 'center') === value ? ' selected' : '') + '>' + label + '</option>').join('')) +
+        textSlider('Положение X', 'wallpaperPositionX', 0, 100, Number(s.wallpaperPositionX) || 0, '%') +
+        textSlider('Положение Y', 'wallpaperPositionY', 0, 100, Number(s.wallpaperPositionY) || 0, '%') +
+        textSlider('Масштаб', 'wallpaperScale', 20, 400, Number(s.wallpaperScale) || 100, '%') +
+        textSlider('Размытие', 'wallpaperBlur', 0, 40, Number(s.wallpaperBlur) || 0, 'px') +
+        textSlider('Прозрачность', 'wallpaperOpacity', 10, 100, Number(s.wallpaperOpacity) || 100, '%') +
+        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Плитка</div></div>' +
+        '<input type="checkbox" class="switch" data-setting="wallpaperRepeat"' + (s.wallpaperRepeat ? ' checked' : '') + '></div>') +
 
       panel('appearance', 'Стекло', '<p class="panel-text">Мягкие панели, размытие и оттенок.</p>' +
         settingSlider('Прозрачность', 'glassOpacity', 20, 92, Math.round(Number(s.glassOpacity) * 100), '%') +
@@ -1104,6 +1309,10 @@
         colorRow('Цвет текста', 'Основной цвет надписей', 'textColor', s.textColor || '#f8f4f7') +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Шрифт</div><div class="setting-hint">Название шрифта или список через запятую</div></div>' +
         '<input class="text-input text-font-input" data-setting="textFontFamily" value="' + escapeAttr(s.textFontFamily || '') + '" placeholder="По умолчанию"></div>' +
+        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Свой файл шрифта</div>' +
+        '<div class="setting-hint">' + (s.fontFileName ? escapeHtml(s.fontFileName) : 'TTF, OTF, WOFF, WOFF2 — применяется ко всему интерфейсу') + '</div></div>' +
+        '<div class="action-row" style="margin-top:0"><button type="button" class="small-button" data-action="pick-font">Выбрать файл</button>' +
+        '<button type="button" class="small-button danger" data-action="clear-font">Сбросить</button></div></div>' +
         textSlider('Размер', 'textFontSize', 70, 160, Number(s.textFontSize) || 100, '%') +
         textSlider('Жирность', 'textWeight', 300, 900, Number(s.textWeight) || 600, '') +
         textSlider('Межбуквенный интервал', 'textLetterSpacing', -2, 8, Number(s.textLetterSpacing) || 0, 'px') +
@@ -1136,10 +1345,11 @@
 
       panel('library', 'Загрузки', '<p class="panel-text">Куда сохранять треки и в каком качестве.</p>' +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Качество</div><div class="setting-hint">Для скачивания и воспроизведения</div></div><select class="select" data-setting="quality"><option value="hq"' + (s.quality === 'hq' ? ' selected' : '') + '>Высокое</option><option value="nq"' + (s.quality === 'nq' ? ' selected' : '') + '>Обычное</option><option value="lossless"' + (s.quality === 'lossless' ? ' selected' : '') + '>Максимальное</option></select></div>' +
-        '<div class="setting-row" style="align-items:flex-start"><div class="setting-copy"><div class="setting-name">Папка</div><div class="setting-hint" style="word-break:break-all">' + escapeHtml(s.downloadFolder || state.downloadsFolder || 'Volna Music в Загрузках') + '</div></div><div class="action-row" style="margin-top:0"><button type="button" class="small-button" data-action="pick-folder">Изменить</button><button type="button" class="small-button" data-action="open-folder">Открыть</button></div></div>') +
+        '<div class="setting-row" style="align-items:flex-start"><div class="setting-copy"><div class="setting-name">Папка</div><div class="setting-hint" style="word-break:break-all">' + escapeHtml(s.downloadFolder || state.downloadsFolder || 'КотоВолна в Загрузках') + '</div></div><div class="action-row" style="margin-top:0"><button type="button" class="small-button" data-action="pick-folder">Изменить</button><button type="button" class="small-button" data-action="open-folder">Открыть</button></div></div>') +
 
-      panel('system', 'О приложении', '<p class="panel-text">Волна — отдельный десктопный плеер. Он не изменяет и не запускает установленную Яндекс Музыку. Для доступа к каталогу используется ваш аккаунт Яндекса.</p>' +
-        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Версия</div><div class="setting-hint">Volna Music 1.0</div></div><span class="setting-value">standalone</span></div>', true) +
+      panel('system', 'О приложении', '<p class="panel-text">КотоВолна — отдельный десктопный плеер. Он не изменяет и не запускает установленную Яндекс Музыку. Для доступа к каталогу используется ваш аккаунт Яндекса.</p>' +
+        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Разработчик</div><div class="setting-hint">weeexzzz</div></div><span class="setting-value">standalone</span></div>' +
+        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Версия</div><div class="setting-hint">КотоВолна 1.0</div></div><span class="setting-value">v1.0.0</span></div>', true) +
       (state.hooks.settingsExtra ? state.hooks.settingsExtra() : '') + '</div>';
     applySettingsCategory();
   }
@@ -1351,20 +1561,26 @@
     state.deviceLoginInfo = info;
     const host = $('#overlay-host');
     if (!host) return;
+    const ready = Boolean(info.userCode && info.userCode !== '…');
     const code = escapeHtml(info.userCode || '…');
-    const url = escapeHtml(info.verificationUrl || 'https://ya.ru/device');
+    const url = escapeHtml(info.verificationUrl || DEVICE_VERIFY_URL);
     host.innerHTML = '<div class="modal-backdrop" data-extra-action="close-overlay">' +
       '<div class="modal" data-device-modal>' +
-      '<div class="modal-head"><h2>Вход по коду</h2>' +
-      '<button type="button" class="small-button" data-device-action="cancel">Закрыть</button></div>' +
-      '<p class="panel-text">Откройте страницу авторизации Яндекса на любом устройстве и введите этот код. Это работает как вход «на другом устройстве» — пароль вводить в Волве не нужно.</p>' +
+      '<div class="modal-head"><h2>Код</h2>' +
+      '<button type="button" class="small-button" data-device-action="cancel">Отмена</button></div>' +
+      '<p class="panel-text">Откройте страницу авторизации Яндекса на любом устройстве и введите этот код. Пароль вводить в Волве не нужно — код уже скопирован в буфер.</p>' +
       '<div class="device-code-box"><div class="device-code-value" id="device-code-value">' + code + '</div>' +
       '<div class="device-code-hint">Код действует ' + (Number(info.expiresIn) || 300) + ' секунд</div>' +
       '<div class="device-code-hint device-code-url">' + url + '</div></div>' +
-      '<div class="action-row"><button type="button" class="primary-button" data-device-action="open-site">Открыть сайт</button>' +
-      '<button type="button" class="small-button" data-device-action="copy-code">Скопировать код</button></div>' +
-      '<div class="device-code-status" id="device-code-status">Ждём подтверждения в браузере…</div>' +
+      '<div class="action-row"><button type="button" class="primary-button" data-device-action="open-site"' + (ready ? '' : ' disabled') + '>Открыть сайт</button>' +
+      '<button type="button" class="small-button" data-device-action="copy-code"' + (ready ? '' : ' disabled') + '>Скопировать код</button></div>' +
+      '<div class="device-code-status" id="device-code-status">' + (ready ? 'Код скопирован — ждём подтверждения в браузере…' : 'Запрашиваем код…') + '</div>' +
       '</div></div>';
+    if (ready && info.userCode) {
+      Promise.resolve()
+        .then(() => api.copyText ? api.copyText(info.userCode) : navigator.clipboard.writeText(info.userCode))
+        .catch(() => {});
+    }
   }
 
   function setDeviceStatus(text, isError) {
@@ -1376,21 +1592,22 @@
 
   async function login() {
     if (state.deviceLoginActive) {
-      toast('Вход по коду уже запущен');
+      toast('Код уже запрошен');
       return;
     }
     state.deviceLoginActive = true;
-    showDeviceCode({ userCode: '…', verificationUrl: 'https://ya.ru/device', expiresIn: 300 });
+    showDeviceCode({ userCode: '…', verificationUrl: DEVICE_VERIFY_URL, expiresIn: 300 });
     let result;
     try {
       result = await api.loginDevice();
     } catch (error) {
       result = { ok: false, error: error.message || String(error) };
+    } finally {
+      state.deviceLoginActive = false;
     }
-    state.deviceLoginActive = false;
     if (result && result.cancelled) {
       closeDeviceModal();
-      toast('Вход по коду отменён');
+      toast('Код отменён');
       return;
     }
     if (result && result.authed) {
@@ -1405,6 +1622,7 @@
       return;
     }
     const error = (result && result.error) || 'Не удалось войти по коду';
+    state.deviceLoginInfo = null;
     setDeviceStatus(error, true);
     toast(error, true);
   }
@@ -1509,6 +1727,8 @@
     }
     if (action === 'pick-wallpaper') { pickWallpaper(); return; }
     if (action === 'clear-wallpaper') { clearWallpaper(); return; }
+    if (action === 'pick-font') { pickFont(); return; }
+    if (action === 'clear-font') { clearFont(); return; }
     if (action === 'pick-folder') { pickFolder(); return; }
     if (action === 'open-folder') { api.openFolder().then((result) => { if (result && !result.ok) toast(result.error || 'Не удалось открыть папку', true); }); return; }
     if (action === 'show-item') { api.showItem(element.dataset.localPath); return; }
@@ -1563,6 +1783,36 @@
     toast('Обои убраны');
   }
 
+  async function pickFont() {
+    const result = await api.pickFont();
+    if (!result) return;
+    if (result.error) { toast(result.error, true); return; }
+    state.settings.fontFilePath = result.path;
+    state.settings.fontFileName = result.fileName;
+    state.settings.fontFileFamily = result.family;
+    state.settings.fontFileFormat = result.format;
+    applyUserFont(result);
+    await api.setSettings({
+      fontFilePath: result.path,
+      fontFileName: result.fileName,
+      fontFileFamily: result.family,
+      fontFileFormat: result.format,
+    });
+    if (state.view === 'settings') renderSettings();
+    toast('Шрифт применён: ' + result.fileName);
+  }
+
+  async function clearFont() {
+    await api.clearFont();
+    state.settings.fontFilePath = null;
+    state.settings.fontFileName = '';
+    state.settings.fontFileFormat = '';
+    applyUserFont(null);
+    await api.setSettings({ fontFilePath: null, fontFileName: '', fontFileFormat: '' });
+    if (state.view === 'settings') renderSettings();
+    toast('Шрифт сброшен');
+  }
+
   async function pickFolder() {
     const result = await api.pickFolder();
     if (!result || !result.path) return;
@@ -1594,16 +1844,20 @@
       const action = button.dataset.deviceAction;
       const info = state.deviceLoginInfo || {};
       if (action === 'cancel') {
+        setDeviceStatus('Отмена…');
         if (api.cancelDeviceLogin) await api.cancelDeviceLogin();
-        closeDeviceModal();
       }
       if (action === 'copy-code') {
         const code = info.userCode || ($('#device-code-value') || {}).textContent || '';
-        try { await navigator.clipboard.writeText(code); toast('Код скопирован'); }
-        catch (_) { toast(code); }
+        if (!code || code === '…') return;
+        try {
+          if (api.copyText) await api.copyText(code);
+          else await navigator.clipboard.writeText(code);
+          toast('Код скопирован');
+        } catch (_) { toast(code); }
       }
       if (action === 'open-site') {
-        const url = info.verificationUrl || 'https://ya.ru/device';
+        const url = info.verificationUrl || DEVICE_VERIFY_URL;
         if (api.openExternal) await api.openExternal(url);
       }
     });
@@ -1706,6 +1960,9 @@
       recordStats();
       checkSleepTimer();
     });
+    audio.addEventListener('seeked', () => {
+      if (state.hooks.timeupdate) state.hooks.timeupdate(audio.currentTime * 1000);
+    });
     audio.addEventListener('play', () => notifyTrack(true));
     audio.addEventListener('pause', () => notifyTrack(false));
     audio.addEventListener('loadedmetadata', () => {
@@ -1756,8 +2013,12 @@
 
     function settingLabel(key, value) {
       if (key === 'speed') return (value / 100).toFixed(2).replace('.', ',') + '×';
-      if (['glassOpacity', 'uiScale', 'wallpaperDim'].includes(key)) return value + '%';
-      if (['glassBlur', 'cornerRadius'].includes(key)) return value + 'px';
+      if (['glassOpacity', 'uiScale', 'wallpaperDim', 'textFontSize', 'textLineHeight',
+        'wallpaperPositionX', 'wallpaperPositionY', 'wallpaperScale', 'wallpaperOpacity'].includes(key)) return value + '%';
+      if (['glassBlur', 'cornerRadius', 'wallpaperBlur', 'textShadow', 'textGlow'].includes(key)) return value + 'px';
+      if (key === 'textLetterSpacing') return value + 'px';
+      if (key === 'textWeight') return String(value);
+      if (key === 'textGradientAngle') return value + '°';
       if (key === 'sleepMinutes') return value + ' мин';
       if (['crossfade', 'trimSilence'].includes(key)) return value + ' с';
       return String(value);
@@ -1765,6 +2026,15 @@
 
     view.addEventListener('input', (event) => {
       const target = event.target;
+      const colorGroup = target.dataset.colorGroup;
+      if (colorGroup && target.dataset.colorKey) {
+        state.settings[colorGroup] = Object.assign({}, state.settings[colorGroup] || {}, {
+          [target.dataset.colorKey]: target.value,
+        });
+        applyAppearance();
+        scheduleSettingsSave();
+        return;
+      }
       const key = target.dataset.setting;
       if (!key) return;
       if (target.type === 'range') {
@@ -1787,7 +2057,12 @@
       const target = event.target;
       if (!target.dataset.setting) return;
       state.settings[target.dataset.setting] = settingValue(target.dataset.setting, target.value, target);
-      if (target.dataset.setting === 'theme' || target.dataset.setting === 'lyricsSource') applyAppearance();
+      if (target.dataset.setting === 'themePreset') applyThemePreset(target.value);
+      if (target.dataset.setting === 'coverTheme' && state.hooks.coverPaletteToggle) {
+        state.hooks.coverPaletteToggle();
+      }
+      if (target.dataset.setting === 'theme' || target.dataset.setting === 'lyricsSource' ||
+        target.dataset.setting === 'coverTheme') applyAppearance();
       scheduleSettingsSave();
     });
 
@@ -1858,7 +2133,9 @@
       }
     });
     if (api.onDeviceCode) api.onDeviceCode((payload) => {
-      if (state.deviceLoginActive) showDeviceCode(payload);
+      if (!state.deviceLoginActive || !payload || !payload.userCode) return;
+      showDeviceCode(payload);
+      toast('Код скопирован — вставьте его на сайте');
     });
   }
 
@@ -1873,10 +2150,20 @@
     }
     loadFavorites();
     bindEvents();
+    if (api.cancelDeviceLogin) api.cancelDeviceLogin().catch(() => {});
+    setTimeout(() => {
+      const splash = $('#startup-splash');
+      if (!splash) return;
+      splash.classList.add('is-done');
+      setTimeout(() => { if (splash.parentNode) splash.parentNode.removeChild(splash); }, 700);
+    }, state.settings.startupAnimation === false ? 0 : 1800);
 
     try {
       const bootstrap = await api.getBootstrap();
       state.settings = Object.assign({}, state.settings, bootstrap.settings || {});
+      state.settings.themeColors = Object.assign({}, DEFAULT_THEME_COLORS, state.settings.themeColors || {});
+      state.settings.themePresets = state.settings.themePresets && typeof state.settings.themePresets === 'object'
+        ? state.settings.themePresets : {};
       state.authed = Boolean(bootstrap.authed);
       state.user = bootstrap.user || null;
       state.guest = Boolean(bootstrap.guest) && !state.authed;
@@ -1890,6 +2177,10 @@
       renderHome();
       const wallpaper = await api.getWallpaper();
       if (wallpaper) setWallpaper(wallpaper);
+      if (api.getFont) {
+        const font = await api.getFont();
+        if (font) applyUserFont(font);
+      }
       if (state.authed || state.guest) await loadHome();
       applyAudioSettings();
       updatePlaybackButtons();
@@ -1918,6 +2209,7 @@
     renderCurrentView, renderHome, renderSearch, renderLikes, renderDownloads, renderSettings,
     switchView, setActiveNav, loadHome, loadLikes, loadMoreWave, autoAppendWaveMoreIfNeeded, refreshDownloads,
     login, logout, enterGuest, closeDeviceModal, downloadTrack, toggleFavorite, toggleDislike, scheduleSettingsSave,
+    allThemePresets, applyThemePreset, saveThemePreset, deleteThemePreset, applyUserFont,
     paintRanges, onAction, bindEvents, boot,
     hooks: state.hooks,
   };

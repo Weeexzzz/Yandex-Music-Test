@@ -967,10 +967,31 @@ module.exports.register = function register(ctx) {
   function sendMini() {
     if (!miniWindow || miniWindow.isDestroyed()) return;
     const settings = getSettings();
+    let fontFace = '';
+    if (settings.fontFilePath && fs.existsSync(settings.fontFilePath)) {
+      try {
+        const ext = path.extname(settings.fontFilePath).toLowerCase();
+        const formats = {
+          '.ttf': ['font/ttf', 'truetype'], '.otf': ['font/otf', 'opentype'],
+          '.woff': ['font/woff', 'woff'], '.woff2': ['font/woff2', 'woff2'],
+        };
+        const info = formats[ext];
+        if (info) {
+          const data = fs.readFileSync(settings.fontFilePath).toString('base64');
+          fontFace = '@font-face{font-family:"' + (settings.fontFileFamily || 'KotoFont') +
+            '";src:url("data:' + info[0] + ';base64,' + data + '") format("' + info[1] +
+            '");font-display:swap;font-weight:100 900;font-style:normal}';
+        }
+      } catch (_) {}
+    }
     miniWindow.webContents.send('mini:state', {
       ...miniState,
+      fontFace,
       layout: settings.miniLayout || {},
-      accent: settings.accent,
+      accent: (settings.themeColors && settings.themeColors.accent) || settings.accent,
+      colors: settings.themeColors || {},
+      textFontFamily: settings.textFontFamily || '',
+      fontFamily: settings.fontFileFamily || '',
       theme: settings.theme,
       animations: settings.animations,
     });
@@ -1004,7 +1025,7 @@ module.exports.register = function register(ctx) {
       resizable: false,
       hasShadow: true,
       backgroundColor: '#00000000',
-      title: 'Волна — мини-плеер',
+      title: 'КотоВолна — мини-плеер',
       webPreferences: {
         preload: path.join(app.getAppPath(), 'mini-preload.js'),
         contextIsolation: true,
@@ -1030,7 +1051,9 @@ module.exports.register = function register(ctx) {
   let tray = null;
 
   function trayIcon() {
-    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#1a1622"/><path d="M5 18c3-6 6-9 9-9 3 0 4 4 7 4 2 0 3-1 5-3" fill="none" stroke="#a9a4ff" stroke-width="2.6" stroke-linecap="round"/><path d="M5 24c3-4 6-6 9-6 3 0 4 2.6 7 2.6 2 0 3-.8 5-2.2" fill="none" stroke="#a9a4ff" stroke-width="2.6" stroke-linecap="round" opacity=".55"/></svg>';
+    const logo = path.join(app.getAppPath(), 'assets', 'logo.png');
+    if (fs.existsSync(logo)) return nativeImage.createFromPath(logo).resize({ width: 32, height: 32 });
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#1a1622"/><path d="M5 18c3-6 6-9 9-9 3 0 4 4 7 4 2 0 3-1 5-3" fill="none" stroke="#a9a4ff" stroke-width="2.6" stroke-linecap="round"/></svg>';
     return nativeImage.createFromDataURL('data:image/svg+xml;base64,' + Buffer.from(svg).toString('base64'));
   }
 

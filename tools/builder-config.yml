@@ -1,7 +1,8 @@
-appId: com.volna.music
-productName: Volna Music
+appId: com.kotovolna.music
+productName: КотоВолна
 electronVersion: 32.3.3
 electronDist: electron-dist
+icon: build/icon.png
 directories:
   app: .
   output: dist/installer
@@ -17,8 +18,9 @@ files:
   - mini.html
   - styles.css
   - package.json
+  - assets/logo.png
 asar: false
-artifactName: VolnaMusic-Setup-${version}.${ext}
+artifactName: Kotovolna-Setup-${version}.${ext}
 win:
   target:
     - target: nsis
@@ -30,5 +32,5 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  shortcutName: Volna Music
+  shortcutName: КотоВолна
   deleteAppDataOnUninstall: false

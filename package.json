@@ -1,8 +1,8 @@
 {
-  "name": "volna-music",
-  "productName": "Volna Music",
+  "name": "kotovolna-music",
+  "productName": "КотоВолна",
   "version": "1.0.0",
-  "description": "Волна — отдельный десктопный музыкальный плеер в стиле Яндекс Музыки",
+  "description": "КотоВолна — отдельный десктопный музыкальный плеер",
   "main": "main.js",
   "scripts": {
     "start": "electron ."
@@ -10,6 +10,6 @@
   "devDependencies": {
     "electron": "32.3.3"
   },
-  "author": "Weeexzzz",
+  "author": "weeexzzz",
   "license": "MIT"
 }
