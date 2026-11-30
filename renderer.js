@@ -1,0 +1,1710 @@
+'use strict';
+
+(function () {
+  const api = window.volna;
+  const $ = (selector, root) => (root || document).querySelector(selector);
+  const $$ = (selector, root) => Array.from((root || document).querySelectorAll(selector));
+
+  const state = {
+    settings: {
+      quality: 'hq',
+      downloadFolder: null,
+      wallpaperPath: null,
+      glassOpacity: 0.52,
+      glassBlur: 24,
+      glassTint: '#14121c',
+      accent: '#a9a4ff',
+      theme: 'dark',
+      animations: true,
+      thinScrollbars: false,
+      uiScale: 100,
+      listDensity: 'comfortable',
+      coverShape: 'rounded',
+      cornerRadius: 28,
+      showCovers: true,
+      wallpaperDim: 38,
+      textColor: '',
+      textFontFamily: '',
+      textFontSize: 100,
+      textWeight: 600,
+      textLetterSpacing: 0,
+      textLineHeight: 100,
+      textGradient: false,
+      textGradientFrom: '#ffffff',
+      textGradientTo: '#a9a4ff',
+      textGradientAngle: 120,
+      textShadow: 0,
+      textGlow: 0,
+      languageFile: '',
+      languageName: '',
+      actionPlacement: 'right',
+      actionOrder: 'like-first',
+      visualizerMode: 'bars',
+      settingsCategory: 'all',
+      playerLayout: { cover: true, title: true, artist: true, progress: true, controls: true, volume: true, like: true, dislike: true, shuffle: true, repeat: true },
+      miniLayout: { cover: true, title: true, artist: true, controls: true, progress: true },
+      miniPlayerEnabled: false,
+      miniPlayerAlwaysOnTop: true,
+      volume: 82,
+      shuffle: false,
+      repeat: 'off',
+      crossfade: 0,
+      trimSilence: 0,
+      speed: 1,
+      autostart: false,
+      preloadNext: false,
+      sleepMinutes: 0,
+      visualizerMode: 'bars',
+      hiddenPlaylists: [],
+      censorBypass: true,
+      showCensorshipMarker: true,
+      censorWords: [],
+      censorReplacements: {},
+      hideAiMusic: false,
+      aiAutoDislike: false,
+      preferLocalFiles: true,
+      geniusToken: '',
+      lyricsSource: 'auto',
+      minimizeToTray: false,
+      globalHotkeys: false,
+      discordEnabled: false,
+      discordClientId: '',
+      togetherEnabled: false,
+      togetherNick: '',
+      togetherHost: false,
+    },
+    authed: false,
+    user: null,
+    view: 'home',
+    myWave: [],
+    waveVisible: 100,
+    waveMoreLoading: false,
+    likes: [],
+    likesVisible: 100,
+    likesRefreshTimer: null,
+    searchResults: [],
+    searchQuery: '',
+    downloads: [],
+    downloadsFolder: '',
+    current: null,
+    queue: [],
+    queueIndex: -1,
+    favorites: new Set(),
+    wallpaperDataUrl: null,
+    searchTimer: null,
+    saveTimer: null,
+    loadingHome: false,
+    loadingLikes: false,
+    loadingSearch: false,
+    booted: false,
+    queueSource: [],
+    preloaded: null,
+    preloadedMap: new Map(),
+    crossfading: false,
+    sleepUntil: 0,
+    censorIds: new Set(),
+    censorMap: {},
+    censorTitles: new Map(),
+    lyrics: null,
+    lyricsTrackId: null,
+    statsTick: 0,
+    translations: new Map(),
+    translationOriginals: new WeakMap(),
+    hooks: {},
+  };
+
+  const audio = $('#audio');
+  const audioNext = $('#audio-next');
+  const view = $('#view');
+  const searchInput = $('#search-input');
+
+  /* ------------------------------------------------------------------ */
+  /* Utilities                                                           */
+  /* ------------------------------------------------------------------ */
+
+  function escapeHtml(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function escapeAttr(value) {
+    return escapeHtml(value).replace(/`/g, '&#96;');
+  }
+
+  function coverStyle(url) {
+    if (!url) return '';
+    return "background-image:url('" + escapeAttr(url).replace(/'/g, '%27') + "')";
+  }
+
+  function formatTime(ms) {
+    const total = Math.max(0, Math.round(Number(ms || 0) / 1000));
+    const minutes = Math.floor(total / 60);
+    const seconds = total % 60;
+    return minutes + ':' + String(seconds).padStart(2, '0');
+  }
+
+  function formatBytes(bytes) {
+    const value = Number(bytes || 0);
+    if (value < 1024 * 1024) return Math.max(1, Math.round(value / 1024)) + ' КБ';
+    return (value / 1024 / 1024).toFixed(1).replace('.', ',') + ' МБ';
+  }
+
+  function toast(message, isError) {
+    const host = $('#toast-host');
+    if (!host) return;
+    const node = document.createElement('div');
+    node.className = 'toast' + (isError ? ' is-error' : '');
+    node.textContent = message;
+    host.appendChild(node);
+    setTimeout(() => node.classList.add('is-out'), 3400);
+    setTimeout(() => node.remove(), 3800);
+  }
+
+  function icon(name) {
+    const icons = {
+      play: '<svg viewBox="0 0 24 24"><path d="m9 5 11 7-11 7V5Z" fill="currentColor"/></svg>',
+      pause: '<svg viewBox="0 0 24 24"><path d="M8 5h3v14H8zM14 5h3v14h-3z" fill="currentColor"/></svg>',
+      download: '<svg viewBox="0 0 24 24"><path d="M12 4v10m0 0 3.6-3.6M12 14l-3.6-3.6M5 19h14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+      heart: '<svg viewBox="0 0 24 24"><path d="M12 20s-7.4-4.6-7.4-10.2A4.2 4.2 0 0 1 12 7.2a4.2 4.2 0 0 1 7.4 2.6C19.4 15.4 12 20 12 20Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>',
+      heartFill: '<svg viewBox="0 0 24 24"><path d="M12 20s-7.4-4.6-7.4-10.2A4.2 4.2 0 0 1 12 7.2a4.2 4.2 0 0 1 7.4 2.6C19.4 15.4 12 20 12 20Z" fill="currentColor"/></svg>',
+      folder: '<svg viewBox="0 0 24 24"><path d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>',
+      more: '<svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="18" cy="12" r="1.4" fill="currentColor"/></svg>',
+      search: '<svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+      note: '<svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="7" cy="18" r="2.2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="17" cy="16" r="2.2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>',
+      logout: '<svg viewBox="0 0 24 24"><path d="M10 5H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h4M14 8l4 4-4 4M18 12H9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    };
+    return icons[name] || '';
+  }
+
+  function initials(name) {
+    const parts = String(name || 'В').trim().split(/\s+/).filter(Boolean);
+    return (parts[0] || 'В').slice(0, 1).toUpperCase();
+  }
+
+  function loadFavorites() {
+    try {
+      const raw = JSON.parse(localStorage.getItem('volna:favorites') || '[]');
+      state.favorites = new Set(Array.isArray(raw) ? raw.map(String) : []);
+    } catch (_) {
+      state.favorites = new Set();
+    }
+  }
+
+  function saveFavorites() {
+    try {
+      localStorage.setItem('volna:favorites', JSON.stringify(Array.from(state.favorites)));
+    } catch (_) {}
+  }
+
+  function isFavorite(track) {
+    const id = track && String(track.id);
+    return Boolean(id && (state.favorites.has(id) || state.favorites.has(id + ':likes')));
+  }
+
+  function isDisliked(track) {
+    const id = track && String(track.id);
+    return Boolean(id && state.favorites.has(id + ':dislikes'));
+  }
+
+  function colorToRgb(hex, fallback) {
+    const match = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(String(hex || ''));
+    if (!match) return fallback || '169, 164, 255';
+    return [1, 2, 3].map((index) => parseInt(match[index], 16)).join(', ');
+  }
+
+  function mixHex(hex, targetHex, weight) {
+    const parse = (value, fallback) => {
+      const match = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(String(value || ''));
+      return match ? [1, 2, 3].map((index) => parseInt(match[index], 16)) : fallback;
+    };
+    const base = parse(hex, [169, 164, 255]);
+    const target = parse(targetHex, [255, 255, 255]);
+    const ratio = Math.min(1, Math.max(0, Number(weight) || 0));
+    return '#' + base.map((channel, index) => Math.round(channel * (1 - ratio) + target[index] * ratio).toString(16).padStart(2, '0')).join('');
+  }
+
+  function updateRangeFill(input) {
+    if (!input || input.type !== 'range') return;
+    const min = Number(input.min || 0);
+    const max = Number(input.max || 100);
+    const value = Number(input.value || 0);
+    const percent = max === min ? 0 : Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100));
+    input.style.setProperty('--fill', percent + '%');
+  }
+
+  function paintRanges(root) {
+    $$('input[type="range"]', root || document).forEach(updateRangeFill);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Свой текст интерфейса                                               */
+  /* ------------------------------------------------------------------ */
+
+  function parseLanguageFile(text) {
+    const map = new Map();
+    const raw = String(text || '').trim();
+    if (!raw) return map;
+    if (raw.charAt(0) === '{') {
+      try {
+        const json = JSON.parse(raw);
+        Object.keys(json || {}).forEach((key) => {
+          if (json[key] != null && String(json[key]).trim()) map.set(String(key), String(json[key]));
+        });
+        return map;
+      } catch (_) {}
+    }
+    raw.split(/\r?\n/).forEach((line) => {
+      const clean = line.trim();
+      if (!clean || clean.charAt(0) === '#' || clean.charAt(0) === ';') return;
+      const index = clean.indexOf('=');
+      if (index < 1) return;
+      const from = clean.slice(0, index).trim();
+      const to = clean.slice(index + 1).trim();
+      if (from && to) map.set(from, to);
+    });
+    return map;
+  }
+
+  function translateText(text) {
+    let result = String(text == null ? '' : text);
+    if (!result || !state.translations.size) return result;
+    state.translations.forEach((to, from) => {
+      if (from && to && result.includes(from)) result = result.split(from).join(to);
+    });
+    return result;
+  }
+
+  function applyTranslations(root) {
+    if (!state.translations.size) return;
+    const scope = root || document;
+    const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    nodes.forEach((node) => {
+      const parent = node.parentElement;
+      if (!parent || /^(SCRIPT|STYLE|CODE)$/.test(parent.tagName)) return;
+      if (parent.closest('[data-no-translate], .row-title, .row-artist, .row-album, .player-meta')) return;
+      let original = state.translationOriginals.get(node);
+      if (original === undefined) {
+        original = node.nodeValue;
+        state.translationOriginals.set(node, original);
+      }
+      const next = translateText(original);
+      if (next !== node.nodeValue) node.nodeValue = next;
+    });
+    $$('[placeholder], [title], [aria-label]', scope).forEach((element) => {
+      if (element.closest('[data-no-translate]')) return;
+      let originals = state.translationOriginals.get(element);
+      if (!originals) {
+        originals = {};
+        ['placeholder', 'title', 'aria-label'].forEach((attr) => {
+          if (element.hasAttribute(attr)) originals[attr] = element.getAttribute(attr);
+        });
+        state.translationOriginals.set(element, originals);
+      }
+      Object.keys(originals).forEach((attr) => {
+        const next = translateText(originals[attr]);
+        if (element.getAttribute(attr) !== next) element.setAttribute(attr, next);
+      });
+    });
+  }
+
+  function setCustomLanguage(content, name) {
+    state.settings.languageFile = String(content || '');
+    state.settings.languageName = String(name || '');
+    state.translations = parseLanguageFile(state.settings.languageFile);
+    state.translationOriginals = new WeakMap();
+    applyTranslations(document);
+    renderCurrentView();
+  }
+
+  function applyAppearance() {
+    const root = document.documentElement;
+    const s = state.settings;
+    const opacity = Math.min(1, Math.max(0.15, Number(s.glassOpacity) || 0.52));
+    const blur = Math.min(48, Math.max(0, Number(s.glassBlur) || 0));
+    const tint = colorToRgb(s.glassTint, '20, 18, 28');
+    const accent = s.accent || '#a9a4ff';
+    const accentRgb = colorToRgb(accent, '169, 164, 255');
+    const accent2 = mixHex(accent, '#ffffff', 0.35);
+    const accent3 = mixHex(accent, '#000000', 0.28);
+    const accent4 = mixHex(accent3, '#ffffff', 0.16);
+    const channels = accentRgb.split(',').map((value) => Number(value) / 255);
+    const luminance = 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+    const radius = Math.min(44, Math.max(8, Number(s.cornerRadius) || 28));
+
+    root.style.setProperty('--glass-opacity', String(opacity));
+    root.style.setProperty('--glass-blur', blur + 'px');
+    root.style.setProperty('--glass-tint', tint);
+    root.style.setProperty('--accent', accent);
+    root.style.setProperty('--accent-rgb', accentRgb);
+    root.style.setProperty('--accent-2', accent2);
+    root.style.setProperty('--accent-2-rgb', colorToRgb(accent2, accentRgb));
+    root.style.setProperty('--accent-3', accent3);
+    root.style.setProperty('--accent-3-rgb', colorToRgb(accent3, accentRgb));
+    root.style.setProperty('--accent-4', accent4);
+    root.style.setProperty('--accent-4-rgb', colorToRgb(accent4, accentRgb));
+    root.style.setProperty('--accent-ink', luminance > 0.62 ? '#0b0911' : '#ffffff');
+    root.style.setProperty('--accent-soft', 'rgba(' + accentRgb + ', 0.14)');
+
+    const textColor = s.textColor || (s.theme === 'light' ? '#17121f' : '#f8f4f7');
+    const textRgb = colorToRgb(textColor, '248, 244, 247');
+    root.style.setProperty('--ink', textColor);
+    root.style.setProperty('--text-rgb', textRgb);
+    root.style.setProperty('--muted', 'rgba(' + textRgb + ', 0.64)');
+    root.style.setProperty('--muted-2', 'rgba(' + textRgb + ', 0.44)');
+    root.style.setProperty('--text-font', s.textFontFamily ? String(s.textFontFamily) : 'var(--font)');
+    root.style.setProperty('--text-scale', String((Number(s.textFontSize) || 100) / 100));
+    root.style.setProperty('--text-weight', String(Number(s.textWeight) || 600));
+    root.style.setProperty('--text-spacing', (Number(s.textLetterSpacing) || 0) + 'px');
+    root.style.setProperty('--text-line-height', String((Number(s.textLineHeight) || 100) / 100));
+    root.style.setProperty('--text-gradient', 'linear-gradient(' + (Number(s.textGradientAngle) || 0) + 'deg, ' +
+      (s.textGradientFrom || '#ffffff') + ', ' + (s.textGradientTo || accent) + ')');
+    root.style.setProperty('--text-shadow', s.textShadow
+      ? '0 ' + Math.max(0, Number(s.textShadow) || 0) + 'px ' + Math.max(0, Number(s.textGlow) || 0) + 'px rgba(' + accentRgb + ', 0.5)'
+      : 'none');
+    document.body.classList.toggle('text-gradient', !!s.textGradient);
+
+    root.style.setProperty('--r-xl', radius + 'px');
+    root.style.setProperty('--r-lg', Math.round(radius * 0.78) + 'px');
+    root.style.setProperty('--r-md', Math.round(radius * 0.58) + 'px');
+    root.style.setProperty('--r-sm', Math.round(radius * 0.42) + 'px');
+
+    root.setAttribute('data-theme', s.theme === 'light' ? 'light' : 'dark');
+    document.body.classList.toggle('no-animations', s.animations === false);
+    document.body.classList.toggle('thin-scrollbars', !!s.thinScrollbars);
+    document.body.classList.toggle('no-glass-blur', blur === 0);
+    document.body.classList.toggle('density-compact', s.listDensity === 'compact');
+    document.body.classList.toggle('no-covers', s.showCovers === false);
+    document.body.classList.remove('cover-rounded', 'cover-circle', 'cover-square');
+    document.body.classList.add('cover-' + (['circle', 'square'].includes(s.coverShape) ? s.coverShape : 'rounded'));
+    document.body.style.zoom = String(Math.min(150, Math.max(80, Number(s.uiScale) || 100)) / 100);
+
+    const layout = s.playerLayout || {};
+    [['cover', '.player-cover', 'hide-player-cover'], ['title', '#player-title', 'hide-player-title'],
+     ['artist', '#player-artist', 'hide-player-artist'], ['progress', '.progress-row', 'hide-player-progress'],
+     ['controls', '.player-controls', 'hide-player-controls'], ['volume', '.volume-wrap', 'hide-player-volume'],
+     ['like', '.action-like', 'hide-player-like'], ['dislike', '.action-dislike', 'hide-player-dislike'],
+     ['shuffle', '#shuffle-button', 'hide-player-shuffle'], ['repeat', '#repeat-button', 'hide-player-repeat']]
+      .forEach(([key, selector, className]) => {
+        const visible = layout[key] !== false;
+        document.body.classList.toggle(className, !visible);
+        $$(selector).forEach((node) => { node.style.display = visible ? '' : 'none'; });
+      });
+
+    const actionHosts = {
+      track: $('#player-actions-track'),
+      controls: $('#player-actions-controls'),
+      right: $('#player-actions-right'),
+    };
+    const actions = $$('[data-player-action]');
+    const target = actionHosts[s.actionPlacement] || actionHosts.right;
+    if (target) {
+      const order = s.actionOrder === 'dislike-first' ? ['dislike', 'like'] : ['like', 'dislike'];
+      actions.sort((a, b) => order.indexOf(a.dataset.playerAction) - order.indexOf(b.dataset.playerAction));
+      actions.forEach((button) => target.appendChild(button));
+    }
+
+    const shade = $('#wallpaper-shade');
+    if (shade) shade.style.opacity = String(Math.min(1, Math.max(0, Number(s.wallpaperDim) / 100 || 0.38)));
+
+    const shell = $('.app-shell');
+    if (shell) {
+      const darkEnd = s.theme === 'light' ? '255, 252, 255' : '10, 9, 15';
+      shell.style.background = 'linear-gradient(150deg, rgba(' + tint + ', ' + opacity.toFixed(2) + '), rgba(' + darkEnd + ', ' + Math.min(1, opacity + 0.24).toFixed(2) + '))';
+    }
+    paintRanges(document);
+    if (state.hooks.appearance) state.hooks.appearance(s);
+  }
+
+  function setWallpaper(payload) {
+    const layer = $('#wallpaper');
+    if (!layer) return;
+    if (payload && payload.dataUrl) {
+      layer.style.backgroundImage = 'url("' + payload.dataUrl + '")';
+      state.wallpaperDataUrl = payload.dataUrl;
+      state.settings.wallpaperPath = payload.path || state.settings.wallpaperPath;
+    } else {
+      layer.style.backgroundImage = '';
+      state.wallpaperDataUrl = null;
+      state.settings.wallpaperPath = null;
+    }
+  }
+
+  function updateAuthUI() {
+    const loginButton = $('#login-button');
+    if (loginButton) loginButton.classList.toggle('is-hidden', state.authed);
+    const sideName = $('#side-user-name');
+    const sideStatus = $('#side-user-status');
+    const sideAvatar = $('#side-avatar');
+    if (sideName) sideName.textContent = state.authed && state.user ? state.user.name : 'Гость';
+    if (sideStatus) sideStatus.textContent = state.authed && state.user
+      ? (state.user.plus ? 'Яндекс Плюс' : '@' + (state.user.login || 'яндекс'))
+      : 'Войдите в аккаунт';
+    if (sideAvatar) {
+      if (state.authed && state.user && state.user.avatar) {
+        sideAvatar.style.backgroundImage = 'url("' + state.user.avatar + '")';
+        sideAvatar.textContent = '';
+      } else {
+        sideAvatar.style.backgroundImage = '';
+        sideAvatar.textContent = state.authed && state.user ? initials(state.user.name) : 'В';
+      }
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Player                                                              */
+  /* ------------------------------------------------------------------ */
+
+  function updatePlaybackButtons() {
+    const shuffle = $('#shuffle-button');
+    if (shuffle) shuffle.classList.toggle('is-active', !!state.settings.shuffle);
+    const repeat = $('#repeat-button');
+    const badge = $('#repeat-badge');
+    if (repeat) {
+      repeat.classList.toggle('is-active', (state.settings.repeat || 'off') !== 'off');
+      repeat.classList.toggle('is-one', state.settings.repeat === 'one');
+      if (badge) badge.textContent = state.settings.repeat === 'one' ? '1' : state.settings.repeat === 'all' ? '∞' : '';
+    }
+  }
+
+  function setPlayingUi(playing) {
+    document.body.classList.toggle('is-playing', playing);
+    document.body.classList.toggle('is-paused', !playing);
+    const button = $('#play-button');
+    if (button) button.setAttribute('aria-label', playing ? 'Пауза' : 'Играть');
+    updatePlaybackButtons();
+  }
+
+  function updatePlayer(track) {
+    const cover = $('#player-cover');
+    const title = $('#player-title');
+    const artist = $('#player-artist');
+    const like = $('.action-like');
+    const dislike = $('.action-dislike');
+    if (!track) {
+      if (cover) { cover.style.backgroundImage = ''; cover.innerHTML = icon('note'); }
+      if (title) title.textContent = 'Ничего не играет';
+      if (artist) artist.textContent = 'Включи первый трек';
+      if (like) like.classList.remove('is-active');
+      if (dislike) dislike.classList.remove('is-active');
+      return;
+    }
+    if (cover) {
+      cover.style.backgroundImage = track.cover ? 'url("' + track.cover + '")' : '';
+      cover.innerHTML = track.cover ? '' : icon('note');
+    }
+    if (title) title.textContent = track.title;
+    if (artist) artist.textContent = track.artist || 'Неизвестный исполнитель';
+    if (like) {
+      like.classList.toggle('is-active', isFavorite(track));
+      like.innerHTML = isFavorite(track) ? icon('heartFill') : icon('heart');
+    }
+    if (dislike) dislike.classList.toggle('is-active', isDisliked(track));
+    const sideTitle = $('#side-now-title');
+    const sideArtist = $('#side-now-artist');
+    if (sideTitle) sideTitle.textContent = track.title;
+    if (sideArtist) sideArtist.textContent = track.artist || 'Неизвестный исполнитель';
+  }
+
+  function setQueue(track, list, keepOrder) {
+    const source = Array.isArray(list) ? list.filter((item) => item && item.id) : [];
+    state.queueSource = source.slice();
+    let ordered = source.slice();
+    if (!keepOrder && state.settings.shuffle && ordered.length > 2) {
+      for (let i = ordered.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const temp = ordered[i];
+        ordered[i] = ordered[j];
+        ordered[j] = temp;
+      }
+    }
+    const index = ordered.findIndex((item) => String(item.id) === String(track.id));
+    state.queue = ordered;
+    state.queueIndex = index >= 0 ? index : 0;
+    if (!ordered.length) {
+      state.queue = [track];
+      state.queueSource = [track];
+      state.queueIndex = 0;
+    }
+    state.preloaded = null;
+    state.preloadedMap.clear();
+  }
+
+  function savePlayback() {
+    try {
+      localStorage.setItem('volna:playback', JSON.stringify({
+        current: state.current,
+        queue: state.queue.slice(0, 1000),
+        queueIndex: state.queueIndex,
+        position: Math.round(audio.currentTime * 1000),
+        savedAt: Date.now(),
+      }));
+    } catch (_) {}
+  }
+
+  async function restorePlayback() {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem('volna:playback') || 'null'); } catch (_) {}
+    if (!saved || !saved.current || !Array.isArray(saved.queue) || !saved.queue.length) return;
+    state.queue = saved.queue.filter((track) => track && track.id);
+    state.queueSource = state.queue.slice();
+    state.queueIndex = Math.min(Math.max(0, Number(saved.queueIndex) || 0), state.queue.length - 1);
+    state.current = state.queue[state.queueIndex] || saved.current;
+    updatePlayer(state.current);
+    const position = Math.max(0, Number(saved.position) || 0);
+    try {
+      const source = await resolveAudioSource(state.current);
+      audio.src = source;
+      await new Promise((resolve) => {
+        if (audio.readyState >= 1) return resolve();
+        audio.addEventListener('loadedmetadata', resolve, { once: true });
+        setTimeout(resolve, 4000);
+      });
+      if (position > 0 && audio.duration && position / 1000 < audio.duration - 2) audio.currentTime = position / 1000;
+      applyAudioSettings();
+      if (state.settings.autostart) {
+        await audio.play();
+        notifyTrack(true);
+      }
+    } catch (_) {}
+  }
+
+  function recordStats() {
+    state.statsTick += 1;
+    if (state.statsTick % 4 !== 0 || audio.paused) return;
+    try {
+      const key = new Date().toISOString().slice(0, 10);
+      const stats = JSON.parse(localStorage.getItem('volna:stats') || '{}');
+      const day = stats[key] || { seconds: 0, tracks: 0, topTracks: {}, topArtists: {} };
+      day.seconds += 1;
+      if (state.current && !stats.lastTrack) {
+        day.tracks += 1;
+        const trackKey = String(state.current.title || state.current.id);
+        const artistKey = String(state.current.artist || 'Неизвестно').split(',')[0];
+        day.topTracks = day.topTracks || {};
+        day.topArtists = day.topArtists || {};
+        day.topTracks[trackKey] = (day.topTracks[trackKey] || 0) + 1;
+        day.topArtists[artistKey] = (day.topArtists[artistKey] || 0) + 1;
+      }
+      stats[key] = day;
+      stats.lastTrack = state.current ? String(state.current.id) : null;
+      localStorage.setItem('volna:stats', JSON.stringify(stats));
+    } catch (_) {}
+  }
+
+  function checkSleepTimer() {
+    if (!state.sleepUntil || Date.now() < state.sleepUntil) return;
+    state.sleepUntil = 0;
+    audio.pause();
+    notifyTrack(false);
+    toast('Таймер сна остановил воспроизведение');
+    if (state.hooks.sleep) state.hooks.sleep();
+  }
+
+  let playRequest = 0;
+
+  function applyAudioSettings() {
+    const speed = Number(state.settings.speed);
+    audio.playbackRate = Number.isFinite(speed) && speed > 0 ? Math.min(3, Math.max(0.25, speed)) : 1;
+    audioNext.playbackRate = audio.playbackRate;
+    audio.volume = Math.min(1, Math.max(0, Number(state.settings.volume == null ? $('#volume').value : state.settings.volume) / 100));
+    audioNext.volume = audio.volume;
+  }
+
+  function notifyTrack(playing) {
+    if (state.hooks.trackChange) state.hooks.trackChange(state.current, playing);
+    if (api.discordUpdate) {
+      api.discordUpdate({
+        track: state.current,
+        playing,
+        position: audio.currentTime * 1000,
+      }).catch(() => {});
+    }
+  }
+
+  function replacementUrl(track) {
+    if (!track || state.settings.censorBypass === false) return '';
+    const key = String(track.id).split(':')[0];
+    const custom = (state.settings.censorReplacements || {})[key] || (state.settings.censorReplacements || {})[String(track.id)];
+    if (typeof custom === 'string' && /^https?:\/\//i.test(custom)) return custom;
+    return state.censorMap[key] || state.censorMap[String(track.id)] || '';
+  }
+
+  async function resolveAudioSource(track) {
+    if (track.localPath && state.settings.preferLocalFiles !== false) {
+      const result = await api.getLocalAudio(track.localPath);
+      if (!result.ok) throw new Error(result.error || 'Не удалось открыть файл');
+      return result.audio.dataUrl;
+    }
+    const replacement = replacementUrl(track);
+    if (replacement) return replacement;
+    const cached = state.preloadedMap.get(String(track.id));
+    if (cached) {
+      state.preloadedMap.delete(String(track.id));
+      return cached;
+    }
+    if (state.preloaded && String(state.preloaded.id) === String(track.id)) {
+      const url = state.preloaded.url;
+      state.preloaded = null;
+      return url;
+    }
+    const result = await api.getStream({ trackId: track.id, quality: state.settings.quality || 'hq' });
+    if (!result.ok) throw new Error(result.error || 'Не удалось включить трек');
+    return result.stream.url;
+  }
+
+  // В «Моей волне» держим под рукой всегда пять следующих треков,
+  // независимо от переключателя обычной предзагрузки.
+  async function preloadNextTrack() {
+    if (!state.queue.length) return;
+    const isWave = state.view === 'home' || state.myWave.some((item) => String(item.id) === String(state.current && state.current.id));
+    const count = isWave ? 5 : (state.settings.preloadNext ? 1 : 0);
+    if (!count) return;
+    const source = state.queueSource.length ? state.queueSource : state.queue;
+    const currentIndex = source.findIndex((item) => String(item.id) === String(state.current && state.current.id));
+    const start = currentIndex >= 0 ? currentIndex + 1 : state.queueIndex + 1;
+    const jobs = [];
+    for (let offset = 0; offset < count && jobs.length < count; offset += 1) {
+      const track = source[(start + offset) % source.length];
+      if (!track || track.localPath || String(track.id) === String(state.current && state.current.id)) continue;
+      const key = String(track.id);
+      if (state.preloadedMap.has(key)) continue;
+      jobs.push((async () => {
+        const replacement = replacementUrl(track);
+        if (replacement) { state.preloadedMap.set(key, replacement); return; }
+        try {
+          const result = await api.getStream({ trackId: track.id, quality: state.settings.quality || 'hq' });
+          if (result.ok) state.preloadedMap.set(key, result.stream.url);
+        } catch (_) {}
+      })());
+    }
+    await Promise.all(jobs);
+    while (state.preloadedMap.size > 12) {
+      const oldest = state.preloadedMap.keys().next().value;
+      state.preloadedMap.delete(oldest);
+    }
+  }
+
+  async function playTrack(track, list, options) {
+    if (!track) return;
+    const opts = options || {};
+    if (state.current && String(state.current.id) === String(track.id) && audio.src && !opts.force) {
+      if (audio.paused) {
+        await audio.play().catch((error) => toast(error.message, true));
+        notifyTrack(true);
+      } else if (!opts.keepPlaying) {
+        audio.pause();
+        notifyTrack(false);
+      }
+      return;
+    }
+
+    const request = ++playRequest;
+    setQueue(track, list, list === state.queue || opts.keepOrder);
+    state.current = track;
+    state.crossfading = false;
+    audioNext.pause();
+    audioNext.removeAttribute('src');
+    updatePlayer(track);
+    setPlayingUi(false);
+    applyAudioSettings();
+    if (!opts.silent) toast('Загружаю «' + track.title + '»…');
+    try {
+      const source = await resolveAudioSource(track);
+      if (request !== playRequest) return;
+      audio.src = source;
+      await audio.play();
+      notifyTrack(true);
+      savePlayback();
+      preloadNextTrack();
+    } catch (error) {
+      if (request === playRequest) toast(error.message || 'Не удалось включить трек', true);
+    }
+  }
+
+  function nextTrackIndex(direction, reason) {
+    const length = state.queue.length;
+    if (!length) return -1;
+    const repeat = state.settings.repeat || 'off';
+    if (reason === 'ended' && repeat === 'one') return state.queueIndex;
+    if (reason === 'ended' && repeat === 'off' && state.queueIndex === length - 1) return -1;
+    return (state.queueIndex + direction + length) % length;
+  }
+
+  function playNext(direction, reason) {
+    const index = nextTrackIndex(direction, reason);
+    if (index < 0) {
+      if (reason === 'ended') {
+        setPlayingUi(false);
+        notifyTrack(false);
+      }
+      return;
+    }
+    if (reason === 'ended' && state.settings.repeat === 'one') {
+      audio.currentTime = 0;
+      audio.play().catch(() => {});
+      return;
+    }
+    state.queueIndex = index;
+    const track = state.queue[index];
+    if (state.hooks.beforeNext) state.hooks.beforeNext(track, reason);
+    playTrack(track, state.queue, { keepOrder: true, silent: reason === 'crossfade' || reason === 'together' });
+  }
+
+  function startCrossfade() {
+    if (state.crossfading || !audio.duration) return;
+    const duration = Math.min(Number(state.settings.crossfade) || 0, audio.duration / 2);
+    if (duration <= 0) return;
+    const index = nextTrackIndex(1, 'ended');
+    if (index < 0) return;
+    state.crossfading = true;
+    const incoming = state.queue[index];
+    resolveAudioSource(incoming).then((source) => {
+      if (!state.crossfading) return;
+      audioNext.src = source;
+      audioNext.currentTime = 0;
+      audioNext.volume = 0;
+      audioNext.play().catch(() => {});
+      const start = performance.now();
+      const from = audio.volume;
+      const timer = setInterval(() => {
+        const progress = Math.min(1, (performance.now() - start) / (duration * 1000));
+        audio.volume = Math.max(0, from * (1 - progress));
+        audioNext.volume = Math.min(1, from * progress);
+        if (progress >= 1) {
+          clearInterval(timer);
+          const position = audioNext.currentTime;
+          const url = audioNext.src;
+          audio.pause();
+          audio.src = url;
+          audio.currentTime = position;
+          audio.volume = from;
+          audioNext.pause();
+          audioNext.removeAttribute('src');
+          state.crossfading = false;
+          state.queueIndex = index;
+          state.current = incoming;
+          updatePlayer(incoming);
+          audio.play().catch(() => {});
+          notifyTrack(true);
+          savePlayback();
+          preloadNextTrack();
+        }
+      }, 60);
+    }).catch(() => { state.crossfading = false; });
+  }
+
+  async function downloadTrack(track) {
+    if (!track || !track.id) return;
+    if (!state.authed) { toast('Сначала войдите в аккаунт', true); return; }
+    toast('Скачиваю «' + track.title + '»…');
+    const result = await api.download({
+      trackId: track.id,
+      title: track.title,
+      artists: track.artists,
+      album: track.album,
+      year: track.year,
+      trackNumber: track.trackNumber,
+      cover: track.cover,
+      quality: state.settings.quality || 'hq',
+    });
+    if (result.ok) {
+      toast('Сохранено: ' + result.path);
+      await refreshDownloads();
+    } else {
+      toast(result.error || 'Не удалось скачать трек', true);
+    }
+  }
+
+  function scheduleLikesRefresh() {
+    if (!state.authed) return;
+    clearTimeout(state.likesRefreshTimer);
+    state.likesRefreshTimer = setTimeout(() => { state.likesRefreshTimer = null; loadLikes(); }, 350);
+  }
+
+  function applyLocalLike(track, name, remove) {
+    if (name !== 'likes' || !state.likes.length) return;
+    const id = String(track.id);
+    const index = state.likes.findIndex((item) => String(item.id) === id);
+    if (remove && index >= 0) state.likes.splice(index, 1);
+    else if (!remove && index < 0) state.likes.unshift(track);
+  }
+
+  function toggleFavorite(track, bucket) {
+    if (!track) return;
+    const id = String(track.id);
+    const name = bucket === 'dislikes' ? 'dislikes' : 'likes';
+    const key = id + ':' + name;
+    const remove = state.favorites.has(key) || (name === 'likes' && state.favorites.has(id));
+    state.favorites.delete(key);
+    if (name === 'likes') state.favorites.delete(id);
+    if (!remove) state.favorites.add(key);
+    saveFavorites();
+    applyLocalLike(track, name, remove);
+    updatePlayer(state.current);
+    renderCurrentView();
+    scheduleLikesRefresh();
+    if (state.authed && api.setLike) {
+      api.setLike({ trackId: id, bucket: name, remove }).then((result) => {
+        if (!result || !result.ok) {
+          if (remove) state.favorites.add(id + ':' + name);
+          else state.favorites.delete(id + ':' + name);
+          saveFavorites();
+          scheduleLikesRefresh();
+          updatePlayer(state.current);
+          renderCurrentView();
+          toast((result && result.error) || 'Не удалось сохранить оценку', true);
+        }
+      }).catch(() => {});
+    }
+  }
+
+  function toggleDislike(track) {
+    if (!track) return;
+    toggleFavorite(track, 'dislikes');
+    if (state.settings.aiAutoDislike) playNext(1, 'dislike');
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Renderers                                                           */
+  /* ------------------------------------------------------------------ */
+
+  function emptyState(opts) {
+    return '<div class="empty-state">' +
+      '<div class="empty-icon">' + (opts.icon || icon('search')) + '</div>' +
+      '<h2 class="empty-title">' + escapeHtml(opts.title) + '</h2>' +
+      '<p class="empty-text">' + escapeHtml(opts.text) + '</p>' +
+      (opts.action ? '<button type="button" class="primary-button" data-action="' + escapeAttr(opts.action) + '">' + escapeHtml(opts.actionLabel || 'Продолжить') + '</button>' : '') +
+      '</div>';
+  }
+
+  function trackCard(track, listName) {
+    const favorite = isFavorite(track);
+    return '<article class="track-card" data-track-id="' + escapeAttr(track.id) + '">' +
+      '<div class="track-cover" style="' + coverStyle(track.cover) + '">' +
+      '<button type="button" class="track-card-play" data-action="play" data-track-id="' + escapeAttr(track.id) + '" data-list="' + escapeAttr(listName || 'wave') + '" aria-label="Играть">' + icon('play') + '</button>' +
+      '</div>' +
+      '<div class="track-card-title">' + escapeHtml(track.title) + '</div>' +
+      '<div class="track-card-artist">' + escapeHtml(track.artist) + '</div>' +
+      '<div class="row-actions" style="margin-top:4px">' +
+      '<button type="button" class="icon-button' + (favorite ? ' is-active' : '') + '" data-action="like" data-track-id="' + escapeAttr(track.id) + '" aria-label="В любимое">' + (favorite ? icon('heartFill') : icon('heart')) + '</button>' +
+      '<button type="button" class="icon-button" data-action="download" data-track-id="' + escapeAttr(track.id) + '" aria-label="Скачать">' + icon('download') + '</button>' +
+      '</div></article>';
+  }
+
+  function trackRow(track, index, listName) {
+    const favorite = isFavorite(track);
+    const playing = state.current && String(state.current.id) === String(track.id);
+    return '<div class="track-row' + (playing ? ' is-playing' : '') + '" data-track-id="' + escapeAttr(track.id) + '">' +
+      '<button type="button" class="row-play" data-action="play" data-track-id="' + escapeAttr(track.id) + '" data-list="' + escapeAttr(listName) + '" aria-label="Играть">' + (playing && !audio.paused ? icon('pause') : icon('play')) + '</button>' +
+      '<div style="display:flex;align-items:center;gap:10px;min-width:0">' +
+      '<div class="row-cover" style="' + coverStyle(track.cover) + '"></div>' +
+      '<div class="row-copy"><div class="row-title">' + escapeHtml(track.title) + '</div><div class="row-artist">' + escapeHtml(track.artist) + '</div></div>' +
+      '</div>' +
+      '<div class="row-album">' + escapeHtml(track.album || '—') + '</div>' +
+      '<div class="row-time">' + formatTime(track.duration) + '</div>' +
+      '<div class="row-actions">' +
+      '<button type="button" class="icon-button' + (favorite ? ' is-active' : '') + '" data-action="like" data-track-id="' + escapeAttr(track.id) + '" aria-label="В любимое">' + (favorite ? icon('heartFill') : icon('heart')) + '</button>' +
+      '<button type="button" class="icon-button" data-action="download" data-track-id="' + escapeAttr(track.id) + '" aria-label="Скачать">' + icon('download') + '</button>' +
+      '</div></div>';
+  }
+
+  function listForName(name) {
+    if (name === 'search') return state.searchResults;
+    if (name === 'likes') return state.likes;
+    if (name === 'wave' || name === 'home') return state.myWave;
+    if (name === 'catalog' || name === 'playlist' || name === 'recommend') return state.catalogTracks || [];
+    if (name === 'dislikes') return state.dislikes || [];
+    return state.myWave;
+  }
+
+  function findTrack(id, listName) {
+    const list = listName ? listForName(listName) : [].concat(state.myWave, state.likes, state.searchResults, state.queue);
+    return list.find((track) => String(track.id) === String(id)) || null;
+  }
+
+  function renderHome() {
+    if (!state.authed) {
+      view.innerHTML = '<div class="wave-page">' +
+        '<div class="section-head"><div><div class="eyebrow">Персонально</div><h1 class="page-title">Моя волна</h1><p class="page-subtitle">Войдите в Яндекс, чтобы получить свою бесконечную волну.</p></div></div>' +
+        emptyState({ icon: icon('note'), title: 'Войдите в аккаунт', text: 'Здесь будут треки, подобранные специально для вас.', action: 'login', actionLabel: 'Войти через Яндекс' }) +
+        '</div>';
+      return;
+    }
+
+    const tracks = state.myWave;
+    const visible = tracks.slice(0, state.waveVisible);
+    const remaining = tracks.length - visible.length;
+    view.innerHTML = '<div class="wave-page">' +
+      '<div class="section-head"><div><div class="eyebrow">Персонально для вас</div><h1 class="page-title">Моя волна</h1><p class="page-subtitle">' +
+      (state.loadingHome ? 'Подбираю треки…' : tracks.length + ' треков · рекомендации и вся ваша музыка') + '</p></div>' +
+      '<div class="action-row" style="margin-top:0">' +
+      (tracks.length ? '<button type="button" class="primary-button" data-action="play" data-track-id="' + escapeAttr(tracks[0].id) + '" data-list="wave">' + icon('play') + ' Слушать волну</button>' : '') +
+      '<button type="button" class="small-button" data-action="refresh-wave">Обновить</button>' +
+      '<button type="button" class="small-button" data-action="more-wave"' + (state.waveMoreLoading ? ' disabled' : '') + '>' + (state.waveMoreLoading ? 'Добавляю…' : 'Продолжить волну') + '</button>' +
+      '</div></div>' +
+      (visible.length ? '<div class="track-list">' + visible.map((track, index) => trackRow(track, index, 'wave')).join('') + '</div>' :
+        emptyState({ icon: icon('note'), title: 'Волна пока пуста', text: 'Попробуйте обновить приложение или поискать музыку вручную.' })) +
+      (remaining > 0 ? '<div class="list-more"><button type="button" class="small-button" data-action="show-more-wave">Показать ещё ' + Math.min(100, remaining) + ' из ' + remaining + '</button></div>' : '') +
+      '</div>';
+    paintRanges(view);
+  }
+
+  function greetingForNow() {
+    const hour = new Date().getHours();
+    if (hour < 6) return 'Тихое время';
+    if (hour < 12) return 'Доброе утро';
+    if (hour < 18) return 'Хороший день';
+    return 'Вечерняя волна';
+  }
+
+  function moodCard(emoji, title, subtitle, color, query) {
+    return '<button type="button" class="mood-card" data-action="mood" data-query="' + escapeAttr(query) + '" style="--mood-color:' + escapeAttr(color) + '">' +
+      '<span class="mood-emoji">' + emoji + '</span>' +
+      '<span class="mood-title">' + escapeHtml(title) + '</span>' +
+      '<span class="mood-sub">' + escapeHtml(subtitle) + '</span></button>';
+  }
+
+  function renderSearch() {
+    const query = state.searchQuery.trim();
+    if (!query) {
+      view.innerHTML = '<div class="section-head"><div><div class="eyebrow">Поиск</div><h1 class="page-title">Что послушаем?</h1><p class="page-subtitle">Треки, исполнители и настроения — всё в одном месте.</p></div></div>' +
+        '<div class="section"><div class="mood-grid">' +
+        moodCard('🌙', 'Ночная волна', 'для позднего вечера', 'var(--accent-3)', 'ночная музыка') +
+        moodCard('🔥', 'Заряд', 'энергия на весь день', 'var(--accent)', 'энергичная музыка') +
+        moodCard('☁️', 'Тихий час', 'мягкий фон без слов', 'var(--accent-2)', 'спокойная музыка') +
+        moodCard('✨', 'Открытия', 'новые имена', 'var(--accent-4)', 'новая музыка') +
+        '</div></div>';
+      return;
+    }
+    if (state.loadingSearch) {
+      view.innerHTML = '<div class="section-head"><div><div class="eyebrow">Поиск</div><h1 class="page-title">«' + escapeHtml(query) + '»</h1><p class="page-subtitle">Ищу подходящее…</p></div></div>';
+      return;
+    }
+    if (!state.searchResults.length) {
+      view.innerHTML = '<div class="section-head"><div><div class="eyebrow">Поиск</div><h1 class="page-title">«' + escapeHtml(query) + '»</h1><p class="page-subtitle">Ничего не нашлось. Попробуйте другой запрос.</p></div></div>' +
+        emptyState({ icon: icon('search'), title: 'Пусто', text: 'Попробуйте название трека, исполнителя или настроение.' });
+      return;
+    }
+    view.innerHTML = '<div class="section-head"><div><div class="eyebrow">Поиск</div><h1 class="page-title">«' + escapeHtml(query) + '»</h1><p class="page-subtitle">' + state.searchResults.length + ' результатов</p></div></div>' +
+      '<div class="track-list">' + state.searchResults.map((track, index) => trackRow(track, index, 'search')).join('') + '</div>';
+  }
+
+  function renderLikes() {
+    if (!state.authed) {
+      view.innerHTML = '<div class="section-head"><div><div class="eyebrow">Коллекция</div><h1 class="page-title">Любимое</h1></div></div>' +
+        emptyState({ icon: icon('heart'), title: 'Войдите в аккаунт', text: 'После входа здесь появятся треки, которые вам нравятся в Яндексе.', action: 'login', actionLabel: 'Войти через Яндекс' });
+      return;
+    }
+    if (state.loadingLikes) {
+      view.innerHTML = '<div class="section-head"><div><div class="eyebrow">Коллекция</div><h1 class="page-title">Любимое</h1><p class="page-subtitle">Загружаю коллекцию…</p></div></div>';
+      return;
+    }
+    if (!state.likes.length) {
+      view.innerHTML = '<div class="section-head"><div><div class="eyebrow">Коллекция</div><h1 class="page-title">Любимое</h1></div></div>' +
+        emptyState({ icon: icon('heart'), title: 'Пока пусто', text: 'Ставьте сердечки на треках — они появятся здесь.', action: 'home', actionLabel: 'На главную' });
+      return;
+    }
+    const visible = state.likes.slice(0, state.likesVisible);
+    const remaining = state.likes.length - visible.length;
+    view.innerHTML = '<div class="section-head"><div><div class="eyebrow">Коллекция</div><h1 class="page-title">Любимое</h1><p class="page-subtitle">' + state.likes.length + ' треков из вашего аккаунта</p></div></div>' +
+      '<div class="track-list">' + visible.map((track, index) => trackRow(track, index, 'likes')).join('') + '</div>' +
+      (remaining > 0 ? '<div class="list-more"><button type="button" class="small-button" data-action="show-more-likes">Показать ещё ' + Math.min(100, remaining) + ' из ' + remaining + '</button></div>' : '');
+  }
+
+  function renderDownloads() {
+    view.innerHTML = '<div class="section-head"><div><div class="eyebrow">Офлайн</div><h1 class="page-title">Скачано</h1><p class="page-subtitle">' + escapeHtml(state.downloadsFolder || 'Папка загрузок') + '</p></div>' +
+      '<div class="action-row" style="margin-top:0"><button type="button" class="small-button" data-action="open-folder">' + icon('folder') + ' Открыть папку</button></div></div>' +
+      (state.downloads.length ? '<div class="track-list">' + state.downloads.map((file) => downloadRow(file)).join('') + '</div>' :
+        emptyState({ icon: icon('download'), title: 'Здесь пока пусто', text: 'Скачанные треки будут доступны без интернета. Нажмите на кнопку загрузки у любого трека.', action: 'home', actionLabel: 'Найти музыку' }));
+  }
+
+  function downloadRow(file) {
+    return '<div class="track-row" data-local-path="' + escapeAttr(file.path) + '">' +
+      '<button type="button" class="row-play" data-action="play-local" data-local-path="' + escapeAttr(file.path) + '" aria-label="Играть">' + icon('play') + '</button>' +
+      '<div style="display:flex;align-items:center;gap:10px;min-width:0">' +
+      '<div class="row-cover" style="background:linear-gradient(145deg,rgba(var(--accent-rgb),.28),rgba(var(--accent-3-rgb),.28))"></div>' +
+      '<div class="row-copy"><div class="row-title">' + escapeHtml(file.name.replace(/\.[^.]+$/, '')) + '</div><div class="row-artist">Локальный файл · ' + escapeHtml(formatBytes(file.size)) + '</div></div></div>' +
+      '<div class="row-album">' + new Date(file.mtime).toLocaleDateString('ru-RU') + '</div>' +
+      '<div class="row-time"></div>' +
+      '<div class="row-actions"><button type="button" class="icon-button" data-action="show-item" data-local-path="' + escapeAttr(file.path) + '" aria-label="Показать в папке">' + icon('folder') + '</button></div></div>';
+  }
+
+  function renderSettings() {
+    const s = state.settings;
+    const user = state.user;
+    const wallpaperStyle = state.wallpaperDataUrl
+      ? 'background-image:url(&quot;' + escapeAttr(state.wallpaperDataUrl) + '&quot;)'
+      : 'background-image:linear-gradient(135deg,rgba(var(--accent-rgb),.30),rgba(var(--accent-3-rgb),.24))';
+    const categories = [
+      ['all', 'Все'], ['appearance', 'Оформление'], ['player', 'Плеер'], ['audio', 'Звук'],
+      ['library', 'Библиотека'], ['text', 'Текст'], ['system', 'Система'], ['account', 'Аккаунт'],
+    ];
+    const tabs = '<div class="settings-tabs" role="tablist">' + categories.map(([key, label]) =>
+      '<button type="button" class="settings-tab' + ((s.settingsCategory || 'all') === key ? ' is-active' : '') +
+      '" data-extra-action="settings-category" data-category="' + key + '">' + label + '</button>').join('') + '</div>';
+    const panel = (category, title, body, wide) =>
+      '<section class="panel' + (wide ? ' panel-wide' : '') + '" data-category="' + category + '">' +
+      '<h2 class="panel-title">' + title + '</h2>' + body + '</section>';
+    const colorRow = (name, hint, key, value) =>
+      '<div class="setting-row"><div class="setting-copy"><div class="setting-name">' + name + '</div><div class="setting-hint">' + hint + '</div></div>' +
+      '<input class="color-input" type="color" data-setting="' + key + '" value="' + escapeAttr(value || '#ffffff') + '"></div>';
+    const textSlider = (name, key, min, max, value, suffix) =>
+      '<div class="setting-row"><div class="setting-copy"><div class="setting-name">' + name + '</div></div>' +
+      '<div class="setting-control"><input class="slider" type="range" min="' + min + '" max="' + max + '" value="' + escapeAttr(value) + '" data-setting="' + key + '">' +
+      '<span class="setting-value" data-value-for="' + key + '">' + escapeHtml(value) + suffix + '</span></div></div>';
+
+    view.innerHTML = '<div class="section-head"><div><div class="eyebrow">Настройки</div><h1 class="page-title">Сделай по-своему</h1><p class="page-subtitle">Стекло, обои, звук и аккаунт — всё в одном месте.</p></div></div>' +
+      tabs + '<div class="settings-grid">' +
+
+      panel('account', 'Аккаунт', (state.authed && user
+        ? '<div class="account-card" style="margin-top:14px"><div class="account-avatar" style="' + (user.avatar ? 'background-image:url(\'' + escapeAttr(user.avatar) + '\')' : '') + '">' + (user.avatar ? '' : escapeHtml(initials(user.name))) + '</div><div><div class="account-name">' + escapeHtml(user.name) + (user.plus ? '<span class="plus-badge">PLUS</span>' : '') + '</div><div class="account-login">@' + escapeHtml(user.login || 'yandex') + '</div></div><div style="margin-left:auto"><button type="button" class="small-button danger" data-action="logout">' + icon('logout') + ' Выйти</button></div></div>'
+        : '<p class="panel-text">Войдите в Яндекс, чтобы слушать и скачивать музыку.</p><div class="action-row"><button type="button" class="small-button" data-action="login">Войти через Яндекс</button></div>' +
+          '<div class="token-row"><input id="token-input" type="password" placeholder="Или вставьте OAuth-токен" autocomplete="off"><button type="button" class="small-button" data-action="set-token">Применить</button></div>'), true) +
+
+      panel('appearance', 'Обои', '<p class="panel-text">Своя картинка за стеклянными панелями.</p>' +
+        '<div class="wallpaper-preview" id="wallpaper-preview" style="' + wallpaperStyle + '"><span>' + (s.wallpaperPath ? escapeHtml(s.wallpaperPath.split(/[\\/]/).pop()) : 'Стандартный градиент') + '</span></div>' +
+        '<div class="action-row"><button type="button" class="small-button" data-action="pick-wallpaper">Выбрать</button><button type="button" class="small-button danger" data-action="clear-wallpaper">Убрать</button></div>') +
+
+      panel('appearance', 'Стекло', '<p class="panel-text">Мягкие панели, размытие и оттенок.</p>' +
+        settingSlider('Прозрачность', 'glassOpacity', 20, 92, Math.round(Number(s.glassOpacity) * 100), '%') +
+        settingSlider('Размытие', 'glassBlur', 0, 48, Number(s.glassBlur), 'px') +
+        colorRow('Оттенок стекла', 'Цвет подложки панелей', 'glassTint', s.glassTint || '#14121c') +
+        colorRow('Акцент', 'Кнопки и активные элементы', 'accent', s.accent || '#a9a4ff')) +
+
+      panel('text', 'Текст приложения', '<p class="panel-text">Цвет, шрифт, градиент и свечение всех надписей.</p>' +
+        colorRow('Цвет текста', 'Основной цвет надписей', 'textColor', s.textColor || '#f8f4f7') +
+        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Шрифт</div><div class="setting-hint">Название шрифта или список через запятую</div></div>' +
+        '<input class="text-input text-font-input" data-setting="textFontFamily" value="' + escapeAttr(s.textFontFamily || '') + '" placeholder="По умолчанию"></div>' +
+        textSlider('Размер', 'textFontSize', 70, 160, Number(s.textFontSize) || 100, '%') +
+        textSlider('Жирность', 'textWeight', 300, 900, Number(s.textWeight) || 600, '') +
+        textSlider('Межбуквенный интервал', 'textLetterSpacing', -2, 8, Number(s.textLetterSpacing) || 0, 'px') +
+        textSlider('Интервал строк', 'textLineHeight', 80, 180, Number(s.textLineHeight) || 100, '%') +
+        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Градиент текста</div><div class="setting-hint">Для заголовков и текста песни</div></div>' +
+        '<input type="checkbox" class="switch" data-setting="textGradient"' + (s.textGradient ? ' checked' : '') + '></div>' +
+        colorRow('Градиент: начало', 'Первый цвет', 'textGradientFrom', s.textGradientFrom || '#ffffff') +
+        colorRow('Градиент: конец', 'Второй цвет', 'textGradientTo', s.textGradientTo || '#a9a4ff') +
+        textSlider('Угол градиента', 'textGradientAngle', 0, 360, Number(s.textGradientAngle) || 120, '°') +
+        textSlider('Тень', 'textShadow', 0, 24, Number(s.textShadow) || 0, 'px') +
+        textSlider('Свечение', 'textGlow', 0, 40, Number(s.textGlow) || 0, 'px') +
+        '<div class="action-row"><button type="button" class="small-button" data-extra-action="text-reset">Сбросить текст</button></div>') +
+
+      panel('text', 'Свой текст интерфейса', '<p class="panel-text">Загрузите файл со строками: <code>Моя волна=Мой поток</code> или JSON-объект. Каждая надпись в приложении заменится.</p>' +
+        '<div class="language-file-name">' + (s.languageName ? escapeHtml(s.languageName) : 'Файл не загружен') + '</div>' +
+        '<div class="action-row"><button type="button" class="small-button" data-extra-action="language-pick">Выбрать файл</button>' +
+        '<button type="button" class="small-button danger" data-extra-action="language-clear">Вернуть русский</button></div>', true) +
+
+      panel('player', 'Кнопки плеера', '<p class="panel-text">Лайк и дизлайк можно переместить в любую часть плеера.</p>' +
+        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Расположение</div></div>' +
+        '<select class="select" data-setting="actionPlacement">' +
+        '<option value="track"' + (s.actionPlacement === 'track' ? ' selected' : '') + '>У обложки</option>' +
+        '<option value="controls"' + (s.actionPlacement === 'controls' ? ' selected' : '') + '>Среди кнопок</option>' +
+        '<option value="right"' + (s.actionPlacement !== 'track' && s.actionPlacement !== 'controls' ? ' selected' : '') + '>Справа</option></select></div>' +
+        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Порядок</div></div>' +
+        '<select class="select" data-setting="actionOrder">' +
+        '<option value="like-first"' + (s.actionOrder !== 'dislike-first' ? ' selected' : '') + '>Лайк, дизлайк</option>' +
+        '<option value="dislike-first"' + (s.actionOrder === 'dislike-first' ? ' selected' : '') + '>Дизлайк, лайк</option></select></div>') +
+
+      panel('library', 'Загрузки', '<p class="panel-text">Куда сохранять треки и в каком качестве.</p>' +
+        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Качество</div><div class="setting-hint">Для скачивания и воспроизведения</div></div><select class="select" data-setting="quality"><option value="hq"' + (s.quality === 'hq' ? ' selected' : '') + '>Высокое</option><option value="nq"' + (s.quality === 'nq' ? ' selected' : '') + '>Обычное</option><option value="lossless"' + (s.quality === 'lossless' ? ' selected' : '') + '>Максимальное</option></select></div>' +
+        '<div class="setting-row" style="align-items:flex-start"><div class="setting-copy"><div class="setting-name">Папка</div><div class="setting-hint" style="word-break:break-all">' + escapeHtml(s.downloadFolder || state.downloadsFolder || 'Volna Music в Загрузках') + '</div></div><div class="action-row" style="margin-top:0"><button type="button" class="small-button" data-action="pick-folder">Изменить</button><button type="button" class="small-button" data-action="open-folder">Открыть</button></div></div>') +
+
+      panel('system', 'О приложении', '<p class="panel-text">Волна — отдельный десктопный плеер. Он не изменяет и не запускает установленную Яндекс Музыку. Для доступа к каталогу используется ваш аккаунт Яндекса.</p>' +
+        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Версия</div><div class="setting-hint">Volna Music 1.0</div></div><span class="setting-value">standalone</span></div>', true) +
+      (state.hooks.settingsExtra ? state.hooks.settingsExtra() : '') + '</div>';
+    applySettingsCategory();
+  }
+
+  function applySettingsCategory() {
+    const category = state.settings.settingsCategory || 'all';
+    $$('.panel[data-category]', view).forEach((panel) => {
+      panel.hidden = category !== 'all' && panel.dataset.category !== category;
+    });
+  }
+
+  function settingSlider(name, key, min, max, value, suffix) {
+    return '<div class="setting-row"><div class="setting-copy"><div class="setting-name">' + escapeHtml(name) + '</div><div class="setting-hint">' + escapeHtml(suffix === '%' ? 'Насыщенность подложки' : 'Сила размытия фона') + '</div></div>' +
+      '<div style="display:flex;align-items:center;gap:9px"><input class="slider" type="range" min="' + min + '" max="' + max + '" value="' + escapeAttr(value) + '" data-setting="' + key + '"><span class="setting-value" data-value-for="' + key + '">' + escapeHtml(value) + suffix + '</span></div></div>';
+  }
+
+  function renderCurrentView() {
+    if (state.hooks.renderView && state.hooks.renderView(state.view)) {
+      if (state.hooks.afterRender) state.hooks.afterRender(state.view, view);
+      applyTranslations(view);
+      paintRanges(view);
+      return;
+    }
+    if (state.view === 'home') renderHome();
+    else if (state.view === 'search') renderSearch();
+    else if (state.view === 'likes') renderLikes();
+    else if (state.view === 'downloads') renderDownloads();
+    else if (state.view === 'settings') renderSettings();
+    if (state.hooks.afterRender) state.hooks.afterRender(state.view, view);
+    applyTranslations(view);
+    paintRanges(view);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Data loading                                                        */
+  /* ------------------------------------------------------------------ */
+
+  async function loadHome() {
+    if (!state.authed) return;
+    state.loadingHome = true;
+    state.waveVisible = 100;
+    renderCurrentView();
+    try {
+      const wave = await api.getMyWave();
+      state.myWave = wave.ok ? wave.tracks : [];
+      if (wave.ok && Array.isArray(wave.likes) && wave.likes.length) state.likes = wave.likes;
+      if (!wave.ok && wave.error) toast(wave.error, true);
+    } catch (_) {}
+    state.loadingHome = false;
+    if (state.view === 'home') renderHome();
+  }
+
+  async function loadMoreWave() {
+    if (!state.authed || state.waveMoreLoading) return;
+    state.waveMoreLoading = true;
+    renderCurrentView();
+    try {
+      const result = await api.getWaveMore();
+      if (result.ok && result.tracks.length) {
+        const known = new Set(state.myWave.map((track) => String(track.id)));
+        let added = 0;
+        for (const track of result.tracks) {
+          if (!known.has(String(track.id))) {
+            known.add(String(track.id));
+            state.myWave.push(track);
+            added += 1;
+          }
+        }
+        if (added) toast('Волна продолжена: +' + added + ' треков');
+        else toast('Новые треки не найдены — попробуйте ещё раз');
+      } else if (result.error) {
+        toast(result.error, true);
+      }
+    } catch (error) {
+      toast(error.message || 'Не удалось продолжить волну', true);
+    }
+    state.waveMoreLoading = false;
+    renderCurrentView();
+  }
+
+  async function loadLikes() {
+    if (!state.authed) return;
+    state.loadingLikes = true;
+    state.likesVisible = 100;
+    renderCurrentView();
+    try {
+      const result = await api.getLikes();
+      state.likes = result.ok ? result.tracks : [];
+      if (!result.ok && result.error) toast(result.error, true);
+    } catch (_) {}
+    state.loadingLikes = false;
+    if (state.view === 'likes') renderLikes();
+  }
+
+  async function performSearch(query) {
+    state.searchQuery = query;
+    state.view = 'search';
+    setActiveNav('search');
+    if (!query.trim()) {
+      state.searchResults = [];
+      state.loadingSearch = false;
+      renderSearch();
+      return;
+    }
+    state.loadingSearch = true;
+    renderSearch();
+    try {
+      const result = await api.search(query);
+      state.searchResults = result.ok ? result.tracks : [];
+      if (!result.ok && result.error) toast(result.error, true);
+    } catch (error) {
+      state.searchResults = [];
+      toast(error.message || 'Ошибка поиска', true);
+    }
+    state.loadingSearch = false;
+    if (state.view === 'search') renderSearch();
+    if (state.hooks.searchDone) state.hooks.searchDone(query);
+  }
+
+  async function refreshDownloads() {
+    try {
+      const result = await api.getDownloads();
+      state.downloads = result.items || [];
+      state.downloadsFolder = result.folder || '';
+      if (state.view === 'downloads') renderDownloads();
+      if (state.view === 'settings') renderSettings();
+    } catch (_) {}
+  }
+
+  async function login() {
+    toast('Открываю окно входа…');
+    const result = await api.login();
+    if (result && result.authed) {
+      state.authed = true;
+      state.user = result.user;
+      updateAuthUI();
+      toast('Добро пожаловать, ' + (result.user && result.user.name ? result.user.name : 'друг') + '!');
+      await loadHome();
+      if (state.view === 'settings') renderSettings();
+    } else if (result && result.error) {
+      toast(result.error, true);
+    }
+  }
+
+  async function logout() {
+    await api.logout();
+    state.authed = false;
+    state.user = null;
+    state.myWave = [];
+    state.waveVisible = 100;
+    state.likes = [];
+    state.likesVisible = 100;
+    state.current = null;
+    audio.pause();
+    audio.removeAttribute('src');
+    updatePlayer(null);
+    updateAuthUI();
+    state.view = 'home';
+    setActiveNav('home');
+    renderHome();
+    toast('Вы вышли из аккаунта');
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Navigation / events                                                 */
+  /* ------------------------------------------------------------------ */
+
+  function setActiveNav(viewName) {
+    $$('.nav-item').forEach((item) => item.classList.toggle('is-active', item.dataset.view === viewName));
+  }
+
+  function switchView(viewName) {
+    state.view = viewName;
+    setActiveNav(viewName);
+    renderCurrentView();
+    if (viewName === 'likes' && state.authed && !state.likes.length) loadLikes();
+    if (viewName === 'downloads') refreshDownloads();
+  }
+
+  function onAction(action, element) {
+    if (state.hooks.action && state.hooks.action(action, element)) return;
+    if (action === 'login') { login(); return; }
+    if (action === 'logout') { logout(); return; }
+    if (action === 'settings') { switchView('settings'); return; }
+    if (action === 'home') { switchView('home'); return; }
+    if (action === 'likes') { switchView('likes'); return; }
+    if (action === 'show-more-wave') { state.waveVisible += 100; renderHome(); return; }
+    if (action === 'show-more-likes') { state.likesVisible += 100; renderLikes(); return; }
+    if (action === 'refresh-wave') { loadHome(); return; }
+    if (action === 'more-wave') { loadMoreWave(); return; }
+    if (action === 'focus-search') { searchInput.focus(); return; }
+    if (action === 'play') {
+      const track = findTrack(element.dataset.trackId, element.dataset.list);
+      if (track) playTrack(track, listForName(element.dataset.list));
+      return;
+    }
+    if (action === 'like') {
+      const track = findTrack(element.dataset.trackId);
+      if (track) toggleFavorite(track);
+      return;
+    }
+    if (action === 'download') {
+      const track = findTrack(element.dataset.trackId);
+      if (track) downloadTrack(track);
+      return;
+    }
+    if (action === 'mood') {
+      searchInput.value = element.dataset.query || '';
+      performSearch(searchInput.value);
+      return;
+    }
+    if (action === 'pick-wallpaper') { pickWallpaper(); return; }
+    if (action === 'clear-wallpaper') { clearWallpaper(); return; }
+    if (action === 'pick-folder') { pickFolder(); return; }
+    if (action === 'open-folder') { api.openFolder().then((result) => { if (result && !result.ok) toast(result.error || 'Не удалось открыть папку', true); }); return; }
+    if (action === 'show-item') { api.showItem(element.dataset.localPath); return; }
+    if (action === 'play-local') {
+      const file = state.downloads.find((item) => item.path === element.dataset.localPath);
+      if (file) {
+        playTrack({
+          id: 'local:' + file.path,
+          title: file.name.replace(/\.[^.]+$/, ''),
+          artist: 'Скачанный трек',
+          cover: '',
+          duration: 0,
+          localPath: file.path,
+        }, []);
+      }
+      return;
+    }
+    if (action === 'set-token') {
+      const input = $('#token-input');
+      if (!input) return;
+      api.setToken(input.value).then((result) => {
+        if (result && result.authed) {
+          state.authed = true;
+          state.user = result.user;
+          updateAuthUI();
+          toast('Токен принят');
+          loadHome();
+          if (state.view === 'settings') renderSettings();
+        } else {
+          toast((result && result.error) || 'Токен не подошёл', true);
+        }
+      });
+    }
+  }
+
+  async function pickWallpaper() {
+    const result = await api.pickWallpaper();
+    if (!result) return;
+    if (result.error) { toast(result.error, true); return; }
+    setWallpaper(result);
+    state.settings.wallpaperPath = result.path;
+    if (state.view === 'settings') renderSettings();
+    toast('Обои обновлены');
+  }
+
+  async function clearWallpaper() {
+    await api.clearWallpaper();
+    setWallpaper(null);
+    state.settings.wallpaperPath = null;
+    if (state.view === 'settings') renderSettings();
+    toast('Обои убраны');
+  }
+
+  async function pickFolder() {
+    const result = await api.pickFolder();
+    if (!result || !result.path) return;
+    state.settings.downloadFolder = result.path;
+    await api.setSettings({ downloadFolder: result.path });
+    await refreshDownloads();
+    if (state.view === 'settings') renderSettings();
+    toast('Папка загрузок изменена');
+  }
+
+  function scheduleSettingsSave() {
+    clearTimeout(state.saveTimer);
+    state.saveTimer = setTimeout(() => {
+      api.setSettings(state.settings).catch(() => {});
+    }, 180);
+  }
+
+  function bindEvents() {
+    $$('.nav-item').forEach((item) => item.addEventListener('click', () => switchView(item.dataset.view)));
+    $('#top-settings').addEventListener('click', () => switchView('settings'));
+    $('#profile-card').addEventListener('click', () => switchView('settings'));
+    $('#login-button').addEventListener('click', login);
+    $('.win-btn[data-win="min"]').addEventListener('click', () => api.minimize());
+    $('.win-btn[data-win="max"]').addEventListener('click', () => api.toggleMaximize());
+    $('.win-btn[data-win="close"]').addEventListener('click', () => api.close());
+
+    $('#play-button').addEventListener('click', () => {
+      if (!state.current) {
+        if (state.myWave[0]) playTrack(state.myWave[0], state.myWave);
+        return;
+      }
+      if (audio.paused) audio.play().catch((error) => toast(error.message, true));
+      else audio.pause();
+    });
+    $('#next-button').addEventListener('click', () => playNext(1));
+    $('#prev-button').addEventListener('click', () => playNext(-1));
+    $$('[data-player-action]').forEach((button) => button.addEventListener('click', () => {
+      if (!state.current) return;
+      if (button.dataset.playerAction === 'like') toggleFavorite(state.current);
+      else toggleDislike(state.current);
+    }));
+    $('#download-current').addEventListener('click', () => downloadTrack(state.current));
+    if ($('#shuffle-button')) $('#shuffle-button').addEventListener('click', () => {
+      const enabled = !state.settings.shuffle;
+      if (enabled && state.queue.length > 1) {
+        const current = state.current;
+        const rest = state.queue.filter((track) => String(track.id) !== String(current && current.id));
+        for (let i = rest.length - 1; i > 0; i -= 1) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const temp = rest[i]; rest[i] = rest[j]; rest[j] = temp;
+        }
+        state.queue = current ? [current].concat(rest) : rest;
+        state.queueIndex = current ? 0 : 0;
+      } else if (!enabled) {
+        const current = state.current;
+        const original = state.queueSource.length ? state.queueSource : state.queue;
+        const index = original.findIndex((track) => String(track.id) === String(current && current.id));
+        state.queue = original;
+        state.queueIndex = index >= 0 ? index : 0;
+      }
+      state.settings.shuffle = enabled;
+      updatePlaybackButtons();
+      scheduleSettingsSave();
+      toast(enabled ? 'Перемешивание включено' : 'Перемешивание выключено');
+    });
+    if ($('#repeat-button')) $('#repeat-button').addEventListener('click', () => {
+      const modes = ['off', 'all', 'one'];
+      const index = modes.indexOf(state.settings.repeat || 'off');
+      state.settings.repeat = modes[(index + 1) % modes.length];
+      updatePlaybackButtons();
+      scheduleSettingsSave();
+      toast({ off: 'Повтор выключен', all: 'Повтор очереди', one: 'Повтор трека' }[state.settings.repeat]);
+    });
+    if ($('#player-cover')) $('#player-cover').addEventListener('click', () => {
+      if (state.hooks.openFullscreen) state.hooks.openFullscreen();
+    });
+    if ($('#expand-player')) $('#expand-player').addEventListener('click', () => {
+      if (state.hooks.openFullscreen) state.hooks.openFullscreen(true);
+    });
+
+    $('#volume').addEventListener('input', (event) => {
+      audio.volume = Number(event.target.value) / 100;
+      audioNext.volume = audio.volume;
+      state.settings.volume = Number(event.target.value);
+      updateRangeFill(event.target);
+      scheduleSettingsSave();
+    });
+    audio.volume = Number($('#volume').value) / 100;
+    updateRangeFill($('#volume'));
+
+    $('#progress').addEventListener('input', (event) => {
+      updateRangeFill(event.target);
+      if (!audio.duration) return;
+      audio.currentTime = (Number(event.target.value) / 1000) * audio.duration;
+    });
+    updateRangeFill($('#progress'));
+
+    audio.addEventListener('play', () => setPlayingUi(true));
+    audio.addEventListener('pause', () => setPlayingUi(false));
+    audio.addEventListener('timeupdate', () => {
+      const current = $('#time-current');
+      const total = $('#time-total');
+      const progress = $('#progress');
+      if (current) current.textContent = formatTime(audio.currentTime * 1000);
+      if (total) total.textContent = formatTime(audio.duration * 1000);
+      if (progress && audio.duration) {
+        progress.value = String(Math.round((audio.currentTime / audio.duration) * 1000));
+        updateRangeFill(progress);
+      }
+      if (audio.duration && !state.crossfading) {
+        const remaining = audio.duration - audio.currentTime;
+        const trim = Math.min(Number(state.settings.trimSilence) || 0, audio.duration / 4);
+        const fade = Math.min(Number(state.settings.crossfade) || 0, audio.duration / 3);
+        if (fade > 0.4 && remaining <= fade) startCrossfade();
+        else if (trim > 0 && remaining <= trim && state.settings.repeat !== 'one') playNext(1, 'ended');
+      }
+      if (state.hooks.timeupdate) state.hooks.timeupdate(audio.currentTime * 1000);
+      recordStats();
+      checkSleepTimer();
+    });
+    audio.addEventListener('play', () => notifyTrack(true));
+    audio.addEventListener('pause', () => notifyTrack(false));
+    audio.addEventListener('loadedmetadata', () => {
+      const total = $('#time-total');
+      if (total) total.textContent = formatTime(audio.duration * 1000);
+      applyAudioSettings();
+    });
+    audio.addEventListener('ended', () => {
+      if (state.crossfading) return;
+      playNext(1, 'ended');
+    });
+    audio.addEventListener('error', () => {
+      if (audio.src) toast('Не удалось воспроизвести файл', true);
+    });
+
+    searchInput.addEventListener('input', () => {
+      clearTimeout(state.searchTimer);
+      const value = searchInput.value;
+      state.searchTimer = setTimeout(() => {
+        performSearch(value);
+      }, 380);
+    });
+    searchInput.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        clearTimeout(state.searchTimer);
+        performSearch(searchInput.value);
+      }
+      if (event.key === 'Escape') {
+        searchInput.value = '';
+        performSearch('');
+        searchInput.blur();
+      }
+    });
+
+    view.addEventListener('click', (event) => {
+      const target = event.target.closest('[data-action]');
+      if (!target) return;
+      event.preventDefault();
+      onAction(target.dataset.action, target);
+    });
+
+    function settingValue(key, value, input) {
+      if (key === 'glassOpacity') return value / 100;
+      if (input && input.type === 'checkbox') return Boolean(input.checked);
+      if (key === 'speed') return value / 100;
+      return value;
+    }
+
+    function settingLabel(key, value) {
+      if (key === 'speed') return (value / 100).toFixed(2).replace('.', ',') + '×';
+      if (['glassOpacity', 'uiScale', 'wallpaperDim'].includes(key)) return value + '%';
+      if (['glassBlur', 'cornerRadius'].includes(key)) return value + 'px';
+      if (['crossfade', 'trimSilence', 'sleepMinutes'].includes(key)) return value + ' с';
+      return String(value);
+    }
+
+    view.addEventListener('input', (event) => {
+      const target = event.target;
+      const key = target.dataset.setting;
+      if (!key) return;
+      if (target.type === 'range') {
+        const value = Number(target.value);
+        state.settings[key] = settingValue(key, value, target);
+        const output = $('[data-value-for="' + key + '"]');
+        if (output) output.textContent = settingLabel(key, value);
+      } else if (target.type === 'color' || target.type === 'checkbox') {
+        state.settings[key] = settingValue(key, target.value, target);
+      } else {
+        state.settings[key] = target.value;
+      }
+      if (key === 'volume') applyAudioSettings();
+      if (key === 'speed') applyAudioSettings();
+      applyAppearance();
+      scheduleSettingsSave();
+    });
+
+    view.addEventListener('change', (event) => {
+      const target = event.target;
+      if (!target.dataset.setting) return;
+      state.settings[target.dataset.setting] = settingValue(target.dataset.setting, target.value, target);
+      if (target.dataset.setting === 'theme' || target.dataset.setting === 'lyricsSource') applyAppearance();
+      scheduleSettingsSave();
+    });
+
+    if (window.MutationObserver) {
+      const observer = new MutationObserver((records) => {
+        if (!state.translations.size) return;
+        const targets = new Set();
+        records.forEach((record) => {
+          if (record.type === 'characterData') {
+            if (record.target.parentElement && !record.target.parentElement.closest('[data-no-translate]')) targets.add(record.target.parentElement);
+          } else {
+            Array.from(record.addedNodes).forEach((node) => {
+              if (node.nodeType === 1) targets.add(node);
+              else if (node.nodeType === 3 && node.parentElement) targets.add(node.parentElement);
+            });
+          }
+        });
+        targets.forEach((node) => { if (node && node.isConnected) applyTranslations(node); });
+      });
+      observer.observe(document.body, { childList: true, characterData: true, subtree: true });
+      state.translationObserver = observer;
+    }
+
+    document.addEventListener('keydown', (event) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        searchInput.focus();
+        searchInput.select();
+      }
+      if (event.code === 'Space' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) {
+        event.preventDefault();
+        $('#play-button').click();
+      }
+      if (!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) {
+        if (event.key === 'ArrowRight' && event.altKey) playNext(1);
+        if (event.key === 'ArrowLeft' && event.altKey) playNext(-1);
+        if (event.key.toLowerCase() === 'm') {
+          audio.volume = audio.volume > 0 ? 0 : (Number(state.settings.volume) || 82) / 100;
+          $('#volume').value = String(Math.round(audio.volume * 100));
+          updateRangeFill($('#volume'));
+        }
+      }
+    });
+
+    if (api.onHotkey) api.onHotkey((payload) => {
+      const action = payload && payload.action;
+      if (action === 'play') $('#play-button').click();
+      if (action === 'next') playNext(1);
+      if (action === 'prev') playNext(-1);
+      if (action === 'mini') {
+        state.settings.miniPlayerEnabled = !state.settings.miniPlayerEnabled;
+        scheduleSettingsSave();
+        if (state.hooks.miniPlayer) state.hooks.miniPlayer(state.settings.miniPlayerEnabled);
+      }
+      if (action === 'settings') switchView('settings');
+    });
+
+    api.onAuthChanged((payload) => {
+      state.authed = Boolean(payload && payload.authed);
+      state.user = payload && payload.user;
+      updateAuthUI();
+    });
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Boot                                                                */
+  /* ------------------------------------------------------------------ */
+
+  async function boot() {
+    if (!api) {
+      document.body.innerHTML = '<div style="padding:40px;color:#fff;font:16px Segoe UI">Не удалось загрузить bridge приложения.</div>';
+      return;
+    }
+    loadFavorites();
+    bindEvents();
+
+    try {
+      const bootstrap = await api.getBootstrap();
+      state.settings = Object.assign({}, state.settings, bootstrap.settings || {});
+      state.authed = Boolean(bootstrap.authed);
+      state.user = bootstrap.user || null;
+      state.downloads = bootstrap.downloads || [];
+      state.downloadsFolder = bootstrap.defaultDownloads || '';
+      state.booted = true;
+      state.translations = parseLanguageFile(state.settings.languageFile || '');
+      applyAppearance();
+      updateAuthUI();
+      setActiveNav('home');
+      renderHome();
+      const wallpaper = await api.getWallpaper();
+      if (wallpaper) setWallpaper(wallpaper);
+      if (state.authed) await loadHome();
+      applyAudioSettings();
+      updatePlaybackButtons();
+      restorePlayback().catch(() => {});
+      if (api.censorMap) api.censorMap().then((result) => {
+        if (result && result.ok) {
+          state.censorMap = result.value || {};
+          state.censorIds = new Set(Object.keys(state.censorMap));
+        }
+      }).catch(() => {});
+      if (state.settings.sleepMinutes > 0) state.sleepUntil = Date.now() + state.settings.sleepMinutes * 60000;
+    } catch (error) {
+      toast('Ошибка запуска: ' + (error.message || error), true);
+      renderHome();
+    }
+  }
+
+  window.__volnaApp = {
+    state, api, audio, audioNext, $, $$,
+    icon, escapeHtml, escapeAttr, toast, formatTime, formatBytes,
+    coverStyle, emptyState, trackRow, trackCard, settingSlider,
+    parseLanguageFile, applyTranslations, setCustomLanguage, isDisliked,
+    applyAppearance, setWallpaper, updateAuthUI, updatePlayer, setPlayingUi,
+    updatePlaybackButtons, applyAudioSettings, setQueue, playTrack, playNext, startCrossfade,
+    listForName, findTrack, savePlayback, restorePlayback, notifyTrack,
+    renderCurrentView, renderHome, renderSearch, renderLikes, renderDownloads, renderSettings,
+    switchView, setActiveNav, loadHome, loadLikes, loadMoreWave, refreshDownloads,
+    login, logout, downloadTrack, toggleFavorite, toggleDislike, scheduleSettingsSave,
+    paintRanges, onAction, bindEvents, boot,
+    hooks: state.hooks,
+  };
+
+  boot();
+})();

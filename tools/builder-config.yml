@@ -1,0 +1,34 @@
+appId: com.volna.music
+productName: Volna Music
+electronVersion: 32.3.3
+electronDist: electron-dist
+directories:
+  app: .
+  output: dist/installer
+files:
+  - main.js
+  - preload.js
+  - renderer.js
+  - renderer-extra.js
+  - backend-extra.js
+  - mini-preload.js
+  - mini-renderer.js
+  - index.html
+  - mini.html
+  - styles.css
+  - package.json
+asar: false
+artifactName: VolnaMusic-Setup-${version}.${ext}
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Volna Music
+  deleteAppDataOnUninstall: false

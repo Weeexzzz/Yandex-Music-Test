@@ -1,0 +1,97 @@
+'use strict';
+
+const { contextBridge, ipcRenderer } = require('electron');
+
+const invoke = (channel, payload) => ipcRenderer.invoke(channel, payload);
+const listen = (channel, callback) => {
+  const listener = (_event, payload) => callback(payload);
+  ipcRenderer.on(channel, listener);
+  return () => ipcRenderer.removeListener(channel, listener);
+};
+
+contextBridge.exposeInMainWorld('volna', {
+  reportError: (payload) => ipcRenderer.send('volna:renderer-error', payload),
+  getBootstrap: () => invoke('volna:get-bootstrap'),
+  getSettings: () => invoke('volna:get-settings'),
+  setSettings: (patch) => invoke('volna:set-settings', patch),
+  pickFolder: () => invoke('volna:pick-folder'),
+  openFolder: () => invoke('volna:open-folder'),
+  openPath: (target) => invoke('volna:open-path', target),
+  openExternal: (target) => invoke('volna:open-external', target),
+  showItem: (target) => invoke('volna:show-item', target),
+
+  getWallpaper: () => invoke('volna:get-wallpaper'),
+  pickWallpaper: () => invoke('volna:pick-wallpaper'),
+  clearWallpaper: () => invoke('volna:clear-wallpaper'),
+
+  authStatus: () => invoke('volna:auth-status'),
+  login: () => invoke('volna:login'),
+  logout: () => invoke('volna:logout'),
+  setToken: (token) => invoke('volna:set-token', token),
+
+  search: (text) => invoke('volna:search', text),
+  getLikes: () => invoke('volna:get-likes'),
+  getMyWave: () => invoke('volna:get-my-wave'),
+  getWaveMore: () => invoke('volna:get-wave-more'),
+  getStream: (payload) => invoke('volna:get-stream', payload),
+  download: (payload) => invoke('volna:download', payload),
+  getDownloads: () => invoke('volna:get-downloads'),
+  getLocalAudio: (filePath) => invoke('volna:get-local-audio', filePath),
+
+  // Каталог и библиотека
+  searchFull: (text) => invoke('volna:search-full', { text }),
+  getAlbum: (albumId) => invoke('volna:get-album', { albumId }),
+  getArtist: (artistId) => invoke('volna:get-artist', { artistId }),
+  getLibrary: () => invoke('volna:get-library'),
+  setLike: (payload) => invoke('volna:set-like', payload),
+  setCollectionLike: (payload) => invoke('volna:set-collection-like', payload),
+  getPlaylists: () => invoke('volna:get-playlists'),
+  getPlaylist: (kind) => invoke('volna:get-playlist', { kind }),
+  createPlaylist: (payload) => invoke('volna:create-playlist', payload),
+  updatePlaylist: (payload) => invoke('volna:update-playlist', payload),
+  playlistTracks: (payload) => invoke('volna:playlist-tracks', payload),
+  playlistRecommendations: (kind) => invoke('volna:playlist-recommendations', { kind }),
+  waveFeedback: (payload) => invoke('volna:wave-feedback', payload),
+  censorIds: () => invoke('volna:censor-ids'),
+  censorMap: () => invoke('volna:censor-map'),
+  censorTitles: (ids) => invoke('volna:censor-titles', { ids }),
+  aiArtist: (id) => invoke('volna:ai-artist', { id }),
+  aiTrack: (id) => invoke('volna:ai-track', { id }),
+
+  // Тексты и Genius
+  getLyrics: (payload) => invoke('volna:get-lyrics', payload),
+  geniusCheck: (token) => invoke('volna:genius-check', { token }),
+  geniusSearch: (query) => invoke('volna:genius-search', { query }),
+  geniusSong: (id) => invoke('volna:genius-song', { id }),
+  geniusArtist: (id) => invoke('volna:genius-artist', { id }),
+
+  // Импорт / экспорт
+  exportLibrary: (payload) => invoke('volna:export-library', payload),
+  importLibrary: (payload) => invoke('volna:import-library', payload),
+
+  // Совместное прослушивание
+  togetherStatus: () => invoke('volna:together-status'),
+  togetherHost: (payload) => invoke('volna:together-host', payload),
+  togetherJoin: (payload) => invoke('volna:together-join', payload),
+  togetherLeave: () => invoke('volna:together-leave'),
+  togetherSend: (payload) => invoke('volna:together-send', payload),
+  togetherHandoff: (payload) => invoke('volna:together-handoff', payload),
+  openLog: (path) => invoke('volna:open-log', { path }),
+
+  // Система
+  discordUpdate: (payload) => invoke('volna:discord-update', payload),
+  toggleMiniPlayer: (enabled) => invoke('volna:mini-toggle', { enabled }),
+  updateMiniPlayer: (payload) => invoke('volna:mini-update', payload),
+
+  minimize: () => invoke('volna:window-minimize'),
+  toggleMaximize: () => invoke('volna:window-toggle-maximize'),
+  close: () => invoke('volna:window-close'),
+
+  onAuthChanged: (callback) => listen('volna:auth-changed', callback),
+  onWindowState: (callback) => listen('volna:window-state', callback),
+  onHotkey: (callback) => listen('volna:hotkey', callback),
+  onTogetherStatus: (callback) => listen('volna:together-status', callback),
+  onTogetherMessage: (callback) => listen('volna:together-message', callback),
+  onTogetherLog: (callback) => listen('volna:together-log', callback),
+  onMiniStateChanged: (callback) => listen('volna:mini-state-changed', callback),
+});
