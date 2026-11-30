@@ -18,6 +18,7 @@ app.setPath('userData', path.join(app.getPath('appData'), 'VolnaMusic'));
 
 const SETTINGS_PATH = path.join(app.getPath('userData'), 'settings.json');
 const AUTH_PATH = path.join(app.getPath('userData'), 'auth.json');
+const DEVICE_PATH = path.join(app.getPath('userData'), 'device.json');
 const WALLPAPER_DIR = path.join(app.getPath('userData'), 'wallpapers');
 const DEFAULT_DOWNLOADS = path.join(app.getPath('downloads') || app.getPath('home'), 'Volna Music');
 const CRASH_LOG = path.join(app.getPath('userData'), 'crash.log');
@@ -33,6 +34,7 @@ process.on('uncaughtException', (error) => logCrash('uncaught', error));
 process.on('unhandledRejection', (error) => logCrash('rejection', error));
 
 const DEFAULT_SETTINGS = {
+  guest: false,
   quality: 'hq',
   downloadFolder: null,
   wallpaperPath: null,
@@ -71,8 +73,9 @@ const DEFAULT_SETTINGS = {
   languageName: '',
 
   // Расположение действий плеера
-  actionPlacement: 'right',
+  actionPlacement: 'split',
   actionOrder: 'like-first',
+  splitMigrationDone: false,
   visualizerMode: 'bars',
   playerLayout: {
     cover: true, title: true, artist: true, progress: true,
@@ -156,9 +159,23 @@ function writeJson(file, value) {
   }
 }
 
+function getDeviceId() {
+  const stored = readJson(DEVICE_PATH, null);
+  if (stored && stored.id) return stored.id;
+  const id = crypto.randomUUID ? crypto.randomUUID() : crypto.randomBytes(16).toString('hex');
+  writeJson(DEVICE_PATH, { id });
+  return id;
+}
+
 function getSettings() {
   const stored = readJson(SETTINGS_PATH, {});
-  return Object.assign({}, DEFAULT_SETTINGS, stored || {});
+  const result = Object.assign({}, DEFAULT_SETTINGS, stored || {});
+  if (!result.splitMigrationDone) {
+    if (!stored || !stored.actionPlacement || stored.actionPlacement === 'right') result.actionPlacement = 'split';
+    result.splitMigrationDone = true;
+    writeJson(SETTINGS_PATH, result);
+  }
+  return result;
 }
 
 function saveSettings(patch) {
@@ -201,7 +218,11 @@ function clearAuth() {
 
 function notifyAuth() {
   if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.webContents.send('volna:auth-changed', { authed: !!authToken, user: authUser });
+    mainWindow.webContents.send('volna:auth-changed', {
+      authed: !!authToken,
+      user: authUser,
+      guest: !authToken && !!getSettings().guest,
+    });
   }
 }
 
@@ -243,8 +264,11 @@ async function apiFetch(pathname, options) {
   let json = null;
   try { json = JSON.parse(text); } catch (_) {}
   if (response.status === 401) {
-    clearAuth();
-    throw new Error('Сессия истекла — войдите заново');
+    if (authToken) {
+      clearAuth();
+      throw new Error('Сессия истекла — войдите заново');
+    }
+    throw new Error('Гостевой доступ ограничен для этого раздела');
   }
   if (!response.ok) {
     const message = (json && (json.message || (json.error && json.error.message))) || ('HTTP ' + response.status);
@@ -319,7 +343,7 @@ async function searchTracks(text) {
     text: query,
     type: 'track',
     page: '0',
-    limit: '30',
+    'page-size': '30',
   }).toString());
   const data = unwrap(json) || {};
   const results = data.tracks && data.tracks.results;
@@ -375,9 +399,52 @@ async function getLikedTracks() {
 
 let waveSessionId = null;
 let waveBatchId = null;
+let guestWaveSession = { batchId: null, radioSessionId: null, seen: new Set() };
+
+async function fetchGuestRecommendations(batches, limit) {
+  const wanted = Math.max(1, Math.min(50, Number(limit) || 5));
+  const tracks = [];
+  const collect = (raw) => {
+    if (tracks.length >= wanted) return;
+    const track = normalizeTrack(raw && raw.track ? raw.track : raw);
+    if (track && track.id && !guestWaveSession.seen.has(String(track.id))) {
+      guestWaveSession.seen.add(String(track.id));
+      tracks.push(track);
+    }
+  };
+  const applySession = (data) => {
+    if (!data) return false;
+    if (data.batchId) guestWaveSession.batchId = data.batchId;
+    if (data.radioSessionId) guestWaveSession.radioSessionId = data.radioSessionId;
+    (data.sequence || []).forEach(collect);
+    return Boolean(data.batchId && data.radioSessionId);
+  };
+
+  try {
+    if (!guestWaveSession.radioSessionId) {
+      const first = await apiFetch('/rotor/station/genre:pop/tracks');
+      if (!applySession(unwrap(first) || first)) return tracks;
+    }
+    for (let i = 0; i < Math.max(1, batches) && tracks.length < wanted; i += 1) {
+      if (!guestWaveSession.batchId || !guestWaveSession.radioSessionId) break;
+      const params = new URLSearchParams({
+        'batch-id': String(guestWaveSession.batchId),
+        'radio-session-id': String(guestWaveSession.radioSessionId),
+      });
+      const json = await apiFetch('/rotor/station/genre:pop/tracks?' + params.toString());
+      if (!applySession(unwrap(json) || json)) break;
+    }
+  } catch (error) {
+    console.error('[volna] guest wave failed', error);
+    guestWaveSession = { batchId: null, radioSessionId: null, seen: new Set() };
+  }
+  return tracks;
+}
 
 async function fetchWaveRecommendations(batches, limit) {
-  if (!authToken) return [];
+  if (!authToken) {
+    return getSettings().guest ? fetchGuestRecommendations(batches, limit) : [];
+  }
   const wanted = Math.max(1, Math.min(50, Number(limit) || 5));
   const headers = { 'Content-Type': 'application/json' };
   const tracks = [];
@@ -432,7 +499,12 @@ async function fetchWaveRecommendations(batches, limit) {
 }
 
 async function getWaveData() {
-  if (!authToken) return { tracks: [], likes: [] };
+  if (!authToken) {
+    if (!getSettings().guest) return { tracks: [], likes: [] };
+    // «Обновить» должно дать свежую порцию, а не остаток уже показанных треков.
+    guestWaveSession = { batchId: null, radioSessionId: null, seen: new Set() };
+    return { tracks: await fetchGuestRecommendations(1, 5), likes: [] };
+  }
   const user = authUser || await getAccount();
   if (!user) return { tracks: [], likes: [] };
 
@@ -470,8 +542,10 @@ function extractDownloadInfo(json) {
 }
 
 async function getStreamUrl(trackId, quality) {
-  if (!authToken) throw new Error('Сначала войдите в аккаунт');
-  const json = await getFileInfo(trackId, quality || 'hq', ['mp3'], ['raw']);
+  if (!authToken && !getSettings().guest) throw new Error('Сначала войдите в аккаунт');
+  // Без аккаунта Яндекс отдаёт только 30-секундное превью.
+  const streamQuality = authToken ? (quality || 'hq') : 'preview';
+  const json = await getFileInfo(trackId, streamQuality, ['mp3'], ['raw']);
   const info = extractDownloadInfo(json);
   if (!info) throw new Error('Не удалось получить ссылку на трек');
   const url = info.url || (Array.isArray(info.urls) && info.urls[0]) || info.downloadURL;
@@ -551,14 +625,15 @@ function buildId3(meta, cover) {
 }
 
 async function downloadTrack(payload) {
-  if (!authToken) return { ok: false, error: 'Сначала войдите в аккаунт' };
+  const guest = !authToken && getSettings().guest;
+  if (!authToken && !guest) return { ok: false, error: 'Сначала войдите в аккаунт' };
   if (!payload || !payload.trackId) return { ok: false, error: 'Не указан трек' };
 
   const settings = getSettings();
-  const quality = ['lossless', 'hq', 'nq'].includes(payload.quality)
-    ? payload.quality
-    : settings.quality;
-  const json = await getFileInfo(payload.trackId, quality || 'hq', ['mp3'], ['encraw', 'raw']);
+  const quality = guest
+    ? 'preview'
+    : (['lossless', 'hq', 'nq'].includes(payload.quality) ? payload.quality : settings.quality);
+  const json = await getFileInfo(payload.trackId, quality || 'hq', ['mp3'], guest ? ['raw'] : ['encraw', 'raw']);
   const info = extractDownloadInfo(json);
   if (!info) return { ok: false, error: 'Сервер не вернул файл' };
 
@@ -623,9 +698,9 @@ function listDownloads() {
       .map((name) => {
         const full = path.join(folder, name);
         const stat = fs.statSync(full);
-        return { name, path: full, size: stat.size, mtime: stat.mtimeMs };
+        return { name, path: full, size: stat.size, mtimeMs: stat.mtimeMs };
       })
-      .sort((a, b) => b.mtime - a.mtime)
+      .sort((a, b) => b.mtimeMs - a.mtimeMs)
       .slice(0, 200);
   } catch (_) {
     return [];
@@ -802,6 +877,174 @@ function loginWithYandex() {
   });
 }
 
+/* Вход по коду, как на другом устройстве (Yandex Device Authorization). */
+let deviceLogin = null;
+let deviceLoginStarting = false;
+let deviceLoginCancelRequested = false;
+
+async function postOAuthForm(endpoint, params, timeoutMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs || 15000);
+  try {
+    const response = await net.fetch('https://oauth.yandex.ru' + endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams(params).toString(),
+      signal: controller.signal,
+    });
+    const text = await response.text();
+    let json = null;
+    try { json = JSON.parse(text); } catch (_) {}
+    return { response, json, text };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function cancelDeviceLogin() {
+  if (deviceLogin) {
+    const session = deviceLogin;
+    deviceLogin = null;
+    session.cancelled = true;
+    if (session.timer) clearTimeout(session.timer);
+    session.finish({ ok: false, authed: false, cancelled: true });
+    deviceLoginCancelRequested = false;
+    return { ok: true, cancelled: true };
+  }
+  if (deviceLoginStarting) {
+    // Код ещё запрашивается — отметим отмену, и запрос сам завершится отменой.
+    deviceLoginCancelRequested = true;
+    return { ok: true, cancelled: true, pending: true };
+  }
+  return { ok: true, cancelled: false };
+}
+
+function loginWithDeviceCode() {
+  if (deviceLogin || deviceLoginStarting) {
+    return Promise.resolve({ ok: false, authed: false, error: 'Вход по коду уже запущен' });
+  }
+  deviceLoginStarting = true;
+  deviceLoginCancelRequested = false;
+  return (async () => {
+    let started;
+    try {
+      started = await postOAuthForm('/device/code', {
+        client_id: CLIENT_ID,
+        device_id: getDeviceId(),
+        device_name: 'Volna на ' + (os.hostname() || 'устройстве'),
+        scope: 'music:content music:read music:write',
+      });
+    } catch (error) {
+      return { ok: false, authed: false, error: error.message || String(error) };
+    }
+    if (deviceLoginCancelRequested) return { ok: false, authed: false, cancelled: true };
+    const details = started.json || {};
+    if (!started.response.ok || !details.device_code || !details.user_code) {
+      return {
+        ok: false,
+        authed: false,
+        error: details.error_description || details.error || ('HTTP ' + started.response.status),
+      };
+    }
+
+    if (deviceLoginCancelRequested) return { ok: false, authed: false, cancelled: true };
+    const interval = Math.max(2, Number(details.interval) || 5);
+    const expiresAt = Date.now() + (Number(details.expires_in) || 300) * 1000;
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('volna:device-code', {
+        userCode: details.user_code,
+        verificationUrl: details.verification_url || 'https://ya.ru/device',
+        expiresIn: Number(details.expires_in) || 300,
+        interval,
+      });
+    }
+
+    return new Promise((resolve) => {
+      const session = {
+        deviceCode: details.device_code,
+        interval,
+        expiresAt,
+        timer: null,
+        cancelled: false,
+        finish: null,
+      };
+      const finish = (result) => {
+        if (deviceLogin === session) {
+          deviceLogin = null;
+          if (session.timer) clearTimeout(session.timer);
+        }
+        resolve(result);
+      };
+      session.finish = finish;
+      deviceLogin = session;
+
+      const schedule = (delay) => {
+        if (session.cancelled) return;
+        session.timer = setTimeout(poll, Math.max(1000, delay * 1000));
+      };
+
+      const poll = async () => {
+        if (session.cancelled) return;
+        if (Date.now() > session.expiresAt) {
+          finish({ ok: false, authed: false, error: 'Код истёк, запустите вход заново' });
+          return;
+        }
+        let result;
+        try {
+          result = await postOAuthForm('/token', {
+            grant_type: 'device_code',
+            code: session.deviceCode,
+            client_id: CLIENT_ID,
+          });
+        } catch (error) {
+          if (!session.cancelled) finish({ ok: false, authed: false, error: error.message || String(error) });
+          return;
+        }
+        if (session.cancelled) return;
+        const data = result.json || {};
+        if (data.access_token) {
+          const previousToken = authToken;
+          const previousUser = authUser;
+          try {
+            authToken = data.access_token;
+            const user = await getAccount();
+            saveSettings({ guest: false });
+            saveAuth(data.access_token, user || { name: 'Слушатель' }, data.expires_in);
+            finish({ ok: true, authed: true, user: authUser });
+          } catch (error) {
+            authToken = previousToken;
+            authUser = previousUser;
+            notifyAuth();
+            finish({ ok: false, authed: false, error: error.message || String(error) });
+          }
+          return;
+        }
+        const code = data.error || '';
+        if (code === 'authorization_pending') { schedule(session.interval); return; }
+        if (code === 'slow_down') { session.interval += 5; schedule(session.interval); return; }
+        if (code === 'expired_token') {
+          finish({ ok: false, authed: false, error: 'Код истёк, запустите вход заново' });
+          return;
+        }
+        if (code === 'access_denied') {
+          finish({ ok: false, authed: false, error: 'Вы отклонили вход' });
+          return;
+        }
+        finish({
+          ok: false,
+          authed: false,
+          error: data.error_description || code || ('HTTP ' + result.response.status),
+        });
+      };
+
+      schedule(interval);
+    });
+  })().finally(() => {
+    deviceLoginStarting = false;
+    deviceLoginCancelRequested = false;
+  });
+}
+
 async function setTokenManually(token) {
   const clean = String(token || '').trim();
   if (!clean) throw new Error('Пустой токен');
@@ -867,10 +1110,12 @@ ipcMain.handle('volna:get-bootstrap', async () => {
   if (authToken) {
     try { user = await getAccount(); } catch (_) { user = authUser; }
   }
+  const settings = getSettings();
   return {
-    settings: getSettings(),
+    settings,
     authed: !!authToken,
     user,
+    guest: !authToken && !!settings.guest,
     downloads: listDownloads(),
     defaultDownloads: DEFAULT_DOWNLOADS,
     version: app.getVersion(),
@@ -924,19 +1169,38 @@ ipcMain.handle('volna:pick-wallpaper', async () => {
 ipcMain.handle('volna:clear-wallpaper', async () => clearWallpaper());
 
 ipcMain.handle('volna:auth-status', async () => {
-  if (!authToken) return { authed: false, user: null };
+  const guest = !authToken && !!getSettings().guest;
+  if (!authToken) return { authed: false, user: null, guest };
   try {
     const user = await getAccount();
-    return { authed: true, user };
+    return { authed: true, user, guest: false };
   } catch (error) {
-    return { authed: false, user: null, error: error.message || String(error) };
+    return { authed: false, user: null, guest, error: error.message || String(error) };
   }
 });
 ipcMain.handle('volna:login', async () => loginWithYandex());
-ipcMain.handle('volna:logout', async () => { clearAuth(); return { authed: false }; });
+ipcMain.handle('volna:device-login', async () => {
+  try { return await loginWithDeviceCode(); }
+  catch (error) { return { ok: false, authed: false, error: error.message || String(error) }; }
+});
+ipcMain.handle('volna:device-cancel', async () => cancelDeviceLogin());
+ipcMain.handle('volna:logout', async () => {
+  clearAuth();
+  return { authed: false, guest: !!getSettings().guest };
+});
+ipcMain.handle('volna:set-guest', async (_event, enabled) => {
+  const guest = Boolean(enabled) && !authToken;
+  guestWaveSession = { batchId: null, radioSessionId: null, seen: new Set() };
+  saveSettings({ guest });
+  notifyAuth();
+  return { ok: true, guest, authed: !!authToken, user: authUser };
+});
 ipcMain.handle('volna:set-token', async (_event, token) => {
-  try { return await setTokenManually(token); }
-  catch (error) { return { authed: false, error: error.message || String(error) }; }
+  try {
+    const result = await setTokenManually(token);
+    if (result && result.authed) saveSettings({ guest: false });
+    return result;
+  } catch (error) { return { authed: false, error: error.message || String(error) }; }
 });
 
 ipcMain.handle('volna:search', async (_event, text) => {
@@ -1016,7 +1280,10 @@ require('./backend-extra.js').register({
 /* ------------------------------------------------------------------ */
 
 const gotLock = app.requestSingleInstanceLock();
-app.on('before-quit', () => { app.isQuitting = true; });
+app.on('before-quit', () => {
+  app.isQuitting = true;
+  try { cancelDeviceLogin(); } catch (_) {}
+});
 if (!gotLock) {
   app.quit();
 } else {

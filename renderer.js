@@ -7,6 +7,7 @@
 
   const state = {
     settings: {
+      guest: false,
       quality: 'hq',
       downloadFolder: null,
       wallpaperPath: null,
@@ -37,7 +38,7 @@
       textGlow: 0,
       languageFile: '',
       languageName: '',
-      actionPlacement: 'right',
+      actionPlacement: 'split',
       actionOrder: 'like-first',
       visualizerMode: 'bars',
       settingsCategory: 'all',
@@ -75,10 +76,14 @@
     },
     authed: false,
     user: null,
+    guest: false,
+    deviceLoginInfo: null,
+    deviceLoginActive: false,
     view: 'home',
     myWave: [],
     waveVisible: 100,
     waveMoreLoading: false,
+    waveAutoLoadInFlight: false,
     likes: [],
     likesVisible: 100,
     likesRefreshTimer: null,
@@ -382,7 +387,8 @@
     document.body.classList.toggle('no-covers', s.showCovers === false);
     document.body.classList.remove('cover-rounded', 'cover-circle', 'cover-square');
     document.body.classList.add('cover-' + (['circle', 'square'].includes(s.coverShape) ? s.coverShape : 'rounded'));
-    document.body.style.zoom = String(Math.min(150, Math.max(80, Number(s.uiScale) || 100)) / 100);
+    const uiScale = Math.min(1.5, Math.max(0.8, (Number(s.uiScale) || 100) / 100));
+    root.style.setProperty('--ui-scale', String(uiScale));
 
     const layout = s.playerLayout || {};
     [['cover', '.player-cover', 'hide-player-cover'], ['title', '#player-title', 'hide-player-title'],
@@ -400,13 +406,21 @@
       track: $('#player-actions-track'),
       controls: $('#player-actions-controls'),
       right: $('#player-actions-right'),
+      left: $('#player-actions-left'),
     };
     const actions = $$('[data-player-action]');
-    const target = actionHosts[s.actionPlacement] || actionHosts.right;
-    if (target) {
-      const order = s.actionOrder === 'dislike-first' ? ['dislike', 'like'] : ['like', 'dislike'];
-      actions.sort((a, b) => order.indexOf(a.dataset.playerAction) - order.indexOf(b.dataset.playerAction));
-      actions.forEach((button) => target.appendChild(button));
+    if (s.actionPlacement === 'split' && actionHosts.left && actionHosts.controls) {
+      actions.forEach((button) => {
+        const host = button.dataset.playerAction === 'dislike' ? actionHosts.controls : actionHosts.left;
+        host.appendChild(button);
+      });
+    } else {
+      const target = actionHosts[s.actionPlacement] || actionHosts.right;
+      if (target) {
+        const order = s.actionOrder === 'dislike-first' ? ['dislike', 'like'] : ['like', 'dislike'];
+        actions.sort((a, b) => order.indexOf(a.dataset.playerAction) - order.indexOf(b.dataset.playerAction));
+        actions.forEach((button) => target.appendChild(button));
+      }
     }
 
     const shade = $('#wallpaper-shade');
@@ -437,21 +451,29 @@
 
   function updateAuthUI() {
     const loginButton = $('#login-button');
-    if (loginButton) loginButton.classList.toggle('is-hidden', state.authed);
+    const guestButton = $('#guest-button');
+    if (loginButton) {
+      loginButton.classList.toggle('is-hidden', state.authed);
+      loginButton.textContent = 'Войти по коду';
+    }
+    if (guestButton) {
+      guestButton.classList.toggle('is-hidden', state.authed);
+      guestButton.textContent = state.guest ? 'Выйти из гостя' : 'Слушать как гость';
+    }
     const sideName = $('#side-user-name');
     const sideStatus = $('#side-user-status');
     const sideAvatar = $('#side-avatar');
     if (sideName) sideName.textContent = state.authed && state.user ? state.user.name : 'Гость';
     if (sideStatus) sideStatus.textContent = state.authed && state.user
       ? (state.user.plus ? 'Яндекс Плюс' : '@' + (state.user.login || 'яндекс'))
-      : 'Войдите в аккаунт';
+      : (state.guest ? 'Гостевой режим · превью' : 'Войдите по коду или как гость');
     if (sideAvatar) {
       if (state.authed && state.user && state.user.avatar) {
         sideAvatar.style.backgroundImage = 'url("' + state.user.avatar + '")';
         sideAvatar.textContent = '';
       } else {
         sideAvatar.style.backgroundImage = '';
-        sideAvatar.textContent = state.authed && state.user ? initials(state.user.name) : 'В';
+        sideAvatar.textContent = state.authed && state.user ? initials(state.user.name) : (state.guest ? 'Г' : 'В');
       }
     }
   }
@@ -582,7 +604,7 @@
       const stats = JSON.parse(localStorage.getItem('volna:stats') || '{}');
       const day = stats[key] || { seconds: 0, tracks: 0, topTracks: {}, topArtists: {} };
       day.seconds += 1;
-      if (state.current && !stats.lastTrack) {
+      if (state.current && stats.lastTrack !== String(state.current.id)) {
         day.tracks += 1;
         const trackKey = String(state.current.title || state.current.id);
         const artistKey = String(state.current.artist || 'Неизвестно').split(',')[0];
@@ -801,8 +823,8 @@
 
   async function downloadTrack(track) {
     if (!track || !track.id) return;
-    if (!state.authed) { toast('Сначала войдите в аккаунт', true); return; }
-    toast('Скачиваю «' + track.title + '»…');
+    if (!state.authed && !state.guest) { toast('Сначала войдите в аккаунт или включите гостевой режим', true); return; }
+    toast((state.guest && !state.authed ? 'Скачиваю превью «' : 'Скачиваю «') + track.title + '»…');
     const result = await api.download({
       trackId: track.id,
       title: track.title,
@@ -892,8 +914,8 @@
       '<div class="track-card-title">' + escapeHtml(track.title) + '</div>' +
       '<div class="track-card-artist">' + escapeHtml(track.artist) + '</div>' +
       '<div class="row-actions" style="margin-top:4px">' +
-      '<button type="button" class="icon-button' + (favorite ? ' is-active' : '') + '" data-action="like" data-track-id="' + escapeAttr(track.id) + '" aria-label="В любимое">' + (favorite ? icon('heartFill') : icon('heart')) + '</button>' +
-      '<button type="button" class="icon-button" data-action="download" data-track-id="' + escapeAttr(track.id) + '" aria-label="Скачать">' + icon('download') + '</button>' +
+      '<button type="button" class="icon-button' + (favorite ? ' is-active' : '') + '" data-action="like" data-track-id="' + escapeAttr(track.id) + '" data-list="' + escapeAttr(listName || 'wave') + '" aria-label="В любимое">' + (favorite ? icon('heartFill') : icon('heart')) + '</button>' +
+      '<button type="button" class="icon-button" data-action="download" data-track-id="' + escapeAttr(track.id) + '" data-list="' + escapeAttr(listName || 'wave') + '" aria-label="Скачать">' + icon('download') + '</button>' +
       '</div></article>';
   }
 
@@ -909,8 +931,8 @@
       '<div class="row-album">' + escapeHtml(track.album || '—') + '</div>' +
       '<div class="row-time">' + formatTime(track.duration) + '</div>' +
       '<div class="row-actions">' +
-      '<button type="button" class="icon-button' + (favorite ? ' is-active' : '') + '" data-action="like" data-track-id="' + escapeAttr(track.id) + '" aria-label="В любимое">' + (favorite ? icon('heartFill') : icon('heart')) + '</button>' +
-      '<button type="button" class="icon-button" data-action="download" data-track-id="' + escapeAttr(track.id) + '" aria-label="Скачать">' + icon('download') + '</button>' +
+      '<button type="button" class="icon-button' + (favorite ? ' is-active' : '') + '" data-action="like" data-track-id="' + escapeAttr(track.id) + '" data-list="' + escapeAttr(listName || 'wave') + '" aria-label="В любимое">' + (favorite ? icon('heartFill') : icon('heart')) + '</button>' +
+      '<button type="button" class="icon-button" data-action="download" data-track-id="' + escapeAttr(track.id) + '" data-list="' + escapeAttr(listName || 'wave') + '" aria-label="Скачать">' + icon('download') + '</button>' +
       '</div></div>';
   }
 
@@ -918,21 +940,24 @@
     if (name === 'search') return state.searchResults;
     if (name === 'likes') return state.likes;
     if (name === 'wave' || name === 'home') return state.myWave;
-    if (name === 'catalog' || name === 'playlist' || name === 'recommend') return state.catalogTracks || [];
+    if (name === 'catalog' || name === 'playlist' || name === 'album' || name === 'artist' || name === 'recommend') return state.catalogTracks || [];
     if (name === 'dislikes') return state.dislikes || [];
     return state.myWave;
   }
 
   function findTrack(id, listName) {
-    const list = listName ? listForName(listName) : [].concat(state.myWave, state.likes, state.searchResults, state.queue);
+    const list = listName ? listForName(listName) : [].concat(
+      state.myWave, state.likes, state.searchResults, state.queue,
+      state.catalogTracks || [], state.dislikes || []
+    );
     return list.find((track) => String(track.id) === String(id)) || null;
   }
 
   function renderHome() {
-    if (!state.authed) {
+    if (!state.authed && !state.guest) {
       view.innerHTML = '<div class="wave-page">' +
-        '<div class="section-head"><div><div class="eyebrow">Персонально</div><h1 class="page-title">Моя волна</h1><p class="page-subtitle">Войдите в Яндекс, чтобы получить свою бесконечную волну.</p></div></div>' +
-        emptyState({ icon: icon('note'), title: 'Войдите в аккаунт', text: 'Здесь будут треки, подобранные специально для вас.', action: 'login', actionLabel: 'Войти через Яндекс' }) +
+        '<div class="section-head"><div><div class="eyebrow">Персонально</div><h1 class="page-title">Моя волна</h1><p class="page-subtitle">Войдите по коду или слушайте как гость — превью доступны без аккаунта.</p></div></div>' +
+        emptyState({ icon: icon('note'), title: 'Войти или слушать как гость', text: 'Войдите по коду, чтобы получить свою волну, либо включите гостевой режим.', action: 'login', actionLabel: 'Войти по коду' }) +
         '</div>';
       return;
     }
@@ -942,7 +967,7 @@
     const remaining = tracks.length - visible.length;
     view.innerHTML = '<div class="wave-page">' +
       '<div class="section-head"><div><div class="eyebrow">Персонально для вас</div><h1 class="page-title">Моя волна</h1><p class="page-subtitle">' +
-      (state.loadingHome ? 'Подбираю треки…' : tracks.length + ' треков · рекомендации и вся ваша музыка') + '</p></div>' +
+      (state.loadingHome ? 'Подбираю треки…' : tracks.length + ' треков · ' + (state.guest ? 'гостевой режим, 30-секундные превью' : 'рекомендации и вся ваша музыка')) + '</p></div>' +
       '<div class="action-row" style="margin-top:0">' +
       (tracks.length ? '<button type="button" class="primary-button" data-action="play" data-track-id="' + escapeAttr(tracks[0].id) + '" data-list="wave">' + icon('play') + ' Слушать волну</button>' : '') +
       '<button type="button" class="small-button" data-action="refresh-wave">Обновить</button>' +
@@ -996,9 +1021,9 @@
   }
 
   function renderLikes() {
-    if (!state.authed) {
+    if (!state.authed && !state.guest) {
       view.innerHTML = '<div class="section-head"><div><div class="eyebrow">Коллекция</div><h1 class="page-title">Любимое</h1></div></div>' +
-        emptyState({ icon: icon('heart'), title: 'Войдите в аккаунт', text: 'После входа здесь появятся треки, которые вам нравятся в Яндексе.', action: 'login', actionLabel: 'Войти через Яндекс' });
+        emptyState({ icon: icon('heart'), title: 'Войдите по коду', text: 'После входа здесь появятся треки, которые вам нравятся в Яндексе.', action: 'login', actionLabel: 'Войти по коду' });
       return;
     }
     if (state.loadingLikes) {
@@ -1012,7 +1037,7 @@
     }
     const visible = state.likes.slice(0, state.likesVisible);
     const remaining = state.likes.length - visible.length;
-    view.innerHTML = '<div class="section-head"><div><div class="eyebrow">Коллекция</div><h1 class="page-title">Любимое</h1><p class="page-subtitle">' + state.likes.length + ' треков из вашего аккаунта</p></div></div>' +
+    view.innerHTML = '<div class="section-head"><div><div class="eyebrow">Коллекция</div><h1 class="page-title">Любимое</h1><p class="page-subtitle">' + state.likes.length + ' треков ' + (state.guest ? 'в этом сеансе' : 'из вашего аккаунта') + '</p></div></div>' +
       '<div class="track-list">' + visible.map((track, index) => trackRow(track, index, 'likes')).join('') + '</div>' +
       (remaining > 0 ? '<div class="list-more"><button type="button" class="small-button" data-action="show-more-likes">Показать ещё ' + Math.min(100, remaining) + ' из ' + remaining + '</button></div>' : '');
   }
@@ -1030,7 +1055,7 @@
       '<div style="display:flex;align-items:center;gap:10px;min-width:0">' +
       '<div class="row-cover" style="background:linear-gradient(145deg,rgba(var(--accent-rgb),.28),rgba(var(--accent-3-rgb),.28))"></div>' +
       '<div class="row-copy"><div class="row-title">' + escapeHtml(file.name.replace(/\.[^.]+$/, '')) + '</div><div class="row-artist">Локальный файл · ' + escapeHtml(formatBytes(file.size)) + '</div></div></div>' +
-      '<div class="row-album">' + new Date(file.mtime).toLocaleDateString('ru-RU') + '</div>' +
+      '<div class="row-album">' + new Date(file.mtimeMs || file.mtime || 0).toLocaleDateString('ru-RU') + '</div>' +
       '<div class="row-time"></div>' +
       '<div class="row-actions"><button type="button" class="icon-button" data-action="show-item" data-local-path="' + escapeAttr(file.path) + '" aria-label="Показать в папке">' + icon('folder') + '</button></div></div>';
   }
@@ -1041,13 +1066,7 @@
     const wallpaperStyle = state.wallpaperDataUrl
       ? 'background-image:url(&quot;' + escapeAttr(state.wallpaperDataUrl) + '&quot;)'
       : 'background-image:linear-gradient(135deg,rgba(var(--accent-rgb),.30),rgba(var(--accent-3-rgb),.24))';
-    const categories = [
-      ['all', 'Все'], ['appearance', 'Оформление'], ['player', 'Плеер'], ['audio', 'Звук'],
-      ['library', 'Библиотека'], ['text', 'Текст'], ['system', 'Система'], ['account', 'Аккаунт'],
-    ];
-    const tabs = '<div class="settings-tabs" role="tablist">' + categories.map(([key, label]) =>
-      '<button type="button" class="settings-tab' + ((s.settingsCategory || 'all') === key ? ' is-active' : '') +
-      '" data-extra-action="settings-category" data-category="' + key + '">' + label + '</button>').join('') + '</div>';
+    const listNote = '<div class="settings-list-note">Все настройки собраны в один список и разделены на категории — просто листайте вниз.</div>';
     const panel = (category, title, body, wide) =>
       '<section class="panel' + (wide ? ' panel-wide' : '') + '" data-category="' + category + '">' +
       '<h2 class="panel-title">' + title + '</h2>' + body + '</section>';
@@ -1060,11 +1079,15 @@
       '<span class="setting-value" data-value-for="' + key + '">' + escapeHtml(value) + suffix + '</span></div></div>';
 
     view.innerHTML = '<div class="section-head"><div><div class="eyebrow">Настройки</div><h1 class="page-title">Сделай по-своему</h1><p class="page-subtitle">Стекло, обои, звук и аккаунт — всё в одном месте.</p></div></div>' +
-      tabs + '<div class="settings-grid">' +
+      listNote + '<div class="settings-grid">' +
 
       panel('account', 'Аккаунт', (state.authed && user
         ? '<div class="account-card" style="margin-top:14px"><div class="account-avatar" style="' + (user.avatar ? 'background-image:url(\'' + escapeAttr(user.avatar) + '\')' : '') + '">' + (user.avatar ? '' : escapeHtml(initials(user.name))) + '</div><div><div class="account-name">' + escapeHtml(user.name) + (user.plus ? '<span class="plus-badge">PLUS</span>' : '') + '</div><div class="account-login">@' + escapeHtml(user.login || 'yandex') + '</div></div><div style="margin-left:auto"><button type="button" class="small-button danger" data-action="logout">' + icon('logout') + ' Выйти</button></div></div>'
-        : '<p class="panel-text">Войдите в Яндекс, чтобы слушать и скачивать музыку.</p><div class="action-row"><button type="button" class="small-button" data-action="login">Войти через Яндекс</button></div>' +
+        : '<p class="panel-text">' + (state.guest
+          ? 'Вы слушаете как гость: доступны поиск, радио и 30-секундные превью. Войдите по коду, чтобы получить полный доступ.'
+          : 'Войдите по коду — как на другом устройстве — или включите гостевой режим.') + '</p>' +
+          '<div class="action-row"><button type="button" class="small-button" data-action="login">Войти по коду</button>' +
+          '<button type="button" class="small-button" data-action="guest">' + (state.guest ? 'Выйти из гостя' : 'Слушать как гость') + '</button></div>' +
           '<div class="token-row"><input id="token-input" type="password" placeholder="Или вставьте OAuth-токен" autocomplete="off"><button type="button" class="small-button" data-action="set-token">Применить</button></div>'), true) +
 
       panel('appearance', 'Обои', '<p class="panel-text">Своя картинка за стеклянными панелями.</p>' +
@@ -1102,9 +1125,10 @@
       panel('player', 'Кнопки плеера', '<p class="panel-text">Лайк и дизлайк можно переместить в любую часть плеера.</p>' +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Расположение</div></div>' +
         '<select class="select" data-setting="actionPlacement">' +
+        '<option value="split"' + (!s.actionPlacement || s.actionPlacement === 'split' ? ' selected' : '') + '>По краям кнопок</option>' +
         '<option value="track"' + (s.actionPlacement === 'track' ? ' selected' : '') + '>У обложки</option>' +
         '<option value="controls"' + (s.actionPlacement === 'controls' ? ' selected' : '') + '>Среди кнопок</option>' +
-        '<option value="right"' + (s.actionPlacement !== 'track' && s.actionPlacement !== 'controls' ? ' selected' : '') + '>Справа</option></select></div>' +
+        '<option value="right"' + (s.actionPlacement === 'right' ? ' selected' : '') + '>Справа</option></select></div>' +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Порядок</div></div>' +
         '<select class="select" data-setting="actionOrder">' +
         '<option value="like-first"' + (s.actionOrder !== 'dislike-first' ? ' selected' : '') + '>Лайк, дизлайк</option>' +
@@ -1121,10 +1145,30 @@
   }
 
   function applySettingsCategory() {
-    const category = state.settings.settingsCategory || 'all';
-    $$('.panel[data-category]', view).forEach((panel) => {
-      panel.hidden = category !== 'all' && panel.dataset.category !== category;
+    const grid = $('.settings-grid', view);
+    if (!grid) return;
+    const labels = [
+      ['account', 'Аккаунт'], ['appearance', 'Оформление'], ['player', 'Плеер'], ['audio', 'Звук'],
+      ['library', 'Библиотека'], ['text', 'Текст'], ['system', 'Система'],
+    ];
+    const panels = $$('.panel[data-category]', grid);
+    panels.forEach((panel) => {
+      panel.hidden = false;
+      if (panel.parentNode === grid) grid.removeChild(panel);
     });
+    const appendGroup = (key, label, group) => {
+      if (!group.length) return;
+      const heading = document.createElement('div');
+      heading.className = 'settings-group-title';
+      heading.dataset.settingsGroup = key;
+      heading.textContent = label;
+      grid.appendChild(heading);
+      group.forEach((panel) => grid.appendChild(panel));
+    };
+    labels.forEach(([key, label]) => appendGroup(key, label, panels.filter((panel) => panel.dataset.category === key)));
+    const known = new Set(labels.map(([key]) => key));
+    const rest = panels.filter((panel) => !known.has(panel.dataset.category));
+    appendGroup('other', 'Прочее', rest);
   }
 
   function settingSlider(name, key, min, max, value, suffix) {
@@ -1154,7 +1198,7 @@
   /* ------------------------------------------------------------------ */
 
   async function loadHome() {
-    if (!state.authed) return;
+    if (!state.authed && !state.guest) return;
     state.loadingHome = true;
     state.waveVisible = 100;
     renderCurrentView();
@@ -1169,7 +1213,7 @@
   }
 
   async function loadMoreWave() {
-    if (!state.authed || state.waveMoreLoading) return;
+    if ((!state.authed && !state.guest) || state.waveMoreLoading) return;
     state.waveMoreLoading = true;
     renderCurrentView();
     try {
@@ -1196,11 +1240,61 @@
     renderCurrentView();
   }
 
+  // Когда в волне остаётся предпоследний трек, тихо догружаем ещё пять,
+  // чтобы очередь не обрывалась. Текущее воспроизведение не трогаем.
+  async function autoAppendWaveMoreIfNeeded() {
+    if ((!state.authed && !state.guest) || state.waveAutoLoadInFlight || state.waveMoreLoading) return;
+    const currentId = String(state.current && state.current.id || '');
+    const isWaveContext = state.view === 'home' ||
+      state.myWave.some((track) => String(track.id) === currentId) ||
+      state.queue.some((track) => state.myWave.some((wave) => String(wave.id) === String(track.id)));
+    if (!isWaveContext) return;
+    const length = state.queue.length;
+    if (length >= 2 && state.queueIndex !== length - 2) return;
+    state.waveAutoLoadInFlight = true;
+    try {
+      const result = await api.getWaveMore();
+      if (!result || !result.ok || !Array.isArray(result.tracks) || !result.tracks.length) return;
+      const knownWave = new Set(state.myWave.map((track) => String(track.id)));
+      const knownQueue = new Set(state.queue.map((track) => String(track.id)));
+      const added = [];
+      for (const track of result.tracks) {
+        const id = String(track && track.id);
+        if (!id || knownWave.has(id)) continue;
+        knownWave.add(id);
+        added.push(track);
+        if (!knownQueue.has(id)) {
+          knownQueue.add(id);
+          state.queue.push(track);
+          state.queueSource.push(track);
+        }
+      }
+      if (!added.length) return;
+      state.myWave.push(...added);
+      if (state.view === 'home') renderHome();
+      preloadNextTrack().catch(() => {});
+    } catch (_) {}
+    finally { state.waveAutoLoadInFlight = false; }
+  }
+
   async function loadLikes() {
-    if (!state.authed) return;
+    if (!state.authed && !state.guest) return;
     state.loadingLikes = true;
     state.likesVisible = 100;
     renderCurrentView();
+    if (state.guest && !state.authed) {
+      const known = [].concat(state.current ? [state.current] : [], state.myWave, state.searchResults, state.queue, state.catalogTracks || []);
+      const seen = new Set();
+      state.likes = known.filter((track) => {
+        const id = String(track && track.id);
+        if (!id || seen.has(id)) return false;
+        if (state.favorites.has(id) || state.favorites.has(id + ':likes')) { seen.add(id); return true; }
+        return false;
+      });
+      state.loadingLikes = false;
+      if (state.view === 'likes') renderLikes();
+      return;
+    }
     try {
       const result = await api.getLikes();
       state.likes = result.ok ? result.tracks : [];
@@ -1245,25 +1339,110 @@
     } catch (_) {}
   }
 
+  function closeDeviceModal() {
+    const host = $('#overlay-host');
+    if (host) host.innerHTML = '';
+    state.deviceLoginInfo = null;
+    state.deviceLoginActive = false;
+  }
+
+  function showDeviceCode(info) {
+    if (!info) return;
+    state.deviceLoginInfo = info;
+    const host = $('#overlay-host');
+    if (!host) return;
+    const code = escapeHtml(info.userCode || '…');
+    const url = escapeHtml(info.verificationUrl || 'https://ya.ru/device');
+    host.innerHTML = '<div class="modal-backdrop" data-extra-action="close-overlay">' +
+      '<div class="modal" data-device-modal>' +
+      '<div class="modal-head"><h2>Вход по коду</h2>' +
+      '<button type="button" class="small-button" data-device-action="cancel">Закрыть</button></div>' +
+      '<p class="panel-text">Откройте страницу авторизации Яндекса на любом устройстве и введите этот код. Это работает как вход «на другом устройстве» — пароль вводить в Волве не нужно.</p>' +
+      '<div class="device-code-box"><div class="device-code-value" id="device-code-value">' + code + '</div>' +
+      '<div class="device-code-hint">Код действует ' + (Number(info.expiresIn) || 300) + ' секунд</div>' +
+      '<div class="device-code-hint device-code-url">' + url + '</div></div>' +
+      '<div class="action-row"><button type="button" class="primary-button" data-device-action="open-site">Открыть сайт</button>' +
+      '<button type="button" class="small-button" data-device-action="copy-code">Скопировать код</button></div>' +
+      '<div class="device-code-status" id="device-code-status">Ждём подтверждения в браузере…</div>' +
+      '</div></div>';
+  }
+
+  function setDeviceStatus(text, isError) {
+    const node = $('#device-code-status');
+    if (!node) return;
+    node.textContent = text;
+    node.classList.toggle('is-error', Boolean(isError));
+  }
+
   async function login() {
-    toast('Открываю окно входа…');
-    const result = await api.login();
+    if (state.deviceLoginActive) {
+      toast('Вход по коду уже запущен');
+      return;
+    }
+    state.deviceLoginActive = true;
+    showDeviceCode({ userCode: '…', verificationUrl: 'https://ya.ru/device', expiresIn: 300 });
+    let result;
+    try {
+      result = await api.loginDevice();
+    } catch (error) {
+      result = { ok: false, error: error.message || String(error) };
+    }
+    state.deviceLoginActive = false;
+    if (result && result.cancelled) {
+      closeDeviceModal();
+      toast('Вход по коду отменён');
+      return;
+    }
     if (result && result.authed) {
+      closeDeviceModal();
       state.authed = true;
       state.user = result.user;
+      state.guest = false;
       updateAuthUI();
       toast('Добро пожаловать, ' + (result.user && result.user.name ? result.user.name : 'друг') + '!');
       await loadHome();
       if (state.view === 'settings') renderSettings();
-    } else if (result && result.error) {
-      toast(result.error, true);
+      return;
     }
+    const error = (result && result.error) || 'Не удалось войти по коду';
+    setDeviceStatus(error, true);
+    toast(error, true);
+  }
+
+  async function enterGuest() {
+    if (state.authed) { toast('Сначала выйдите из аккаунта', true); return; }
+    if (state.guest) {
+      if (api.setGuest) await api.setGuest(false);
+      state.guest = false;
+      state.myWave = [];
+      state.likes = [];
+      updateAuthUI();
+      renderCurrentView();
+      toast('Гостевой режим выключен');
+      return;
+    }
+    if (api.setGuest) {
+      const result = await api.setGuest(true);
+      if (result && !result.ok) {
+        toast((result && result.error) || 'Не удалось включить гостевой режим', true);
+        return;
+      }
+    }
+    state.authed = false;
+    state.user = null;
+    state.guest = true;
+    updateAuthUI();
+    if (state.view === 'home') await loadHome();
+    else renderCurrentView();
+    toast('Гостевой режим: поиск, превью и радио доступны без аккаунта');
   }
 
   async function logout() {
     await api.logout();
     state.authed = false;
     state.user = null;
+    state.guest = false;
+    if (api.setGuest) await api.setGuest(false);
     state.myWave = [];
     state.waveVisible = 100;
     state.likes = [];
@@ -1291,13 +1470,14 @@
     state.view = viewName;
     setActiveNav(viewName);
     renderCurrentView();
-    if (viewName === 'likes' && state.authed && !state.likes.length) loadLikes();
+    if (viewName === 'likes' && (state.authed || state.guest) && !state.likes.length) loadLikes();
     if (viewName === 'downloads') refreshDownloads();
   }
 
   function onAction(action, element) {
     if (state.hooks.action && state.hooks.action(action, element)) return;
     if (action === 'login') { login(); return; }
+    if (action === 'guest') { enterGuest(); return; }
     if (action === 'logout') { logout(); return; }
     if (action === 'settings') { switchView('settings'); return; }
     if (action === 'home') { switchView('home'); return; }
@@ -1313,12 +1493,12 @@
       return;
     }
     if (action === 'like') {
-      const track = findTrack(element.dataset.trackId);
+      const track = findTrack(element.dataset.trackId, element.dataset.list);
       if (track) toggleFavorite(track);
       return;
     }
     if (action === 'download') {
-      const track = findTrack(element.dataset.trackId);
+      const track = findTrack(element.dataset.trackId, element.dataset.list);
       if (track) downloadTrack(track);
       return;
     }
@@ -1353,6 +1533,7 @@
         if (result && result.authed) {
           state.authed = true;
           state.user = result.user;
+          state.guest = false;
           updateAuthUI();
           toast('Токен принят');
           loadHome();
@@ -1404,6 +1585,28 @@
     $('#top-settings').addEventListener('click', () => switchView('settings'));
     $('#profile-card').addEventListener('click', () => switchView('settings'));
     $('#login-button').addEventListener('click', login);
+    const guestButton = $('#guest-button');
+    if (guestButton) guestButton.addEventListener('click', enterGuest);
+    const overlayHost = $('#overlay-host');
+    if (overlayHost) overlayHost.addEventListener('click', async (event) => {
+      const button = event.target.closest('[data-device-action]');
+      if (!button) return;
+      const action = button.dataset.deviceAction;
+      const info = state.deviceLoginInfo || {};
+      if (action === 'cancel') {
+        if (api.cancelDeviceLogin) await api.cancelDeviceLogin();
+        closeDeviceModal();
+      }
+      if (action === 'copy-code') {
+        const code = info.userCode || ($('#device-code-value') || {}).textContent || '';
+        try { await navigator.clipboard.writeText(code); toast('Код скопирован'); }
+        catch (_) { toast(code); }
+      }
+      if (action === 'open-site') {
+        const url = info.verificationUrl || 'https://ya.ru/device';
+        if (api.openExternal) await api.openExternal(url);
+      }
+    });
     $('.win-btn[data-win="min"]').addEventListener('click', () => api.minimize());
     $('.win-btn[data-win="max"]').addEventListener('click', () => api.toggleMaximize());
     $('.win-btn[data-win="close"]').addEventListener('click', () => api.close());
@@ -1499,6 +1702,7 @@
         else if (trim > 0 && remaining <= trim && state.settings.repeat !== 'one') playNext(1, 'ended');
       }
       if (state.hooks.timeupdate) state.hooks.timeupdate(audio.currentTime * 1000);
+      autoAppendWaveMoreIfNeeded();
       recordStats();
       checkSleepTimer();
     });
@@ -1554,7 +1758,8 @@
       if (key === 'speed') return (value / 100).toFixed(2).replace('.', ',') + '×';
       if (['glassOpacity', 'uiScale', 'wallpaperDim'].includes(key)) return value + '%';
       if (['glassBlur', 'cornerRadius'].includes(key)) return value + 'px';
-      if (['crossfade', 'trimSilence', 'sleepMinutes'].includes(key)) return value + ' с';
+      if (key === 'sleepMinutes') return value + ' мин';
+      if (['crossfade', 'trimSilence'].includes(key)) return value + ' с';
       return String(value);
     }
 
@@ -1643,7 +1848,17 @@
     api.onAuthChanged((payload) => {
       state.authed = Boolean(payload && payload.authed);
       state.user = payload && payload.user;
+      state.guest = Boolean(payload && payload.guest) && !state.authed;
       updateAuthUI();
+      if (!state.authed && !state.guest) {
+        state.myWave = [];
+        state.likes = [];
+        state.searchResults = [];
+        if (state.booted) renderCurrentView();
+      }
+    });
+    if (api.onDeviceCode) api.onDeviceCode((payload) => {
+      if (state.deviceLoginActive) showDeviceCode(payload);
     });
   }
 
@@ -1664,6 +1879,7 @@
       state.settings = Object.assign({}, state.settings, bootstrap.settings || {});
       state.authed = Boolean(bootstrap.authed);
       state.user = bootstrap.user || null;
+      state.guest = Boolean(bootstrap.guest) && !state.authed;
       state.downloads = bootstrap.downloads || [];
       state.downloadsFolder = bootstrap.defaultDownloads || '';
       state.booted = true;
@@ -1674,7 +1890,7 @@
       renderHome();
       const wallpaper = await api.getWallpaper();
       if (wallpaper) setWallpaper(wallpaper);
-      if (state.authed) await loadHome();
+      if (state.authed || state.guest) await loadHome();
       applyAudioSettings();
       updatePlaybackButtons();
       restorePlayback().catch(() => {});
@@ -1700,8 +1916,8 @@
     updatePlaybackButtons, applyAudioSettings, setQueue, playTrack, playNext, startCrossfade,
     listForName, findTrack, savePlayback, restorePlayback, notifyTrack,
     renderCurrentView, renderHome, renderSearch, renderLikes, renderDownloads, renderSettings,
-    switchView, setActiveNav, loadHome, loadLikes, loadMoreWave, refreshDownloads,
-    login, logout, downloadTrack, toggleFavorite, toggleDislike, scheduleSettingsSave,
+    switchView, setActiveNav, loadHome, loadLikes, loadMoreWave, autoAppendWaveMoreIfNeeded, refreshDownloads,
+    login, logout, enterGuest, closeDeviceModal, downloadTrack, toggleFavorite, toggleDislike, scheduleSettingsSave,
     paintRanges, onAction, bindEvents, boot,
     hooks: state.hooks,
   };

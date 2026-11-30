@@ -7,7 +7,7 @@
   const {
     state, api, audio, $, $$, icon, escapeHtml, escapeAttr, toast, formatTime, formatBytes, coverStyle,
     emptyState, trackRow, applyAppearance, switchView, playTrack, playNext, findTrack,
-    toggleFavorite, toggleDislike, scheduleSettingsSave, renderCurrentView,
+    toggleFavorite, toggleDislike, scheduleSettingsSave, renderCurrentView, renderSearch, closeDeviceModal,
     applyTranslations, setCustomLanguage, isDisliked,
   } = app;
 
@@ -31,6 +31,7 @@
   state.waveBars = { frame: null, levels: [], bass: 0, pulse: 0, beatAt: 0 };
   state.fullscreenOpen = false;
   state.fullscreenLyrics = false;
+  state.fsSwitchTimer = null;
   state.censorReady = false;
   state.aiCache = new Map();
   state.lastMiniSync = 0;
@@ -156,13 +157,13 @@
           smallButton('playlist-play', '▶', ' data-kind="' + escapeAttr(item.kind) + '"') +
           smallButton('playlist-hide', 'Скрыть', ' data-kind="' + escapeAttr(item.kind) + '"') +
           smallButton('playlist-rename', 'Название', ' data-kind="' + escapeAttr(item.kind) + '"') +
-          smallButton('playlist-visibility', 'Видимость', ' data-kind="' + escapeAttr(item.kind) + '"') +
+          smallButton('playlist-visibility', 'Видимость', ' data-kind="' + escapeAttr(item.kind) + '" data-visibility="' + escapeAttr(item.visibility || 'private') + '"') +
           smallButton('playlist-export', 'Экспорт', ' data-kind="' + escapeAttr(item.kind) + '"') +
           smallButton('playlist-delete', 'Удалить', ' data-kind="' + escapeAttr(item.kind) + '" class="small-button danger"') +
           '</div></div>').join('') + '</div>'
         : emptyState({ icon: icon('note'), title: 'Плейлистов пока нет', text: 'Создайте первый плейлист прямо здесь.' })) +
         '<div class="action-row">' + smallButton('playlist-create', 'Создать плейлист') +
-        smallButton('playlist-import', 'Импорт') +
+        smallButton('playlist-import', 'Импорт лайков') +
         (hidden.size ? smallButton('playlist-show-hidden', 'Показать скрытые (' + hidden.size + ')') : '') + '</div>';
     }
     const sections = [
@@ -577,8 +578,9 @@
       : '<p class="panel-text">Пока никто не подключён.</p>';
     const logText = (state.together.logs || []).slice(-40).join('\n');
     return head('Совместно', 'Слушать вместе', 'Синхронизация трека, паузы и позиции по локальной сети') +
-      panel('Комната', controls + (connected
-        ? '<div class="address-pill">' + escapeHtml(status.address || '') + (status.port ? ':' + status.port : '') + '</div>' : ''), true) +
+      panel('Комната', '<p class="panel-text">Участники должны быть в одной сети, а порт должен быть разрешён в брандмауэре.</p>' +
+        controls + (status.lastError ? '<p class="panel-text is-error">' + escapeHtml(status.lastError) + '</p>' : '') +
+        (connected ? '<div class="address-pill">' + escapeHtml(status.address || '') + (status.port ? ':' + status.port : '') + '</div>' : ''), true) +
       panel('Участники', roster, true) +
       panel('Журнал', '<pre class="together-log">' + escapeHtml(logText || 'Событий пока нет') + '</pre>' +
         '<div class="action-row">' + smallButton('together-open-log', 'Открыть файл журнала') + '</div>', true);
@@ -706,7 +708,7 @@
         '<div class="action-row">' + smallButton('player-layout-reset', 'Сбросить раскладку') + '</div>', true, 'player') +
 
       panel('Мини-плеер',
-        toggle('Поверх других окон', 'miniPlayerEnabled', 'Отдельное небольшое окно') +
+        toggle('Поверх других окон', 'miniPlayerAlwaysOnTop', 'Мини-плеер всегда поверх других окон') +
         '<div class="action-row">' + smallButton('mini-preview', 'Показать / скрыть') + '</div>', false, 'player') +
 
       panel('Моя волна',
@@ -847,6 +849,11 @@
 
   async function waveFeedback(type) {
     if (!state.current) return;
+    if (!state.authed && state.guest) {
+      toast(type === 'like' ? 'Лайк сохранён локально'
+        : type === 'dislike' ? 'Дизлайк сохранён локально' : 'Трек пропущен');
+      return;
+    }
     const result = await api.waveFeedback({ trackId: state.current.id, type, totalPlayedSeconds: audio.currentTime });
     if (result && result.ok) {
       toast(type === 'like' ? 'Лайк отправлен в волну' : type === 'dislike' ? 'Дизлайк отправлен в волну' : 'Сигнал отправлен');
@@ -859,36 +866,37 @@
   /* Поиск: альбомы, артисты, плейлисты                                  */
   /* ------------------------------------------------------------------ */
 
+  function renderSearchExtras() {
+    const extra = state.searchExtra || { albums: [], artists: [], playlists: [] };
+    const sections = [];
+    if (extra.albums && extra.albums.length) {
+      sections.push('<div class="section"><h3 class="panel-title">Альбомы</h3><div class="card-grid">' +
+        extra.albums.slice(0, 12).map((item) =>
+          '<button type="button" class="mood-card" data-extra-action="open-album" data-id="' + escapeAttr(item.id) + '" style="' + coverStyle(item.cover) + '">' +
+          '<span class="mood-title">' + escapeHtml(item.title) + '</span><span class="mood-sub">' + escapeHtml(item.artist) + '</span></button>').join('') + '</div></div>');
+    }
+    if (extra.artists && extra.artists.length) {
+      sections.push('<div class="section"><h3 class="panel-title">Исполнители</h3><div class="card-grid">' +
+        extra.artists.slice(0, 12).map((item) =>
+          '<button type="button" class="mood-card" data-extra-action="open-artist" data-id="' + escapeAttr(item.id) + '" style="' + coverStyle(item.cover) + '">' +
+          '<span class="mood-title">' + escapeHtml(item.name) + '</span><span class="mood-sub">Исполнитель</span></button>').join('') + '</div></div>');
+    }
+    if (extra.playlists && extra.playlists.length) {
+      sections.push('<div class="section"><h3 class="panel-title">Плейлисты</h3><div class="library-list">' +
+        extra.playlists.slice(0, 12).map((item) =>
+          '<div class="library-item"><div class="library-copy"><strong>' + escapeHtml(item.title) + '</strong><small>' + escapeHtml(item.ownerUid || '') + '</small></div>' +
+          '<div class="library-actions">' + smallButton('open-remote-playlist', 'Открыть', ' data-kind="' + escapeAttr(item.kind) + '" data-uid="' + escapeAttr(item.ownerUid) + '"') + '</div></div>').join('') + '</div></div>');
+    }
+    if (sections.length) view.insertAdjacentHTML('beforeend', sections.join(''));
+  }
+
   async function searchDone(query) {
     if (!query.trim()) { state.searchExtra = { albums: [], artists: [], playlists: [] }; return; }
     const result = await api.searchFull(query);
     if (!result || !result.ok) return;
-    state.searchExtra = result.value;
+    state.searchExtra = result.value || { albums: [], artists: [], playlists: [] };
     if (state.view !== 'search') return;
-    const sections = [];
-    if (state.searchExtra.albums.length) {
-      sections.push('<div class="section"><h3 class="panel-title">Альбомы</h3><div class="card-grid">' +
-        state.searchExtra.albums.slice(0, 12).map((item) =>
-          '<button type="button" class="mood-card" data-extra-action="open-album" data-id="' + escapeAttr(item.id) + '" style="' + coverStyle(item.cover) + '">' +
-          '<span class="mood-title">' + escapeHtml(item.title) + '</span><span class="mood-sub">' + escapeHtml(item.artist) + '</span></button>').join('') + '</div></div>');
-    }
-    if (state.searchExtra.artists.length) {
-      sections.push('<div class="section"><h3 class="panel-title">Исполнители</h3><div class="card-grid">' +
-        state.searchExtra.artists.slice(0, 12).map((item) =>
-          '<button type="button" class="mood-card" data-extra-action="open-artist" data-id="' + escapeAttr(item.id) + '" style="' + coverStyle(item.cover) + '">' +
-          '<span class="mood-title">' + escapeHtml(item.name) + '</span><span class="mood-sub">Исполнитель</span></button>').join('') + '</div></div>');
-    }
-    if (state.searchExtra.playlists.length) {
-      sections.push('<div class="section"><h3 class="panel-title">Плейлисты</h3><div class="library-list">' +
-        state.searchExtra.playlists.slice(0, 12).map((item) =>
-          '<div class="library-item"><div class="library-copy"><strong>' + escapeHtml(item.title) + '</strong><small>' + escapeHtml(item.ownerUid || '') + '</small></div>' +
-          '<div class="library-actions">' + smallButton('open-remote-playlist', 'Открыть', ' data-kind="' + escapeAttr(item.kind) + '" data-uid="' + escapeAttr(item.ownerUid) + '"') + '</div></div>').join('') + '</div></div>');
-    }
-    if (sections.length) {
-      const host = document.createElement('div');
-      host.innerHTML = sections.join('');
-      view.appendChild(host);
-    }
+    renderSearchExtras();
   }
 
   /* ------------------------------------------------------------------ */
@@ -998,8 +1006,9 @@
       return true;
     }
     if (action === 'playlist-visibility') {
-      api.updatePlaylist({ kind: element.dataset.kind, visibility: 'public' }).then((result) => {
-        toast(result && result.ok ? 'Плейлист теперь публичный' : ((result && result.error) || 'Ошибка'), !(result && result.ok));
+      const visibility = element.dataset.visibility === 'public' ? 'private' : 'public';
+      api.updatePlaylist({ kind: element.dataset.kind, visibility }).then((result) => {
+        toast(result && result.ok ? (visibility === 'public' ? 'Плейлист теперь публичный' : 'Плейлист теперь приватный') : ((result && result.error) || 'Ошибка'), !(result && result.ok));
         if (result && result.ok) { state.libraryLoaded = false; ensureLibrary().then(renderCurrentView); }
       });
       return true;
@@ -1122,7 +1131,7 @@
     if (action === 'open-together') { switchView('together'); refreshTogether(); return true; }
     if (action === 'together-host-action') {
       const nick = $('#together-nick') ? $('#together-nick').value : (state.settings.togetherNick || '');
-      const port = $('#together-port') ? Number($('#together-port').value) : 39871;
+      const port = $('#together-port') ? Number($('#together-port').value) : 7331;
       state.settings.togetherNick = nick;
       scheduleSettingsSave();
       api.togetherHost({ nick, port }).then((result) => {
@@ -1204,7 +1213,7 @@
     }
     host.innerHTML = lines.length
       ? lines.map((line, index) =>
-        '<button type="button" class="fs-lyric-line" data-index="' + index + '"' +
+        '<button type="button" class="fs-lyric-line" data-index="' + index + '" style="--i:' + Math.min(index, 18) + '"' +
         (line.time != null ? ' data-time="' + line.time + '"' : '') + '>' + escapeHtml(line.text) + '</button>').join('')
       : '<p class="fs-lyrics-empty">' + escapeHtml(state.lyricsError || 'Текст появится для текущей песни') + '</p>';
     syncLyrics(audio.currentTime * 1000);
@@ -1232,6 +1241,19 @@
 
   function closeFullscreen() { openFullscreen(false); }
 
+  function animateFullscreenSwitch() {
+    const host = $('#fullscreen-player');
+    if (!host || !state.fullscreenOpen) return;
+    host.classList.remove('is-changing');
+    void host.offsetWidth;
+    host.classList.add('is-changing');
+    if (state.fsSwitchTimer) clearTimeout(state.fsSwitchTimer);
+    state.fsSwitchTimer = setTimeout(() => {
+      host.classList.remove('is-changing');
+      state.fsSwitchTimer = null;
+    }, 620);
+  }
+
   function toggleFullscreenLyrics() {
     if (!state.fullscreenOpen) { openFullscreen(true, true); return; }
     state.fullscreenLyrics = !state.fullscreenLyrics;
@@ -1239,6 +1261,7 @@
     if (host) host.classList.toggle('show-lyrics', state.fullscreenLyrics);
     renderFullscreen();
     renderLyricsOverlay();
+    animateFullscreenSwitch();
     if (state.fullscreenLyrics && !state.lyrics && state.current && !state.current.localPath) loadLyrics(true);
   }
 
@@ -1292,6 +1315,11 @@
   /* ------------------------------------------------------------------ */
 
   state.hooks.renderView = (name) => {
+    if (name === 'search') {
+      renderSearch();
+      renderSearchExtras();
+      return true;
+    }
     if (name === 'library') {
       view.innerHTML = renderLibrary();
       if (!state.libraryLoaded) ensureLibrary().then(() => { if (state.view === 'library') renderCurrentView(); });
@@ -1320,6 +1348,7 @@
     if (state.fullscreenOpen) {
       renderFullscreen();
       renderLyricsOverlay();
+      animateFullscreenSwitch();
       if (state.fullscreenLyrics) loadLyrics(true);
     }
     if (state.view === 'lyrics') { renderCurrentView(); loadLyrics(); }
@@ -1379,7 +1408,13 @@
   overlay.addEventListener('click', (event) => {
     const target = event.target.closest('[data-extra-action]');
     if (!target) return;
-    if (target.dataset.extraAction === 'close-overlay' && target.classList.contains('modal-backdrop')) {
+    if (target.dataset.extraAction === 'close-overlay') {
+      // Закрываем только по клику непосредственно на подложку, не по кнопкам внутри модалки.
+      if (event.target !== target || !target.classList.contains('modal-backdrop')) return;
+      if (target.querySelector('[data-device-modal]')) {
+        if (api.cancelDeviceLogin) api.cancelDeviceLogin().catch(() => {});
+        if (typeof closeDeviceModal === 'function') closeDeviceModal();
+      }
       overlay.innerHTML = '';
       return;
     }

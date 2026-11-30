@@ -663,7 +663,7 @@ module.exports.register = function register(ctx) {
 
   const room = {
     mode: 'off', server: null, socket: null, peers: new Map(),
-    nick: '', address: '', port: 7331, selfId: 0, nextId: 0, roster: [],
+    nick: '', address: '', port: 7331, selfId: 0, nextId: 0, roster: [], lastError: '',
   };
 
   function tlog(text) {
@@ -701,6 +701,7 @@ module.exports.register = function register(ctx) {
       nick: room.nick,
       peers: roster(),
       connected: room.mode === 'host' ? Boolean(room.server) : Boolean(room.socket && !room.socket.destroyed),
+      lastError: room.lastError || '',
       logPath: TOGETHER_LOG,
       logs: arr(cache.togetherLog),
     };
@@ -776,7 +777,11 @@ module.exports.register = function register(ctx) {
       room.roster = [];
       emitStatus();
     });
-    socket.on('error', (error) => tlog('ошибка соединения: ' + error.message));
+    socket.on('error', (error) => {
+      room.lastError = error.message;
+      tlog('ошибка соединения: ' + error.message);
+      emitStatus();
+    });
     writeLine(socket, { t: 'hello', nick: room.nick || getSettings().togetherNick || 'слушатель' });
   }
 
@@ -811,6 +816,7 @@ module.exports.register = function register(ctx) {
       socket.on('error', (error) => tlog('ошибка участника #' + id + ': ' + error.message));
     });
     room.server.on('error', (error) => {
+      room.lastError = error.message;
       tlog('не удалось создать комнату: ' + error.message);
       room.server = null;
       room.mode = 'off';
@@ -828,19 +834,28 @@ module.exports.register = function register(ctx) {
     togetherLeave();
     const raw = String((payload && payload.address) || '').trim();
     if (!raw) throw new Error('Введите адрес комнаты');
-    const target = raw.includes(':') ? raw : raw + ':7331';
-    const [host, portText] = target.split(':');
+    const match = raw.match(/^(.*):(\d{1,5})$/);
+    const host = (match ? match[1] : raw).replace(/^\[|\]$/g, '');
+    const port = match ? Number(match[2]) : 7331;
+    const target = host + ':' + port;
+    if (!host || port < 1 || port > 65535) throw new Error('Некорректный адрес комнаты');
     room.mode = 'guest';
+    room.lastError = '';
     room.nick = String((payload && payload.nick) || getSettings().togetherNick || 'слушатель').slice(0, 32);
     room.address = host;
-    room.port = Number(portText) || 7331;
-    const socket = net.createConnection({ host, port: room.port });
+    room.port = port;
+    const socket = net.createConnection({ host, port });
     socket.setNoDelay(true);
     socket.on('connect', () => {
+      room.lastError = '';
       tlog('подключено к ' + target);
       emitStatus();
     });
-    socket.on('error', (error) => tlog('ошибка подключения: ' + error.message));
+    socket.on('error', (error) => {
+      room.lastError = error.message;
+      tlog('ошибка подключения: ' + error.message);
+      emitStatus();
+    });
     attachGuest(socket);
     return togetherStatus();
   }
@@ -971,9 +986,12 @@ module.exports.register = function register(ctx) {
       return { enabled: false };
     }
     if (miniWindow && !miniWindow.isDestroyed()) {
+      const alwaysOnTop = Boolean(getSettings().miniPlayerAlwaysOnTop);
+      miniWindow.setAlwaysOnTop(alwaysOnTop, 'floating');
       sendMini();
       return { enabled: true };
     }
+    const alwaysOnTop = Boolean(getSettings().miniPlayerAlwaysOnTop);
     miniWindow = new BrowserWindow({
       width: 360,
       height: 92,
@@ -981,7 +999,7 @@ module.exports.register = function register(ctx) {
       minHeight: 72,
       frame: false,
       transparent: true,
-      alwaysOnTop: true,
+      alwaysOnTop,
       skipTaskbar: true,
       resizable: false,
       hasShadow: true,
@@ -994,7 +1012,7 @@ module.exports.register = function register(ctx) {
         sandbox: false,
       },
     });
-    miniWindow.setAlwaysOnTop(true, 'floating');
+    miniWindow.setAlwaysOnTop(alwaysOnTop, 'floating');
     miniWindow.loadFile(path.join(app.getAppPath(), 'mini.html'));
     miniWindow.once('ready-to-show', () => { miniWindow.show(); miniWindow.focus(); sendMini(); });
     miniWindow.on('closed', () => {
@@ -1031,6 +1049,9 @@ module.exports.register = function register(ctx) {
           globalShortcut.register(accelerator, () => send('volna:hotkey', { action }));
         } catch (_) {}
       });
+    }
+    if (miniWindow && !miniWindow.isDestroyed()) {
+      miniWindow.setAlwaysOnTop(Boolean(s.miniPlayerAlwaysOnTop), 'floating');
     }
     if (s.discordEnabled && !discordSocket) discordConnect();
     if (!s.discordEnabled && discordSocket) {

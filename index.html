@@ -97,7 +97,8 @@
             <input id="search-input" type="search" autocomplete="off" placeholder="Найти трек, исполнителя или настроение">
             <kbd>Ctrl K</kbd>
           </label>
-          <button type="button" class="login-pill" id="login-button">Войти через Яндекс</button>
+          <button type="button" class="login-pill" id="login-button">Войти по коду</button>
+          <button type="button" class="login-pill ghost" id="guest-button" data-action="guest">Слушать как гость</button>
           <button type="button" class="round-button" id="top-settings" aria-label="Настройки">
             <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.1" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M19.4 13.4a7.8 7.8 0 0 0 0-2.8l2-1.5-2-3.4-2.3.9a7.5 7.5 0 0 0-2.4-1.4L14.3 3h-4.6l-.4 2.2A7.5 7.5 0 0 0 6.9 6.6l-2.3-.9-2 3.4 2 1.5a7.8 7.8 0 0 0 0 2.8l-2 1.5 2 3.4 2.3-.9a7.5 7.5 0 0 0 2.4 1.4l.4 2.2h4.6l.4-2.2a7.5 7.5 0 0 0 2.4-1.4l2.3.9 2-3.4-2-1.5Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
           </button>
@@ -128,18 +129,19 @@
 
       <div class="player-center">
         <div class="player-controls">
+          <span class="player-actions" id="player-actions-left"></span>
           <button type="button" class="mini-button toggle-button" id="shuffle-button" aria-label="Перемешать" title="Перемешивание">
             <svg viewBox="0 0 24 24"><path d="M17 4h3v3M20 4l-5 5M4 7h3.5c2 0 3 1.4 4.5 3.4L15 14c1.2 1.6 2.3 3 4.5 3H20m0-3 2 3-2 3M4 17h3.5c1.4 0 2.4-.8 3.4-2M20 4l-5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </button>
           <button type="button" class="mini-button" id="prev-button" aria-label="Предыдущий">
-            <svg viewBox="0 0 24 24"><path d="M7 5v14M19 5 9 12l10 7V5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+            <svg viewBox="0 0 24 24"><path d="M20 5.8 11 12l9 6.2V5.8ZM10 5.8 1 12l9 6.2V5.8Z" fill="currentColor"/></svg>
           </button>
           <button type="button" class="play-button" id="play-button" aria-label="Играть">
             <svg class="icon-play" viewBox="0 0 24 24"><path d="m9 5 11 7-11 7V5Z" fill="currentColor"/></svg>
             <svg class="icon-pause" viewBox="0 0 24 24"><path d="M8 5h3v14H8zM14 5h3v14h-3z" fill="currentColor"/></svg>
           </button>
           <button type="button" class="mini-button" id="next-button" aria-label="Следующий">
-            <svg viewBox="0 0 24 24"><path d="M17 5v14M5 5l10 7-10 7V5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+            <svg viewBox="0 0 24 24"><path d="M4 5.8 13 12l-9 6.2V5.8ZM14 5.8 23 12l-9 6.2V5.8Z" fill="currentColor"/></svg>
           </button>
           <button type="button" class="mini-button repeat-button" id="repeat-button" aria-label="Повтор" title="Повтор">
             <svg viewBox="0 0 24 24"><path d="M17 3l3 3-3 3M20 6H8a4 4 0 0 0-4 4v2M7 21l-3-3 3-3M4 18h12a4 4 0 0 0 4-4v-2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -182,9 +184,9 @@
         </div>
         <div class="fs-controls">
           <button type="button" id="fs-shuffle" aria-label="Перемешивание">⇄</button>
-          <button type="button" id="fs-prev" aria-label="Предыдущий">◀</button>
+          <button type="button" id="fs-prev" aria-label="Предыдущий"><svg viewBox="0 0 24 24"><path d="M20 5.8 11 12l9 6.2V5.8ZM10 5.8 1 12l9 6.2V5.8Z" fill="currentColor"/></svg></button>
           <button type="button" id="fs-play" class="fs-play" aria-label="Играть">▶</button>
-          <button type="button" id="fs-next" aria-label="Следующий">▶</button>
+          <button type="button" id="fs-next" aria-label="Следующий"><svg viewBox="0 0 24 24"><path d="M4 5.8 13 12l-9 6.2V5.8ZM14 5.8 23 12l-9 6.2V5.8Z" fill="currentColor"/></svg></button>
           <button type="button" id="fs-repeat" aria-label="Повтор">↻</button>
         </div>
         <div class="fs-actions">

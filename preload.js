@@ -26,6 +26,9 @@ contextBridge.exposeInMainWorld('volna', {
 
   authStatus: () => invoke('volna:auth-status'),
   login: () => invoke('volna:login'),
+  loginDevice: () => invoke('volna:device-login'),
+  cancelDeviceLogin: () => invoke('volna:device-cancel'),
+  setGuest: (enabled) => invoke('volna:set-guest', enabled),
   logout: () => invoke('volna:logout'),
   setToken: (token) => invoke('volna:set-token', token),
 
@@ -88,6 +91,7 @@ contextBridge.exposeInMainWorld('volna', {
   close: () => invoke('volna:window-close'),
 
   onAuthChanged: (callback) => listen('volna:auth-changed', callback),
+  onDeviceCode: (callback) => listen('volna:device-code', callback),
   onWindowState: (callback) => listen('volna:window-state', callback),
   onHotkey: (callback) => listen('volna:hotkey', callback),
   onTogetherStatus: (callback) => listen('volna:together-status', callback),
