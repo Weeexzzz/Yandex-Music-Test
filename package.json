@@ -1,15 +1,9 @@
 {
   "name": "meowwave-music",
   "productName": "meoWWave",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "description": "meoWWave — отдельный десктопный музыкальный плеер",
   "main": "main.js",
-  "scripts": {
-    "start": "electron ."
-  },
-  "devDependencies": {
-    "electron": "32.3.3"
-  },
   "author": "weeexzzz",
   "license": "MIT"
 }

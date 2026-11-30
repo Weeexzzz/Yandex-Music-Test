@@ -548,12 +548,17 @@
     const isDarkInk = safeTextRgb === '11, 9, 17';
     const materialRgb = colorToRgb(colors.surfaceAlt || colors.player || colors.backgroundAlt || colors.surface || tint, tint);
     const lightMaterial = relativeLuminance(materialRgb) > 0.58;
-    const chromeAlpha = Math.min(0.78, Math.max(0.30, opacity * 0.82));
-    const panelAlpha = Math.min(0.88, Math.max(0.44, opacity * 0.92 + 0.08));
-    const playerAlpha = Math.min(0.90, Math.max(0.52, opacity + 0.10));
-    const fieldAlpha = Math.min(0.62, Math.max(0.22, opacity * 0.60 + 0.06));
-    const modalAlpha = Math.min(0.96, Math.max(0.78, opacity + 0.28));
+    /* Плотность поверхностей держим высокой: текст всегда лежит на
+       читаемой подложке, а «стекло» остаётся только в оттенке и рамке. */
+    const shellAlpha = Math.min(0.985, Math.max(0.90, opacity + 0.72));
+    const chromeAlpha = Math.min(0.96, Math.max(0.88, opacity + 0.62));
+    const panelAlpha = Math.min(0.97, Math.max(0.91, opacity + 0.68));
+    const playerAlpha = Math.min(0.975, Math.max(0.93, opacity + 0.70));
+    const fieldAlpha = Math.min(0.32, Math.max(0.10, opacity * 0.26 + 0.04));
+    const modalAlpha = Math.min(0.99, Math.max(0.96, opacity + 0.76));
     root.style.setProperty('--material-tint', materialRgb);
+    root.style.setProperty('--material-shell', 'rgba(' + materialRgb + ', ' + shellAlpha.toFixed(3) + ')');
+    root.style.setProperty('--material-shell-top', 'rgba(' + materialRgb + ', ' + Math.min(1, shellAlpha + 0.015).toFixed(3) + ')');
     root.style.setProperty('--material-chrome', 'rgba(' + materialRgb + ', ' + chromeAlpha.toFixed(3) + ')');
     root.style.setProperty('--material-panel', 'rgba(' + materialRgb + ', ' + panelAlpha.toFixed(3) + ')');
     root.style.setProperty('--material-player', 'rgba(' + materialRgb + ', ' + playerAlpha.toFixed(3) + ')');
@@ -637,21 +642,12 @@
         $$(selector).forEach((node) => { node.style.display = visible ? '' : 'none'; });
       });
 
-    const actionHosts = {
-      track: $('#player-actions-track'),
-      controls: $('#player-actions-controls'),
-      right: $('#player-actions-right'),
-      left: $('#player-actions-left'),
-    };
-    const actions = $$('[data-player-action]');
-    // Старый режим «по краям» больше не используется: лайк всегда в центре.
-    const placement = s.actionPlacement === 'split' ? 'controls' : s.actionPlacement;
-    const target = actionHosts[placement] || actionHosts.controls;
-    if (target) {
-      const order = ['dislike', 'like'];
-      actions.sort((a, b) => order.indexOf(a.dataset.playerAction) - order.indexOf(b.dataset.playerAction));
-      actions.forEach((button) => target.appendChild(button));
-    }
+    const likeHost = $('#player-actions-track');
+    const likeBtn = $('[data-player-action="like"]');
+    if (likeHost && likeBtn && likeBtn.parentElement !== likeHost) likeHost.appendChild(likeBtn);
+    // dislike фиксирован в controls рядом с shuffle (в HTML) — ничего не переносим.
+
+    $('#dislike-button').style.display = (layout.dislike !== false) ? '' : 'none';
 
     const fit = ['cover', 'contain', 'stretch', 'tile', 'custom'].includes(s.wallpaperFit) ? s.wallpaperFit : 'cover';
     const wallpaperSize = fit === 'stretch' ? '100% 100%'
@@ -1009,15 +1005,33 @@
     if (state.hooks.setEqualizer) state.hooks.setEqualizer(Boolean(state.settings.equalizerEnabled), bands);
   }
 
+  function equalizerScope() {
+    const host = $('#overlay-host');
+    if (host && host.querySelector('.sound-modal')) return host;
+    return view;
+  }
+
   function syncEqualizerSliders() {
+    const scope = equalizerScope();
     const bands = Array.isArray(state.settings.equalizerBands) ? state.settings.equalizerBands : EQ_PRESETS.flat;
     bands.forEach((value, index) => {
-      const slider = view.querySelector('[data-eq-band="' + index + '"]');
-      if (slider) slider.value = String(value);
-      const label = view.querySelector('[data-eq-value="' + index + '"]');
+      const slider = scope.querySelector('[data-eq-band="' + index + '"]');
+      if (slider) {
+        slider.value = String(value);
+        const min = Number(slider.min || -12);
+        const max = Number(slider.max || 12);
+        const percent = max === min ? 0 : ((Number(value) - min) / (max - min)) * 100;
+        slider.style.setProperty('--fill', Math.max(0, Math.min(100, percent)) + '%');
+      }
+      const label = scope.querySelector('[data-eq-value="' + index + '"]');
       if (label) label.textContent = (value > 0 ? '+' : '') + value + ' dB';
     });
+    if (state.hooks.syncEqPresetUI) state.hooks.syncEqPresetUI();
   }
+
+  state.hooks.applyEqualizerSettings = applyEqualizerSettings;
+  state.hooks.syncEqualizerSliders = syncEqualizerSliders;
+  state.hooks.saveSettingsSoon = scheduleSettingsSave;
 
   function notifyTrack(playing) {
     if (state.hooks.trackChange) state.hooks.trackChange(state.current, playing);
@@ -1646,21 +1660,12 @@
         '<div class="action-row"><button type="button" class="small-button" data-extra-action="language-pick">Выбрать файл</button>' +
         '<button type="button" class="small-button danger" data-extra-action="language-clear">Вернуть русский</button></div>', true) +
 
-      panel('player', 'Кнопки плеера', '<p class="panel-text">Лайк и дизлайк можно переместить в любую часть плеера.</p>' +
-        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Расположение</div></div>' +
-        '<select class="select" data-setting="actionPlacement">' +
-        '<option value="split"' + (!s.actionPlacement || s.actionPlacement === 'split' ? ' selected' : '') + '>По краям кнопок</option>' +
-        '<option value="track"' + (s.actionPlacement === 'track' ? ' selected' : '') + '>У обложки</option>' +
-        '<option value="controls"' + (s.actionPlacement === 'controls' ? ' selected' : '') + '>Среди кнопок</option>' +
-        '<option value="right"' + (s.actionPlacement === 'right' ? ' selected' : '') + '>Справа</option></select></div>') +
-
-      panel('library', 'Загрузки', '<p class="panel-text">Куда сохранять треки и в каком качестве.</p>' +
-        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Качество</div><div class="setting-hint">Для скачивания и воспроизведения</div></div><select class="select" data-setting="quality"><option value="lossless"' + ((s.quality || 'hq') === 'lossless' ? ' selected' : '') + '>Максимальное</option><option value="hq"' + ((s.quality || 'hq') === 'hq' ? ' selected' : '') + '>Высокое</option><option value="nq"' + (s.quality === 'nq' ? ' selected' : '') + '>Обычное</option></select></div>' +
+      panel('library', 'Загрузки', '<p class="panel-text">Куда сохранять треки. Качество и обработка звука — в окне «Звук и эквалайзер» на плеере.</p>' +
         '<div class="setting-row" style="align-items:flex-start"><div class="setting-copy"><div class="setting-name">Папка</div><div class="setting-hint" style="word-break:break-all">' + escapeHtml(s.downloadFolder || state.downloadsFolder || 'meoWWave в Загрузках') + '</div></div><div class="action-row" style="margin-top:0"><button type="button" class="small-button" data-action="pick-folder">Изменить</button><button type="button" class="small-button" data-action="open-folder">Открыть</button></div></div>') +
 
       panel('system', 'О приложении', '<p class="panel-text">meoWWave — отдельный десктопный плеер. Он не изменяет и не запускает установленную Яндекс Музыку. Для доступа к каталогу используется ваш аккаунт Яндекса.</p>' +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Разработчик</div><div class="setting-hint">weeexzzz</div></div><span class="setting-value">standalone</span></div>' +
-        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Версия</div><div class="setting-hint">meoWWave ' + escapeHtml(state.version || '1.0.0') + '</div></div><span class="setting-value">v' + escapeHtml(state.version || '1.0.0') + '</span></div>' +
+        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Версия</div><div class="setting-hint">meoWWave ' + escapeHtml(state.version || '1.0.2') + '</div></div><span class="setting-value">v' + escapeHtml(state.version || '1.0.2') + '</span></div>' +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Обновления</div><div class="setting-hint">Проверить GitHub Release</div></div><div class="action-row" style="margin-top:0"><button type="button" class="small-button" data-extra-action="check-updates">Проверить</button></div></div>' +
         '<div id="update-status" class="update-status"></div>', true) +
       (state.hooks.settingsExtra ? state.hooks.settingsExtra() : '') + '</div></div>' +
@@ -1697,8 +1702,9 @@
   }
 
   function settingSlider(name, key, min, max, value, suffix) {
-    return '<div class="setting-row"><div class="setting-copy"><div class="setting-name">' + escapeHtml(name) + '</div><div class="setting-hint">' + escapeHtml(suffix === '%' ? 'Насыщенность подложки' : 'Сила размытия фона') + '</div></div>' +
-      '<div style="display:flex;align-items:center;gap:9px"><input class="slider" type="range" min="' + min + '" max="' + max + '" value="' + escapeAttr(value) + '" data-setting="' + key + '"><span class="setting-value" data-value-for="' + key + '">' + escapeHtml(value) + suffix + '</span></div></div>';
+    const hint = suffix === '%' ? 'Насыщенность подложки' : 'Сила размытия фона';
+    return '<div class="setting-row"><div class="setting-copy"><div class="setting-name">' + escapeHtml(name) + '</div><div class="setting-hint">' + escapeHtml(hint) + '</div></div>' +
+      '<div class="setting-control"><input class="slider" type="range" min="' + min + '" max="' + max + '" value="' + escapeAttr(value) + '" data-setting="' + key + '"><span class="setting-value" data-value-for="' + key + '">' + escapeHtml(value) + suffix + '</span></div></div>';
   }
 
   function renderCurrentView() {
@@ -2219,11 +2225,10 @@
     });
     $('#next-button').addEventListener('click', () => playNext(1));
     $('#prev-button').addEventListener('click', () => playNext(-1));
-    $$('[data-player-action]').forEach((button) => button.addEventListener('click', () => {
-      if (!state.current) return;
-      if (button.dataset.playerAction === 'like') toggleFavorite(state.current);
-      else toggleDislike(state.current);
-    }));
+    var likeBtn = document.querySelector('[data-player-action="like"]');
+    if (likeBtn) likeBtn.addEventListener('click', () => { if (state.current) toggleFavorite(state.current); });
+    var dislikeBtn = $('#dislike-button');
+    if (dislikeBtn) dislikeBtn.addEventListener('click', () => { if (state.current) toggleDislike(state.current); });
     $('#download-current').addEventListener('click', () => downloadTrack(state.current));
     if ($('#shuffle-button')) $('#shuffle-button').addEventListener('click', () => {
       const enabled = !state.settings.shuffle;
@@ -2246,7 +2251,6 @@
       state.settings.shuffle = enabled;
       updatePlaybackButtons();
       scheduleSettingsSave();
-      toast(enabled ? 'Перемешивание включено' : 'Перемешивание выключено');
     });
     if ($('#repeat-button')) $('#repeat-button').addEventListener('click', () => {
       const modes = ['off', 'all', 'one'];
@@ -2254,8 +2258,9 @@
       state.settings.repeat = modes[(index + 1) % modes.length];
       updatePlaybackButtons();
       scheduleSettingsSave();
-      toast({ off: 'Повтор выключен', all: 'Повтор очереди', one: 'Повтор трека' }[state.settings.repeat]);
     });
+    var playerEqBtn = $('#player-eq');
+    if (playerEqBtn) playerEqBtn.addEventListener('click', () => { if (state.hooks.openSoundModal) state.hooks.openSoundModal(); });
     if ($('#player-cover')) $('#player-cover').addEventListener('click', () => {
       if (state.hooks.openFullscreen) state.hooks.openFullscreen();
     });
@@ -2372,19 +2377,19 @@
       return String(value);
     }
 
-    view.addEventListener('input', (event) => {
+    function settingsInputHandler(event, container) {
       const target = event.target;
       const colorGroup = target.dataset.colorGroup;
       if (colorGroup && target.dataset.colorKey) {
         const colorKey = target.dataset.colorKey;
-        const alphaInput = view.querySelector('[data-color-alpha="' + colorKey + '"]');
+        const alphaInput = container.querySelector('[data-color-alpha="' + colorKey + '"]');
         const alpha = alphaInput ? Number(alphaInput.value) / 100 : 1;
         const value = target.type === 'color' ? hexToRgba(target.value, alpha) : target.value;
         state.settings[colorGroup] = Object.assign({}, state.settings[colorGroup] || {}, {
           [colorKey]: value,
         });
         if (alphaInput) {
-          const label = view.querySelector('[data-color-hex="' + colorKey + '"]');
+          const label = container.querySelector('[data-color-hex="' + colorKey + '"]');
           if (label) label.textContent = value;
         }
         applyAppearance();
@@ -2393,12 +2398,12 @@
       }
       if (target.dataset.colorAlpha) {
         const colorKey = target.dataset.colorAlpha;
-        const picker = view.querySelector('[data-color-group="themeColors"][data-color-key="' + colorKey + '"]');
+        const picker = container.querySelector('[data-color-group="themeColors"][data-color-key="' + colorKey + '"]');
         const hex = picker ? picker.value : '#ffffff';
         state.settings.themeColors = Object.assign({}, state.settings.themeColors || {}, {
           [colorKey]: hexToRgba(hex, Number(target.value) / 100),
         });
-        const label = view.querySelector('[data-color-hex="' + colorKey + '"]');
+        const label = container.querySelector('[data-color-hex="' + colorKey + '"]');
         if (label) label.textContent = state.settings.themeColors[colorKey];
         applyAppearance();
         scheduleSettingsSave();
@@ -2409,8 +2414,14 @@
         const bands = Array.isArray(state.settings.equalizerBands) ? state.settings.equalizerBands.slice() : EQ_PRESETS.flat.slice();
         bands[index] = Number(target.value) || 0;
         state.settings.equalizerBands = bands;
-        const label = view.querySelector('[data-eq-value="' + index + '"]');
+        state.settings.equalizerPreset = 'custom';
+        const label = container.querySelector('[data-eq-value="' + index + '"]');
         if (label) label.textContent = (bands[index] > 0 ? '+' : '') + bands[index] + ' dB';
+        const min = Number(target.min || -12);
+        const max = Number(target.max || 12);
+        const percent = max === min ? 0 : ((bands[index] - min) / (max - min)) * 100;
+        target.style.setProperty('--fill', Math.max(0, Math.min(100, percent)) + '%');
+        if (state.hooks.syncEqPresetUI) state.hooks.syncEqPresetUI();
         applyEqualizerSettings();
         scheduleSettingsSave();
         return;
@@ -2420,8 +2431,12 @@
       if (target.type === 'range') {
         const value = Number(target.value);
         state.settings[key] = settingValue(key, value, target);
-        const output = $('[data-value-for="' + key + '"]');
+        const output = container.querySelector('[data-value-for="' + key + '"]');
         if (output) output.textContent = settingLabel(key, value);
+        const min = Number(target.min || 0);
+        const max = Number(target.max || 100);
+        const percent = max === min ? 0 : ((value - min) / (max - min)) * 100;
+        target.style.setProperty('--fill', Math.max(0, Math.min(100, percent)) + '%');
       } else if (target.type === 'color' || target.type === 'checkbox') {
         state.settings[key] = settingValue(key, target.value, target);
       } else {
@@ -2429,12 +2444,15 @@
       }
       if (key === 'volume') applyAudioSettings();
       if (key === 'speed') applyAudioSettings();
-      if (key === 'equalizerEnabled') applyEqualizerSettings();
+      if (key === 'equalizerEnabled') {
+        applyEqualizerSettings();
+        if (state.hooks.syncEqPresetUI) state.hooks.syncEqPresetUI();
+      }
       applyAppearance();
       scheduleSettingsSave();
-    });
+    }
 
-    view.addEventListener('change', (event) => {
+    function settingsChangeHandler(event) {
       const target = event.target;
       if (!target.dataset.setting) return;
       state.settings[target.dataset.setting] = settingValue(target.dataset.setting, target.value, target);
@@ -2450,7 +2468,15 @@
       if (target.dataset.setting === 'theme' || target.dataset.setting === 'lyricsSource' ||
         target.dataset.setting === 'coverTheme') applyAppearance();
       scheduleSettingsSave();
-    });
+    }
+
+    view.addEventListener('input', (event) => settingsInputHandler(event, view));
+    view.addEventListener('change', settingsChangeHandler);
+    const overlayInputHost = $('#overlay-host');
+    if (overlayInputHost) {
+      overlayInputHost.addEventListener('input', (event) => settingsInputHandler(event, overlayInputHost));
+      overlayInputHost.addEventListener('change', settingsChangeHandler);
+    }
 
     if (window.MutationObserver) {
       const observer = new MutationObserver((records) => {
@@ -2548,7 +2574,7 @@
     try {
       const bootstrap = await api.getBootstrap();
       state.settings = Object.assign({}, state.settings, bootstrap.settings || {});
-      state.version = bootstrap.version || state.version || '1.0.0';
+      state.version = bootstrap.version || state.version || '1.0.2';
       state.settings.themeColors = Object.assign({}, DEFAULT_THEME_COLORS, state.settings.themeColors || {});
       state.settings.themePresets = state.settings.themePresets && typeof state.settings.themePresets === 'object'
         ? state.settings.themePresets : {};

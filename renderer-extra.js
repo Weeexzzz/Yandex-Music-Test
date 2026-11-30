@@ -936,6 +936,115 @@
   /* Дополнительные панели настроек                                      */
   /* ------------------------------------------------------------------ */
 
+  function openSoundModal() {
+    const host = $('#overlay-host');
+    if (!host) return;
+    const s = state.settings;
+    const clampNumber = app.clampNumber || ((value, fallback, min, max) => Math.min(max, Math.max(min, Number(value) || fallback)));
+    const EQ_FREQUENCIES = [60, 170, 310, 600, 1000, 3000, 6000, 12000, 14000, 16000];
+    const EQ_PRESET_LABELS = {
+      flat: 'Плоский', bass: 'Бас', treble: 'Высокие', vocal: 'Вокал',
+      pop: 'Поп', rock: 'Рок', electronic: 'Электро', acoustic: 'Акустика',
+    };
+    const eqBands = Array.isArray(s.equalizerBands) ? s.equalizerBands : EQ_PRESETS.flat.slice();
+
+    const rangeFill = (value, min, max) => {
+      const percent = max === min ? 0 : ((Number(value) - min) / (max - min)) * 100;
+      return Math.max(0, Math.min(100, percent)) + '%';
+    };
+
+    const soundRow = (name, hint, control) =>
+      '<div class="setting-row"><div class="setting-copy"><div class="setting-name">' + name + '</div>' +
+      (hint ? '<div class="setting-hint">' + hint + '</div>' : '') + '</div>' + control + '</div>';
+
+    const sliderRow = (name, hint, key, min, max, value, label) =>
+      soundRow(name, hint,
+        '<div class="setting-control"><input class="slider" type="range" min="' + min + '" max="' + max +
+        '" value="' + value + '" style="--fill:' + rangeFill(value, min, max) + '" data-setting="' + key +
+        '"><span class="setting-value" data-value-for="' + key + '">' + label + '</span></div>');
+
+    const speedValue = clampNumber(Math.round((Number(s.speed) || 1) * 100), 100, 50, 200);
+    const crossfadeValue = clampNumber(s.crossfade, 0, 0, 12);
+    const trimValue = clampNumber(s.trimSilence, 0, 0, 15);
+    const sleepValue = clampNumber(s.sleepMinutes, 0, 0, 180);
+
+    const presetButtons = Object.keys(EQ_PRESET_LABELS).map((key) =>
+      '<button type="button" class="eq-preset' + (s.equalizerPreset === key ? ' is-on' : '') +
+      '" data-eq-preset="' + key + '">' + EQ_PRESET_LABELS[key] + '</button>').join('');
+
+    const eqBandHtml = EQ_FREQUENCIES.map((frequency, index) => {
+      const value = clampNumber(eqBands[index], 0, -12, 12);
+      const label = frequency >= 1000 ? (frequency / 1000) + 'k' : String(frequency);
+      return '<div class="eq-band">' +
+        '<span class="eq-gain" data-eq-value="' + index + '">' + (value > 0 ? '+' : '') + value + '</span>' +
+        '<div class="eq-band-track"><input class="slider eq-slider" type="range" min="-12" max="12" step="1" value="' +
+        value + '" style="--fill:' + rangeFill(value, -12, 12) + '" data-eq-band="' + index +
+        '" aria-label="' + label + ' Гц"></div>' +
+        '<span class="eq-freq">' + label + '</span>' +
+        '</div>';
+    }).join('');
+
+    host.innerHTML = '<div class="modal-backdrop" data-extra-action="close-sound-modal">' +
+      '<div class="modal sound-modal" role="dialog" aria-modal="true" aria-label="Звук и эквалайзер">' +
+      '<div class="modal-head sound-head"><div><h2>Звук и эквалайзер</h2>' +
+      '<p class="sound-head-sub">Качество, скорость и обработка звука</p></div>' +
+      '<button type="button" class="mini-button" data-extra-action="close-sound-modal" aria-label="Закрыть">' +
+      '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6l-12 12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button></div>' +
+      '<div class="sound-modal-body">' +
+      '<section class="sound-section"><div class="sound-section-title">Воспроизведение</div>' +
+      soundRow('Качество', 'Для загрузки и воспроизведения',
+        '<select class="select" data-setting="quality">' +
+        '<option value="lossless"' + ((s.quality || 'hq') === 'lossless' ? ' selected' : '') + '>Максимальное</option>' +
+        '<option value="hq"' + ((s.quality || 'hq') === 'hq' ? ' selected' : '') + '>Высокое</option>' +
+        '<option value="nq"' + (s.quality === 'nq' ? ' selected' : '') + '>Обычное</option></select>') +
+      sliderRow('Скорость', '', 'speed', 50, 200, speedValue, (speedValue / 100).toFixed(2).replace('.', ',') + '×') +
+      sliderRow('Кроссфейд', 'Плавный переход между треками', 'crossfade', 0, 12, crossfadeValue, crossfadeValue + ' с') +
+      sliderRow('Обрезка тишины', '', 'trimSilence', 0, 15, trimValue, trimValue + ' с') +
+      sliderRow('Таймер сна', '', 'sleepMinutes', 0, 180, sleepValue, sleepValue + ' мин') +
+      '</section>' +
+      '<section class="sound-section"><div class="sound-section-title">Эквалайзер</div>' +
+      '<div class="eq-toolbar">' +
+      '<button type="button" class="eq-power' + (s.equalizerEnabled ? ' is-on' : '') + '" data-eq-power>' +
+      (s.equalizerEnabled ? 'Включён' : 'Выключен') + '</button>' +
+      '<div class="eq-presets">' + presetButtons + '</div>' +
+      '<button type="button" class="eq-reset" data-eq-reset>Сброс</button>' +
+      '</div>' +
+      '<div class="eq-bands' + (s.equalizerEnabled ? '' : ' is-off') + '">' + eqBandHtml + '</div>' +
+      '<p class="eq-hint">Полосы от 60 Гц до 16 кГц. Значения применяются сразу и сохраняются автоматически.</p>' +
+      '</section>' +
+      '</div></div></div>';
+    host.querySelectorAll('input[type="range"]').forEach((input) => {
+      const min = Number(input.min || 0);
+      const max = Number(input.max || 100);
+      const value = Number(input.value || 0);
+      const percent = max === min ? 0 : Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100));
+      input.style.setProperty('--fill', percent + '%');
+    });
+  }
+
+  function closeSoundModal() {
+    const host = $('#overlay-host');
+    if (!host) return;
+    host.innerHTML = '';
+  }
+
+  function updateSoundModalState() {
+    const host = $('#overlay-host');
+    const modal = host && host.querySelector('.sound-modal');
+    if (!modal) return;
+    const settings = state.settings;
+    const power = modal.querySelector('[data-eq-power]');
+    if (power) {
+      power.classList.toggle('is-on', Boolean(settings.equalizerEnabled));
+      power.textContent = settings.equalizerEnabled ? 'Включён' : 'Выключен';
+    }
+    modal.querySelectorAll('[data-eq-preset]').forEach((button) => {
+      button.classList.toggle('is-on', button.dataset.eqPreset === settings.equalizerPreset);
+    });
+    const bands = modal.querySelector('.eq-bands');
+    if (bands) bands.classList.toggle('is-off', !settings.equalizerEnabled);
+  }
+
   function settingsExtra() {
     const s = state.settings;
     const toggle = (name, key, hint) => '<div class="setting-row"><div class="setting-copy"><div class="setting-name">' + name +
@@ -971,19 +1080,10 @@
       '<option value="' + escapeAttr(id) + '"' + (s.themePreset === id ? ' selected' : '') + '>' +
       escapeHtml(presetList[id].label || id) + '</option>').join('');
     const layoutKeys = [['cover', 'Обложка'], ['title', 'Название'], ['artist', 'Исполнитель'], ['progress', 'Прогресс'],
-      ['shuffle', 'Перемешивание'], ['repeat', 'Повтор'], ['eq', 'Эквалайзер'], ['volume', 'Громкость'],
-      ['like', 'Лайк'], ['dislike', 'Дизлайк']];
+      ['shuffle', 'Перемешивание'], ['repeat', 'Повтор'], ['volume', 'Громкость'],
+      ['like', 'Лайк']];
     const layoutToggles = layoutKeys.map(([key, label]) => '<label class="chip-toggle" title="Показать или скрыть: ' + escapeAttr(label) + '">' +
       '<input type="checkbox" data-layout="' + key + '"' + (s.playerLayout && s.playerLayout[key] !== false ? ' checked' : '') + '> ' + label + '</label>').join('');
-    const eqBands = Array.isArray(s.equalizerBands) ? s.equalizerBands : EQ_PRESETS.flat;
-    const eqSliders = EQ_FREQUENCIES.map((frequency, index) => {
-      const value = clampNumber(eqBands[index], 0, -12, 12);
-      return '<div class="setting-row eq-row"><div class="setting-copy"><div class="setting-name">' +
-        (frequency >= 1000 ? (frequency / 1000) + 'k' : frequency) + ' Гц</div></div>' +
-        '<div class="setting-control"><input class="slider eq-slider" type="range" min="-12" max="12" step="1" value="' + value +
-        '" data-eq-band="' + index + '"><span class="setting-value" data-eq-value="' + index + '">' +
-        (value > 0 ? '+' : '') + value + ' dB</span></div></div>';
-    }).join('');
 
     return panel('Темы и пресеты',
       '<p class="panel-text">По умолчанию — строго чёрно-белая тема. Выберите готовый пресет или настройте каждый цвет отдельно; пресеты сохраняются.</p>' +
@@ -1021,25 +1121,8 @@
         { comfortable: 'Свободно', compact: 'Компактно' }, s.listDensity === 'compact' ? 'compact' : 'comfortable')) +
       toggle('Показывать обложки', 'showCovers', 'Скрыть для минималистичного вида'), true, 'appearance') +
 
-      panel('Воспроизведение',
-        slider('Скорость', 'speed', 50, 200, clampNumber(Math.round((Number(s.speed) || 1) * 100), 100, 50, 200),
-          (clampNumber((Number(s.speed) || 1) * 100, 100, 50, 200) / 100).toFixed(2) + '×') +
-        slider('Кроссфейд', 'crossfade', 0, 12, clampNumber(s.crossfade, 0, 0, 12), clampNumber(s.crossfade, 0, 0, 12) + ' с') +
-        slider('Обрезка тишины', 'trimSilence', 0, 15, clampNumber(s.trimSilence, 0, 0, 15), clampNumber(s.trimSilence, 0, 0, 15) + ' с') +
-        slider('Таймер сна', 'sleepMinutes', 0, 180, clampNumber(s.sleepMinutes, 0, 0, 180), clampNumber(s.sleepMinutes, 0, 0, 180) + ' мин') +
-        '<p class="panel-text">Следующий трек подгружается заранее, без пауз.</p>' +
-        toggle('Автозапуск после перезапуска', 'autostart', 'Восстановить очередь и позицию'), true, 'audio') +
-
-      panel('Эквалайзер',
-        '<p class="panel-text">Десять полос от 60 Гц до 16 кГц. Диапазон каждой полосы — от −12 до +12 дБ.</p>' +
-        toggle('Включить эквалайзер', 'equalizerEnabled', 'Обработка звука применяется ко всем трекам') +
-        select('Пресет', 'equalizerPreset', options(Object.keys(EQ_PRESETS),
-          { flat: 'Плоский', bass: 'Бас', treble: 'Высокие', vocal: 'Вокал', pop: 'Поп', rock: 'Рок', electronic: 'Электроника', acoustic: 'Акустика' },
-          s.equalizerPreset || 'flat')) +
-        '<div class="eq-grid">' + eqSliders + '</div>', true, 'audio') +
-
       panel('Элементы плеера',
-        '<p class="panel-text">Отмеченные элементы видны в плеере. Снимите галочку, чтобы скрыть ненужное — расположение кнопок останется прежним.</p>' +
+        '<p class="panel-text">Отмеченные элементы видны в плеере. Звук и эквалайзер — в окне «Звук» по кнопке на плеере.</p>' +
         '<div class="chip-row">' + layoutToggles + '</div>' +
         '<div class="action-row">' + smallButton('player-layout-reset', 'Сбросить раскладку') + '</div>', true, 'player') +
 
@@ -1742,6 +1825,9 @@
   };
   state.hooks.afterRender = afterRender;
   state.hooks.settingsExtra = settingsExtra;
+  state.hooks.openSoundModal = openSoundModal;
+  state.hooks.closeSoundModal = closeSoundModal;
+  state.hooks.syncEqPresetUI = updateSoundModalState;
   state.hooks.action = handleAction;
   state.hooks.searchDone = searchDone;
   state.hooks.setGraphVolume = setGraphVolume;
@@ -1825,8 +1911,12 @@
   overlay.addEventListener('click', (event) => {
     const target = event.target.closest('[data-extra-action]');
     if (!target) return;
+    if (target.dataset.extraAction === 'close-sound-modal') {
+      if (target.classList.contains('modal-backdrop') && event.target !== target) return;
+      closeSoundModal();
+      return;
+    }
     if (target.dataset.extraAction === 'close-overlay') {
-      // Закрываем только по клику непосредственно на подложку, не по кнопкам внутри модалки.
       if (event.target !== target || !target.classList.contains('modal-backdrop')) return;
       if (target.querySelector('[data-device-modal]')) {
         if (api.cancelDeviceLogin) api.cancelDeviceLogin().catch(() => {});
@@ -1838,6 +1928,37 @@
       return;
     }
     handleAction(target.dataset.extraAction, target);
+  });
+
+  overlay.addEventListener('click', (event) => {
+    const preset = event.target.closest('[data-eq-preset]');
+    if (preset) {
+      const key = preset.dataset.eqPreset;
+      state.settings.equalizerPreset = key;
+      state.settings.equalizerBands = (EQ_PRESETS[key] || EQ_PRESETS.flat).slice();
+      if (state.hooks.syncEqualizerSliders) state.hooks.syncEqualizerSliders();
+      updateSoundModalState();
+      if (state.hooks.applyEqualizerSettings) state.hooks.applyEqualizerSettings();
+      if (state.hooks.saveSettingsSoon) state.hooks.saveSettingsSoon();
+      return;
+    }
+    const power = event.target.closest('[data-eq-power]');
+    if (power) {
+      state.settings.equalizerEnabled = !state.settings.equalizerEnabled;
+      updateSoundModalState();
+      if (state.hooks.applyEqualizerSettings) state.hooks.applyEqualizerSettings();
+      if (state.hooks.saveSettingsSoon) state.hooks.saveSettingsSoon();
+      return;
+    }
+    const reset = event.target.closest('[data-eq-reset]');
+    if (reset) {
+      state.settings.equalizerPreset = 'flat';
+      state.settings.equalizerBands = EQ_PRESETS.flat.slice();
+      if (state.hooks.syncEqualizerSliders) state.hooks.syncEqualizerSliders();
+      updateSoundModalState();
+      if (state.hooks.applyEqualizerSettings) state.hooks.applyEqualizerSettings();
+      if (state.hooks.saveSettingsSoon) state.hooks.saveSettingsSoon();
+    }
   });
 
   view.addEventListener('input', (event) => {

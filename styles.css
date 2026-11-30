@@ -1895,27 +1895,26 @@ button svg,
 /* Размытие обоев: основное окно следует настройке, плеер — всегда */
 .app-shell,
 .player {
-  backdrop-filter: blur(var(--glass-blur)) saturate(145%);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(145%);
+  backdrop-filter: blur(calc(var(--glass-blur) * 0.75)) saturate(140%);
+  -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 0.75)) saturate(140%);
 }
 .app-shell {
   background:
-    radial-gradient(circle at 14% 4%, rgba(var(--accent-rgb), 0.10), transparent 36%),
-    linear-gradient(150deg, rgba(var(--glass-tint), var(--glass-opacity)), rgba(var(--glass-tint), calc(var(--glass-opacity) + 0.18)));
+    radial-gradient(circle at 14% 4%, rgba(var(--accent-rgb), 0.08), transparent 36%),
+    linear-gradient(150deg, rgba(var(--glass-tint), calc(var(--glass-opacity) + 0.06)), rgba(var(--glass-tint), calc(var(--glass-opacity) + 0.14)));
 }
 .player {
-  background:
-    radial-gradient(circle at 20% 0%, rgba(var(--accent-rgb), 0.10), transparent 42%),
-    rgba(var(--glass-tint), 0.58);
+  background: rgba(var(--glass-tint), 0.48);
+  border: 1px solid var(--line);
 }
 body.no-glass-blur .app-shell,
 body.no-glass-blur .player { backdrop-filter: none; -webkit-backdrop-filter: none; }
-#visualizer { background: rgba(var(--glass-tint), 0.38); backdrop-filter: none; -webkit-backdrop-filter: none; }
+#visualizer { background: rgba(var(--glass-tint), 0.30); backdrop-filter: none; -webkit-backdrop-filter: none; }
 
 .fullscreen-player,
 body.no-glass-blur .fullscreen-player {
-  backdrop-filter: blur(26px) saturate(155%);
-  -webkit-backdrop-filter: blur(26px) saturate(155%);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
 }
 #wallpaper { transition: background-image 0.35s ease, filter 0.45s ease, transform 0.45s ease; }
 body.fullscreen-player-open #wallpaper {
@@ -2941,13 +2940,13 @@ input[type="range"]::-moz-range-thumb { border-color: var(--contrast-ink); }
   border-color: var(--material-hairline, rgba(var(--text-rgb), 0.14));
   background: var(--material-panel, var(--material-panel-fallback));
   box-shadow: inset 0 1px 0 var(--material-highlight, rgba(255, 255, 255, 0.06)), var(--material-shadow, 0 12px 32px rgba(0, 0, 0, 0.18));
-  backdrop-filter: blur(var(--glass-blur)) saturate(160%);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(160%);
+  backdrop-filter: blur(calc(var(--glass-blur) * 0.7)) saturate(150%);
+  -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 0.7)) saturate(150%);
 }
 
 .player {
-  background: var(--material-player, var(--material-player-fallback));
-  box-shadow: inset 0 1px 0 var(--material-highlight, rgba(255, 255, 255, 0.08)), var(--material-shadow, 0 16px 44px rgba(0, 0, 0, 0.30));
+  background: rgba(var(--glass-tint), 0.48);
+  box-shadow: inset 0 1px 0 var(--material-highlight, rgba(255, 255, 255, 0.06));
 }
 .player-cover,
 .side-logo,
@@ -3183,8 +3182,8 @@ input[type="checkbox"].switch:checked { background: var(--color-accent); border-
 
 .modal-backdrop {
   background: rgba(var(--material-tint, var(--glass-tint)), 0.58);
-  backdrop-filter: blur(calc(var(--glass-blur) * 0.5)) saturate(140%);
-  -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 0.5)) saturate(140%);
+  backdrop-filter: blur(calc(var(--glass-blur) * 0.2)) saturate(140%);
+  -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 0.2)) saturate(140%);
 }
 .modal {
   border-radius: 28px;
@@ -3192,6 +3191,14 @@ input[type="checkbox"].switch:checked { background: var(--color-accent); border-
   background: var(--material-modal, rgba(var(--glass-tint), 0.92));
   box-shadow: 0 30px 90px rgba(0, 0, 0, 0.44), inset 0 1px 0 var(--material-highlight, rgba(255, 255, 255, 0.08));
 }
+.sound-modal {
+  width: min(720px, calc(100vw - 32px));
+  max-height: calc(100vh - 64px);
+  overflow: auto;
+  padding: 20px 22px;
+}
+.sound-modal .sound-modal-body { display: grid; gap: 4px; }
+.sound-modal .eq-grid { margin-top: 8px; }
 
 .fullscreen-player,
 .lyrics-player {
@@ -3224,4 +3231,260 @@ body.no-animations .mini-button,
 body.no-animations .icon-button,
 body.no-animations .round-button,
 body.no-animations .primary-button { transition: none !important; }
+
+/* ================================================================== */
+/* v1.0.2 — чистые поверхности                                         */
+/* Текст всегда на плотной подложке; размытие живёт только на обоях.   */
+/* ================================================================== */
+
+.app-shell {
+  background:
+    radial-gradient(1100px 560px at 50% -14%, rgba(var(--accent-rgb), 0.10), transparent 68%),
+    linear-gradient(180deg, var(--material-shell-top, rgba(13, 13, 13, 0.96)), var(--material-shell, rgba(13, 13, 13, 0.98)));
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.app-shell::before { display: none !important; }
+
+/* Никаких фильтров на контейнерах с текстом. */
+.titlebar,
+.topbar,
+.sidebar,
+.player,
+.panel,
+.modal,
+.library-menu,
+.settings-index,
+.side-card,
+.search-box,
+.artist-hero,
+.artist-section,
+.fullscreen-player,
+.lyrics-player,
+.fs-lyrics,
+.settings-layout,
+.main,
+.view {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+#wallpaper {
+  filter: blur(calc(var(--wallpaper-blur, 0px) + var(--glass-blur, 0px) * 0.65)) saturate(1.04);
+}
+body.fullscreen-player-open #wallpaper {
+  filter: blur(28px) saturate(1.08);
+  transform: scale(1.08);
+}
+
+.titlebar {
+  background: transparent;
+  border-bottom: 0;
+  box-shadow: none;
+}
+.topbar {
+  background: transparent;
+  border-bottom: 0;
+  box-shadow: none;
+  padding: 10px 24px 14px;
+}
+.sidebar {
+  background: linear-gradient(180deg, rgba(var(--text-rgb), 0.042), rgba(var(--text-rgb), 0.014));
+  border-right: 1px solid rgba(var(--text-rgb), 0.075);
+  box-shadow: none;
+}
+.main { background: transparent; }
+
+/* Панели: едва заметная светлая подложка поверх плотного фона. */
+.panel,
+.settings-index,
+.library-menu,
+.side-card,
+.artist-hero,
+.artist-section {
+  background-color: var(--material-panel, rgba(18, 18, 18, 0.94));
+  background-image: linear-gradient(180deg, rgba(var(--text-rgb), 0.045), rgba(var(--text-rgb), 0.014));
+  border: 1px solid rgba(var(--text-rgb), 0.075);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.14), inset 0 1px 0 rgba(var(--text-rgb), 0.035);
+}
+.panel { border-radius: 18px; }
+.settings-index { border-radius: 16px; }
+.search-box {
+  background: rgba(var(--text-rgb), 0.055);
+  border-color: rgba(var(--text-rgb), 0.085);
+}
+.search-box:focus-within {
+  background: rgba(var(--text-rgb), 0.08);
+  border-color: rgba(var(--accent-rgb), 0.42);
+}
+.round-button,
+.login-pill.ghost {
+  background: rgba(var(--text-rgb), 0.055);
+  border-color: rgba(var(--text-rgb), 0.09);
+}
+
+/* Плеер: нижняя панель в тон сайдбару, без «чёрного лотка». */
+.player {
+  flex: 0 0 86px;
+  margin: 0;
+  padding: 10px 20px;
+  border: 0;
+  border-top: 1px solid rgba(var(--text-rgb), 0.08);
+  border-radius: 0;
+  background-color: transparent;
+  background-image: linear-gradient(180deg, rgba(var(--text-rgb), 0.042), rgba(var(--text-rgb), 0.014));
+  box-shadow: 0 -12px 34px rgba(0, 0, 0, 0.18);
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 1.35fr) minmax(0, 1fr);
+  gap: 18px;
+}
+.player-track { justify-self: start; }
+.player-center { justify-self: center; width: 100%; max-width: 560px; min-width: 0; }
+.player-right { justify-self: end; flex-wrap: nowrap; }
+.player-cover { box-shadow: inset 0 0 0 1px rgba(var(--text-rgb), 0.10), 0 6px 16px rgba(0, 0, 0, 0.22); }
+
+/* ------------------------------------------------------------------ */
+/* Окно «Звук и эквалайзер»                                            */
+/* ------------------------------------------------------------------ */
+
+.sound-modal {
+  width: min(760px, calc(100vw - 32px));
+  max-height: calc(100vh - 64px);
+  overflow: auto;
+  padding: 20px 22px 24px;
+  border-radius: 24px;
+  background:
+    linear-gradient(180deg, rgba(var(--text-rgb), 0.04), rgba(var(--text-rgb), 0)),
+    var(--material-modal, rgba(14, 14, 14, 0.98));
+}
+.sound-head { align-items: flex-start; margin-bottom: 16px; }
+.sound-head-sub { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+.sound-modal-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; }
+.sound-section { display: block; }
+.sound-section-title {
+  margin: 0 2px 10px;
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.sound-modal .setting-row { padding: 8px 0; }
+
+.eq-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.eq-power {
+  height: 32px;
+  padding: 0 15px;
+  border: 1px solid rgba(var(--text-rgb), 0.12);
+  border-radius: 999px;
+  background: rgba(var(--text-rgb), 0.05);
+  color: var(--muted);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+.eq-power:hover { color: var(--ink); }
+.eq-power.is-on {
+  border-color: transparent;
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
+  box-shadow: 0 6px 18px rgba(var(--accent-rgb), 0.28);
+}
+.eq-presets {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.eq-preset {
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid rgba(var(--text-rgb), 0.10);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+.eq-preset:hover { background: rgba(var(--text-rgb), 0.07); color: var(--ink); }
+.eq-preset.is-on {
+  border-color: rgba(var(--accent-rgb), 0.62);
+  background: rgba(var(--accent-rgb), 0.16);
+  color: var(--ink);
+}
+.eq-reset {
+  border: 0;
+  background: none;
+  color: var(--muted-2);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.eq-reset:hover { color: var(--ink); }
+
+/* Вертикальные полосы как в Яндекс Музыке. */
+.eq-bands {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 14px 12px 10px;
+  border: 1px solid rgba(var(--text-rgb), 0.09);
+  border-radius: 16px;
+  background: rgba(var(--text-rgb), 0.028);
+  overflow: hidden;
+  transition: opacity 0.18s ease;
+}
+.eq-bands.is-off { opacity: 0.4; }
+.eq-band {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.eq-band-track {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 168px;
+  align-items: center;
+  justify-content: center;
+}
+.eq-band-track input[type="range"] {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 168px;
+  height: 20px;
+  margin: 0;
+  transform: translate(-50%, -50%) rotate(-90deg);
+}
+.eq-gain,
+.eq-freq {
+  color: var(--muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.eq-gain { color: var(--ink); font-weight: 700; }
+.eq-hint { margin: 10px 2px 0; color: var(--muted-2); font-size: 11px; }
+
+@media (max-width: 720px) {
+  .eq-band-track { height: 132px; }
+  .eq-band-track input[type="range"] { width: 132px; }
+  .eq-gain, .eq-freq { font-size: 9px; }
+  .eq-freq { transform: rotate(-45deg); }
+}
+
 

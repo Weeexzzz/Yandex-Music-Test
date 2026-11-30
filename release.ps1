@@ -1,0 +1,61 @@
+﻿param(
+  [string]$Repo = 'Weeexzzz/Yandex-Music-Test',
+  [string]$Tag = 'v1.0.2'
+)
+
+$ErrorActionPreference = 'Stop'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+
+$root = Split-Path -Parent $MyInvocation.MyCommand.Definition
+$zip = Join-Path $root 'meoWWave-1.0.2.zip'
+$setup = Join-Path $root '_work\setup-output\meoWWave-Setup-1.0.2.exe'
+$notes = Join-Path $root 'release-notes.md'
+$git = 'C:\Users\weeexzzz\AppData\Local\GitHubDesktop\app-3.7.1\resources\app\git\cmd\git.exe'
+
+foreach ($path in @($zip, $setup, $notes)) {
+  if (-not (Test-Path -LiteralPath $path)) { throw "Missing file: $path" }
+}
+
+$cred = "protocol=https`nhost=github.com`n`n" | & $git credential fill
+$token = (($cred | Where-Object { $_ -like 'password=*' } | Select-Object -First 1) -replace '^password=','').Trim()
+if (-not $token) { throw 'GitHub token not found' }
+
+$headers = @{
+  Authorization = "Bearer $token"
+  'User-Agent' = 'meowwave-release-updater'
+  Accept = 'application/vnd.github+json'
+}
+
+$release = Invoke-RestMethod -Headers $headers "https://api.github.com/repos/$Repo/releases/tags/$Tag"
+$releaseId = $release.id
+Write-Host "Release $Tag id=$releaseId"
+
+foreach ($asset in $release.assets) {
+  Write-Host "Deleting old asset: $($asset.name)"
+  Invoke-RestMethod -Headers $headers -Method Delete $asset.url | Out-Null
+}
+
+$artifacts = @(
+  @{ name = 'meoWWave-1.0.2.zip'; path = $zip },
+  @{ name = 'meoWWave-Setup-1.0.2.exe'; path = $setup }
+)
+foreach ($artifact in $artifacts) {
+  $bytes = [IO.File]::ReadAllBytes($artifact.path)
+  $sha = [Security.Cryptography.SHA256]::Create().ComputeHash($bytes)
+  $hash = -join ($sha | ForEach-Object { $_.ToString('x2') })
+  Write-Host "Uploading $($artifact.name) ($($bytes.Length) bytes, sha256=$hash)"
+  $uploadHeaders = @{
+    Authorization = "Bearer $token"
+    'User-Agent' = 'meowwave-release-updater'
+    'Content-Type' = 'application/octet-stream'
+    Accept = 'application/vnd.github+json'
+  }
+  $uri = "https://uploads.github.com/repos/$Repo/releases/$releaseId/assets?name=$([Uri]::EscapeDataString($artifact.name))"
+  $uploaded = Invoke-RestMethod -Headers $uploadHeaders -Method Post -Uri $uri -Body $bytes
+  Write-Host "Uploaded: $($uploaded.name) $($uploaded.size)"
+}
+
+$body = [IO.File]::ReadAllText($notes, [Text.UTF8Encoding]::new($false))
+$payload = @{ body = $body } | ConvertTo-Json -Depth 3 -Compress
+Invoke-RestMethod -Headers $headers -Method Patch -Uri "https://api.github.com/repos/$Repo/releases/$releaseId" -Body ([Text.Encoding]::UTF8.GetBytes($payload)) -ContentType 'application/json; charset=utf-8' | Out-Null
+Write-Host 'Release notes updated.'

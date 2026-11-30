@@ -72,8 +72,8 @@ const DEFAULT_SETTINGS = {
   wallpaperBlur: 0,
   wallpaperOpacity: 100,
   startupAnimation: true,
-  glassOpacity: 0.52,
-  glassBlur: 24,
+  glassOpacity: 0.55,
+  glassBlur: 12,
   glassTint: '#0d0d0d',
   accent: '#ffffff',
   themeMode: 'custom',
@@ -240,6 +240,25 @@ function getSettings() {
     if (Number(result.cornerRadius) < 20) result.cornerRadius = DEFAULT_SETTINGS.cornerRadius;
     delete result.wallpaperTheme;
     result.appleMaterialsMigrationDone = true;
+    writeJson(SETTINGS_PATH, result);
+  }
+  if (!result.blurCleanupV2Done) {
+    if (Number(result.glassOpacity) > 0.45) result.glassOpacity = 0.40;
+    if (Number(result.glassBlur) > 12) result.glassBlur = 10;
+    result.blurCleanupV2Done = true;
+    writeJson(SETTINGS_PATH, result);
+  }
+  if (!result.crispSurfacesV3Done) {
+    if (Number(result.glassOpacity) < 0.55) result.glassOpacity = 0.55;
+    if (Number(result.glassBlur) > 14) result.glassBlur = 12;
+    const tintHex = String(result.glassTint || '').replace('#', '');
+    if (/^[0-9a-f]{6}$/i.test(tintHex)) {
+      const red = parseInt(tintHex.slice(0, 2), 16);
+      const green = parseInt(tintHex.slice(2, 4), 16);
+      const blue = parseInt(tintHex.slice(4, 6), 16);
+      if (red > 140 && green < 90 && blue < 90) result.glassTint = '#0d0d0d';
+    }
+    result.crispSurfacesV3Done = true;
     writeJson(SETTINGS_PATH, result);
   }
   return result;
