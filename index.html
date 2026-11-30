@@ -3,15 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>КотоВолна</title>
+  <title>meoWWave</title>
+
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <div id="startup-splash" class="startup-splash" aria-hidden="true">
     <div class="startup-orbit"></div>
-    <div class="startup-logo"><img src="assets/logo.png" alt="КотоВолна"></div>
-    <div class="startup-title">КотоВолна</div>
-    <div class="startup-subtitle">музыка, которая мурлычет</div>
+    <div class="startup-ww">ww</div>
+    <div class="startup-logo"><img src="assets/logo.png" alt="meoWWave"></div>
+    <div class="startup-title">meoWWave</div>
+    <div class="startup-subtitle">музыка в твоей волне</div>
     <div class="startup-progress"><i></i></div>
   </div>
 
@@ -20,12 +22,6 @@
 
   <div class="app-shell">
     <header class="titlebar">
-      <div class="titlebar-brand">
-        <span class="brand-glyph" aria-hidden="true">
-          <img src="assets/logo.png" alt="">
-        </span>
-        <span class="brand-name">КОТОВОЛНА</span>
-      </div>
       <div class="titlebar-drag"></div>
       <div class="window-controls">
         <button type="button" class="win-btn" data-win="min" aria-label="Свернуть">
@@ -47,8 +43,8 @@
             <img src="assets/logo.png" alt="">
           </div>
           <div>
-            <div class="side-title">КотоВолна</div>
-            <div class="side-subtitle">музыка, которая мурлычет</div>
+            <div class="side-title">meoWWave</div>
+            <div class="side-subtitle">музыка в твоей волне</div>
           </div>
         </div>
 
@@ -224,7 +220,6 @@
   <div id="together-badge" class="is-hidden"><span class="badge-dot"></span><span id="together-badge-text">Вместе</span></div>
   <audio id="audio" preload="metadata"></audio>
   <audio id="audio-next" preload="none"></audio>
-  <canvas id="visualizer" class="visualizer-hidden" aria-hidden="true"></canvas>
   <input id="language-file-input" type="file" accept=".json,.txt,.yaml,.yml" hidden>
   <script src="renderer.js"></script>
   <script src="renderer-extra.js"></script>

@@ -6,18 +6,19 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const os = require('node:os');
 
-const APP_NAME = 'КотоВолна';
-const APP_DISPLAY = 'КотоВолна';
+const APP_NAME = 'meoWWave';
+const APP_DISPLAY = 'meoWWave';
 const DEVELOPER = 'weeexzzz';
 const LOGO_PATH = path.join(__dirname, 'assets', 'logo.png');
 const DEVICE_VERIFY_URL = 'https://oauth.yandex.ru/device';
-const CLIENT_ID = '97fe03033fa34407ac9bcf91d5afed5b';
+const CLIENT_ID = '23cabbbdc6cd418abb4b39c32c41195d';
+const CLIENT_SECRET = '53bc75238f0c4d08a118e51fe9203300';
 const API_ROOT = 'https://api.music.yandex.net';
 const HMAC_SECRET = 'kzqU4XhfCaY6B6JTHODeq5';
 const MUSIC_CLIENT = 'YandexMusicDesktopAppWindows/5.129.0';
 
 app.setName(APP_NAME);
-app.setAppUserModelId('com.kotovolna.music');
+app.setAppUserModelId('com.meowwave.music');
 app.setPath('userData', path.join(app.getPath('appData'), 'VolnaMusic'));
 
 const SETTINGS_PATH = path.join(app.getPath('userData'), 'settings.json');
@@ -31,7 +32,7 @@ const FONT_FORMATS = {
   '.woff': { mime: 'font/woff', format: 'woff' },
   '.woff2': { mime: 'font/woff2', format: 'woff2' },
 };
-const DEFAULT_DOWNLOADS = path.join(app.getPath('downloads') || app.getPath('home'), 'КотоВолна');
+const DEFAULT_DOWNLOADS = path.join(app.getPath('downloads') || app.getPath('home'), 'meoWWave');
 const CRASH_LOG = path.join(app.getPath('userData'), 'crash.log');
 
 function logCrash(kind, error) {
@@ -44,6 +45,17 @@ function logCrash(kind, error) {
 process.on('uncaughtException', (error) => logCrash('uncaught', error));
 process.on('unhandledRejection', (error) => logCrash('rejection', error));
 
+const LOG_ONCE_INTERVAL = 45000;
+const logOnceAt = new Map();
+function logOnce(key, message, error) {
+  const now = Date.now();
+  const previous = logOnceAt.get(key);
+  if (previous && now - previous < LOG_ONCE_INTERVAL) return;
+  logOnceAt.set(key, now);
+  const detail = error ? ': ' + ((error && error.message) || String(error)) : '';
+  logCrash('warn:' + key, String(message) + detail);
+}
+
 const DEFAULT_SETTINGS = {
   guest: false,
   quality: 'hq',
@@ -54,27 +66,29 @@ const DEFAULT_SETTINGS = {
   wallpaperPositionX: 50,
   wallpaperPositionY: 50,
   wallpaperScale: 100,
+  wallpaperScaleX: 100,
+  wallpaperScaleY: 100,
   wallpaperRepeat: false,
   wallpaperBlur: 0,
   wallpaperOpacity: 100,
   startupAnimation: true,
   glassOpacity: 0.52,
   glassBlur: 24,
-  glassTint: '#14121c',
-  accent: '#a9a4ff',
+  glassTint: '#0d0d0d',
+  accent: '#ffffff',
   themeMode: 'custom',
-  themePreset: 'cat-dark',
+  themePreset: 'mono',
   themePresets: {},
   themeColors: {
-    text: '#f8f4f7', textMuted: '#a9a2b5', background: '#0b0911', backgroundAlt: '#17111f',
-    surface: 'rgba(22, 20, 30, 0.58)', surfaceAlt: 'rgba(27, 24, 36, 0.84)',
-    border: 'rgba(255, 255, 255, 0.10)', sidebar: 'rgba(255, 255, 255, 0.03)',
-    sidebarButton: 'transparent', sidebarButtonHover: 'rgba(255, 255, 255, 0.08)',
-    sidebarButtonActive: '#a9a4ff', accent: '#a9a4ff', player: '#14121c',
-    playerText: '#f8f4f7', lyricsBg: 'rgba(255, 255, 255, 0.04)',
-    lyricsText: 'rgba(248, 244, 247, 0.38)', lyricsActive: '#a9a4ff',
+    text: '#f5f5f5', textMuted: '#a6a6a6', background: '#050505', backgroundAlt: '#121212',
+    surface: 'rgba(18, 18, 18, 0.62)', surfaceAlt: 'rgba(24, 24, 24, 0.88)',
+    border: 'rgba(255, 255, 255, 0.12)', sidebar: 'rgba(255, 255, 255, 0.03)',
+    sidebarButton: 'transparent', sidebarButtonHover: 'rgba(255, 255, 255, 0.09)',
+    sidebarButtonActive: '#ffffff', accent: '#ffffff', player: '#0d0d0d',
+    playerText: '#f5f5f5', lyricsBg: 'rgba(255, 255, 255, 0.04)',
+    lyricsText: 'rgba(245, 245, 245, 0.38)', lyricsActive: '#ffffff',
   },
-  coverTheme: false,
+  coverTheme: true,
   compact: false,
   showWave: true,
 
@@ -98,13 +112,13 @@ const DEFAULT_SETTINGS = {
   textLineHeight: 100,
   textGradient: false,
   textGradientFrom: '#ffffff',
-  textGradientTo: '#a9a4ff',
+  textGradientTo: '#ffffff',
   textGradientAngle: 120,
   textShadow: 0,
   textGlow: 0,
   fontFilePath: null,
   fontFileName: '',
-  fontFileFamily: 'KotoFont',
+  fontFileFamily: 'MeoFont',
   fontFileFormat: '',
   languageFile: '',
   languageName: '',
@@ -130,9 +144,12 @@ const DEFAULT_SETTINGS = {
   trimSilence: 0,
   speed: 1,
   autostart: false,
-  preloadNext: false,
+  preloadNext: true,
   sleepMinutes: 0,
   visualizerMode: 'bars',
+  equalizerEnabled: false,
+  equalizerPreset: 'flat',
+  equalizerBands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
 
   // Библиотека и каталог
   hiddenPlaylists: [],
@@ -156,6 +173,9 @@ const DEFAULT_SETTINGS = {
   togetherEnabled: false,
   togetherNick: '',
   togetherHost: false,
+  autoCheckUpdates: true,
+  lastUpdateCheckAt: 0,
+  skipVersion: '',
 };
 
 const IMAGE_MIME = {
@@ -191,7 +211,7 @@ function writeJson(file, value) {
     fs.writeFileSync(file, JSON.stringify(value, null, 2), 'utf8');
     return true;
   } catch (error) {
-    console.error('[volna] write failed', file, error);
+    logOnce('write', '[volna] write failed ' + file, error);
     return false;
   }
 }
@@ -280,39 +300,46 @@ function apiHeaders() {
 async function apiFetch(pathname, options) {
   const opts = options || {};
   const headers = Object.assign({}, apiHeaders(), opts.headers || {});
-  let timer;
-  const timeout = new Promise((_, reject) => {
-    timer = setTimeout(() => reject(new Error('Сервер не ответил вовремя')), opts.timeout || 20000);
-  });
-  const request = (async () => {
+  const controller = new AbortController();
+  const forwardAbort = () => controller.abort();
+  if (opts.signal) {
+    if (opts.signal.aborted) controller.abort();
+    else opts.signal.addEventListener('abort', forwardAbort);
+  }
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, opts.timeout || 20000);
+  try {
     const response = await net.fetch(API_ROOT + pathname, Object.assign({}, opts, {
       headers,
       session: session.defaultSession,
+      signal: controller.signal,
     }));
-    return { response, text: await response.text() };
-  })();
-  let result;
-  try {
-    result = await Promise.race([request, timeout]);
+    const text = await response.text();
+    let json = null;
+    try { json = JSON.parse(text); } catch (_) {}
+    if (response.status === 401) {
+      if (authToken) {
+        clearAuth();
+        throw new Error('Сессия истекла — войдите заново');
+      }
+      throw new Error('Гостевой доступ ограничен для этого раздела');
+    }
+    if (!response.ok) {
+      const message = (json && (json.message || (json.error && json.error.message))) || ('HTTP ' + response.status);
+      throw new Error(message);
+    }
+    if (!json) throw new Error('Сервер вернул не JSON');
+    return json;
+  } catch (error) {
+    if (timedOut) throw new Error('Сервер не ответил вовремя');
+    throw error;
   } finally {
     clearTimeout(timer);
+    if (opts.signal) opts.signal.removeEventListener('abort', forwardAbort);
   }
-  const { response, text } = result;
-  let json = null;
-  try { json = JSON.parse(text); } catch (_) {}
-  if (response.status === 401) {
-    if (authToken) {
-      clearAuth();
-      throw new Error('Сессия истекла — войдите заново');
-    }
-    throw new Error('Гостевой доступ ограничен для этого раздела');
-  }
-  if (!response.ok) {
-    const message = (json && (json.message || (json.error && json.error.message))) || ('HTTP ' + response.status);
-    throw new Error(message);
-  }
-  if (!json) throw new Error('Сервер вернул не JSON');
-  return json;
 }
 
 function unwrap(json) {
@@ -420,7 +447,7 @@ async function getLikedTracks() {
       const list = unwrap(json);
       return Array.isArray(list) ? list : [];
     } catch (error) {
-      console.error('[volna] tracks chunk failed', error);
+      logOnce('tracks-chunk', '[volna] tracks chunk failed', error);
       return [];
     }
   });
@@ -437,6 +464,7 @@ async function getLikedTracks() {
 let waveSessionId = null;
 let waveBatchId = null;
 let guestWaveSession = { batchId: null, radioSessionId: null, seen: new Set() };
+let waveMoreCache = null;
 
 async function fetchGuestRecommendations(batches, limit) {
   const wanted = Math.max(1, Math.min(50, Number(limit) || 5));
@@ -472,7 +500,7 @@ async function fetchGuestRecommendations(batches, limit) {
       if (!applySession(unwrap(json) || json)) break;
     }
   } catch (error) {
-    console.error('[volna] guest wave failed', error);
+    logOnce('guest-wave', '[volna] guest wave failed', error);
     guestWaveSession = { batchId: null, radioSessionId: null, seen: new Set() };
   }
   return tracks;
@@ -527,7 +555,7 @@ async function fetchWaveRecommendations(batches, limit) {
         break;
       }
     } catch (error) {
-      console.error('[volna] wave batch failed', error);
+      logOnce('wave-batch', '[volna] wave batch failed', error);
       waveSessionId = null;
       break;
     }
@@ -549,7 +577,7 @@ async function getWaveData() {
   try {
     return { tracks: await fetchWaveRecommendations(1, 5), likes: [] };
   } catch (error) {
-    console.error('[volna] wave start failed', error);
+    logOnce('wave-start', '[volna] wave start failed', error);
     return { tracks: [], likes: [] };
   }
 }
@@ -587,7 +615,8 @@ async function getStreamUrl(trackId, quality) {
   if (!info) throw new Error('Не удалось получить ссылку на трек');
   const url = info.url || (Array.isArray(info.urls) && info.urls[0]) || info.downloadURL;
   if (!url) throw new Error('Нет ссылки на аудио');
-  return { url, codec: info.codec || 'mp3', bitrate: info.bitrate || 0 };
+  const preview = streamQuality === 'preview' || info.quality === 'preview' || /preview\.mp3/i.test(String(url));
+  return { url, codec: info.codec || 'mp3', bitrate: info.bitrate || 0, preview };
 }
 
 function sanitizeName(value) {
@@ -774,7 +803,7 @@ function wallpaperPayload(filePath) {
 
 async function pickWallpaper() {
   const result = await dialog.showOpenDialog(mainWindow, {
-    title: 'Обои для Волны',
+    title: 'Обои для meoWWave',
     properties: ['openFile'],
     filters: [
       { name: 'Изображения', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] },
@@ -819,7 +848,7 @@ function fontPayload(filePath) {
   try {
     return {
       path: filePath,
-      family: settings.fontFileFamily || 'KotoFont',
+      family: settings.fontFileFamily || 'MeoFont',
       format: info.format,
       fileName: path.basename(filePath),
       dataUrl: 'data:' + info.mime + ';base64,' + fs.readFileSync(filePath).toString('base64'),
@@ -934,7 +963,7 @@ function loginWithYandex() {
       parent: mainWindow,
       modal: false,
       show: false,
-      title: 'Вход в Волну',
+      title: 'Вход в meoWWave',
       autoHideMenuBar: true,
       backgroundColor: '#ffffff',
       webPreferences: {
@@ -979,9 +1008,19 @@ function loginWithYandex() {
 let deviceLogin = null;
 let deviceLoginStarting = false;
 let deviceLoginCancelRequested = false;
+let deviceLoginStartAbort = null;
 
-async function postOAuthForm(endpoint, params, timeoutMs) {
+function cancelledDeviceResult() {
+  return { ok: false, authed: false, cancelled: true };
+}
+
+async function postOAuthForm(endpoint, params, timeoutMs, externalSignal) {
   const controller = new AbortController();
+  const onAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) controller.abort();
+    else externalSignal.addEventListener('abort', onAbort);
+  }
   const timer = setTimeout(() => controller.abort(), timeoutMs || 15000);
   try {
     const response = await net.fetch('https://oauth.yandex.ru' + endpoint, {
@@ -996,6 +1035,7 @@ async function postOAuthForm(endpoint, params, timeoutMs) {
     return { response, json, text };
   } finally {
     clearTimeout(timer);
+    if (externalSignal) externalSignal.removeEventListener('abort', onAbort);
   }
 }
 
@@ -1005,13 +1045,17 @@ function cancelDeviceLogin() {
     deviceLogin = null;
     session.cancelled = true;
     if (session.timer) clearTimeout(session.timer);
-    session.finish({ ok: false, authed: false, cancelled: true });
+    session.timer = null;
+    if (session.abort) session.abort.abort();
+    session.finish(cancelledDeviceResult());
     deviceLoginCancelRequested = false;
+    if (deviceLoginStartAbort) deviceLoginStartAbort.abort();
     return { ok: true, cancelled: true };
   }
-  if (deviceLoginStarting) {
-    // Код ещё запрашивается — отметим отмену, и запрос сам завершится отменой.
+  if (deviceLoginStarting || deviceLoginStartAbort) {
+    // Код ещё запрашивается — прервём запрос, чтобы промис завершился сразу.
     deviceLoginCancelRequested = true;
+    if (deviceLoginStartAbort) deviceLoginStartAbort.abort();
     return { ok: true, cancelled: true, pending: true };
   }
   return { ok: true, cancelled: false };
@@ -1023,19 +1067,24 @@ function loginWithDeviceCode() {
   }
   deviceLoginStarting = true;
   deviceLoginCancelRequested = false;
+  const startAbort = new AbortController();
+  deviceLoginStartAbort = startAbort;
   return (async () => {
     let started;
     try {
       started = await postOAuthForm('/device/code', {
         client_id: CLIENT_ID,
         device_id: getDeviceId(),
-        device_name: 'КотоВолна на ' + (os.hostname() || 'устройстве'),
+        device_name: 'meoWWave на ' + (os.hostname() || 'устройстве'),
         scope: 'music:content music:read music:write',
-      });
+      }, 15000, startAbort.signal);
     } catch (error) {
+      if (deviceLoginCancelRequested || startAbort.signal.aborted) return cancelledDeviceResult();
       return { ok: false, authed: false, error: error.message || String(error) };
+    } finally {
+      if (deviceLoginStartAbort === startAbort) deviceLoginStartAbort = null;
     }
-    if (deviceLoginCancelRequested) return { ok: false, authed: false, cancelled: true };
+    if (deviceLoginCancelRequested || app.isQuitting) return cancelledDeviceResult();
     const details = started.json || {};
     if (!started.response.ok || !details.device_code || !details.user_code) {
       return {
@@ -1045,7 +1094,7 @@ function loginWithDeviceCode() {
       };
     }
 
-    if (deviceLoginCancelRequested) return { ok: false, authed: false, cancelled: true };
+    if (deviceLoginCancelRequested || app.isQuitting) return cancelledDeviceResult();
     const interval = Math.max(5, Number(details.interval) || 5);
     const expiresAt = Date.now() + (Number(details.expires_in) || 300) * 1000;
     if (mainWindow && !mainWindow.isDestroyed()) {
@@ -1064,25 +1113,29 @@ function loginWithDeviceCode() {
         expiresAt,
         timer: null,
         cancelled: false,
+        abort: new AbortController(),
         finish: null,
       };
       const finish = (result) => {
-        if (deviceLogin === session) {
-          deviceLogin = null;
-          if (session.timer) clearTimeout(session.timer);
+        if (session.timer) {
+          clearTimeout(session.timer);
+          session.timer = null;
         }
+        if (deviceLogin === session) deviceLogin = null;
         resolve(result);
       };
       session.finish = finish;
       deviceLogin = session;
 
       const schedule = (delay) => {
-        if (session.cancelled) return;
+        if (session.cancelled || app.isQuitting) return;
+        if (session.timer) clearTimeout(session.timer);
         session.timer = setTimeout(poll, Math.max(1000, delay * 1000));
       };
 
       const poll = async () => {
-        if (session.cancelled) return;
+        session.timer = null;
+        if (session.cancelled || app.isQuitting) return;
         if (Date.now() > session.expiresAt) {
           finish({ ok: false, authed: false, error: 'Код истёк, запустите вход заново' });
           return;
@@ -1093,12 +1146,13 @@ function loginWithDeviceCode() {
             grant_type: 'device_code',
             code: session.deviceCode,
             client_id: CLIENT_ID,
-          });
+            client_secret: CLIENT_SECRET,
+          }, 15000, session.abort.signal);
         } catch (error) {
           if (!session.cancelled) finish({ ok: false, authed: false, error: error.message || String(error) });
           return;
         }
-        if (session.cancelled) return;
+        if (session.cancelled || app.isQuitting) return;
         const data = result.json || {};
         if (data.access_token) {
           const previousToken = authToken;
@@ -1106,14 +1160,22 @@ function loginWithDeviceCode() {
           try {
             authToken = data.access_token;
             const user = await getAccount();
+            if (session.cancelled || app.isQuitting) {
+              authToken = previousToken;
+              authUser = previousUser;
+              notifyAuth();
+              return;
+            }
             saveSettings({ guest: false });
             saveAuth(data.access_token, user || { name: 'Слушатель' }, data.expires_in);
             finish({ ok: true, authed: true, user: authUser });
           } catch (error) {
-            authToken = previousToken;
-            authUser = previousUser;
-            notifyAuth();
-            finish({ ok: false, authed: false, error: error.message || String(error) });
+            if (!session.cancelled) {
+              authToken = previousToken;
+              authUser = previousUser;
+              notifyAuth();
+              finish({ ok: false, authed: false, error: error.message || String(error) });
+            }
           }
           return;
         }
@@ -1145,6 +1207,7 @@ function loginWithDeviceCode() {
   })().finally(() => {
     deviceLoginStarting = false;
     deviceLoginCancelRequested = false;
+    if (deviceLoginStartAbort === startAbort) deviceLoginStartAbort = null;
   });
 }
 
@@ -1304,6 +1367,57 @@ ipcMain.handle('volna:fetch-image-data-url', async (_event, rawUrl) => {
   }
 });
 
+function compareVersions(left, right) {
+  const parse = (value) => String(value || '').replace(/^v/i, '').split(/[.-]/).map((part) => Number(part) || 0);
+  const a = parse(left);
+  const b = parse(right);
+  for (let i = 0; i < Math.max(a.length, b.length); i += 1) {
+    const first = a[i] || 0;
+    const second = b[i] || 0;
+    if (first !== second) return first > second ? 1 : -1;
+  }
+  return 0;
+}
+
+ipcMain.handle('volna:check-updates', async () => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
+  try {
+    const response = await net.fetch('https://api.github.com/repos/Weeexzzz/Yandex-Music-Test/releases/latest', {
+      headers: {
+        Accept: 'application/vnd.github+json',
+        'User-Agent': APP_NAME + '/' + app.getVersion(),
+        'X-GitHub-Api-Version': '2022-11-28',
+      },
+      signal: controller.signal,
+    });
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const release = await response.json();
+    if (!release || release.draft || release.prerelease) throw new Error('Стабильный релиз не найден');
+    const currentVersion = app.getVersion();
+    const latestVersion = String(release.tag_name || '').replace(/^v/i, '');
+    const assets = Array.isArray(release.assets) ? release.assets : [];
+    const asset = assets.find((item) => /\.exe$/i.test(String(item.name || '')))
+      || assets.find((item) => /\.exe($|\?)/i.test(String(item.browser_download_url || '')))
+      || assets[0]
+      || null;
+    return {
+      ok: true,
+      currentVersion,
+      latestVersion,
+      updateAvailable: Boolean(latestVersion) && compareVersions(latestVersion, currentVersion) > 0,
+      releaseUrl: String(release.html_url || ''),
+      assetUrl: asset ? String(asset.browser_download_url || '') : '',
+      publishedAt: String(release.published_at || ''),
+      notes: String(release.body || ''),
+    };
+  } catch (error) {
+    return { ok: false, error: (error && error.message) || String(error) };
+  } finally {
+    clearTimeout(timer);
+  }
+});
+
 ipcMain.handle('volna:auth-status', async () => {
   const guest = !authToken && !!getSettings().guest;
   if (!authToken) return { authed: false, user: null, guest };
@@ -1356,16 +1470,33 @@ ipcMain.handle('volna:get-my-wave', async () => {
   }
 });
 ipcMain.handle('volna:get-wave-more', async () => {
-  try {
-    const tracks = await fetchWaveRecommendations(1, 5);
-    return { ok: true, tracks };
-  } catch (error) {
-    return { ok: false, error: error.message || String(error), tracks: [] };
+  const now = Date.now();
+  if (waveMoreCache && now - waveMoreCache.at < 4000) {
+    return waveMoreCache.promise || waveMoreCache.result;
   }
+  const entry = { at: now, promise: null, result: null };
+  waveMoreCache = entry;
+  entry.promise = (async () => {
+    try {
+      const tracks = await fetchWaveRecommendations(1, 5);
+      entry.result = { ok: true, tracks };
+    } catch (error) {
+      entry.result = { ok: false, error: error.message || String(error), tracks: [] };
+    }
+    entry.promise = null;
+    return entry.result;
+  })();
+  return entry.promise;
 });
 ipcMain.handle('volna:get-stream', async (_event, payload) => {
   try {
-    return { ok: true, stream: await getStreamUrl(payload && payload.trackId, payload && payload.quality) };
+    const stream = await getStreamUrl(payload && payload.trackId, payload && payload.quality);
+    const result = {
+      ok: true,
+      stream: { url: stream.url, codec: stream.codec, bitrate: stream.bitrate },
+    };
+    if (stream.preview) result.preview = true;
+    return result;
   } catch (error) {
     return { ok: false, error: error.message || String(error) };
   }
@@ -1398,7 +1529,7 @@ require('./backend-extra.js').register({
   app, BrowserWindow, ipcMain, dialog, shell, net, session, Tray, Menu, globalShortcut, nativeImage,
   os, crypto, fs, path,
   getSettings, saveSettings, readJson, writeJson,
-  apiFetch, unwrap, normalizeTrack, normalizeCover, apiHeaders, clearAuth,
+  apiFetch, unwrap, normalizeTrack, normalizeCover, apiHeaders, clearAuth, logOnce,
   getMainWindow: () => mainWindow,
   setMainWindow: (window) => { mainWindow = window; },
   getToken: () => authToken,

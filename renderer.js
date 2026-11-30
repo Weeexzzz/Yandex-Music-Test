@@ -7,56 +7,56 @@
   const DEVICE_VERIFY_URL = 'https://oauth.yandex.ru/device';
 
   const DEFAULT_THEME_COLORS = {
-    text: '#f8f4f7',
-    textMuted: '#a9a2b5',
-    background: '#0b0911',
-    backgroundAlt: '#17111f',
-    surface: 'rgba(22, 20, 30, 0.58)',
-    surfaceAlt: 'rgba(27, 24, 36, 0.84)',
-    border: 'rgba(255, 255, 255, 0.10)',
+    text: '#f5f5f5',
+    textMuted: '#a6a6a6',
+    background: '#050505',
+    backgroundAlt: '#121212',
+    surface: 'rgba(18, 18, 18, 0.62)',
+    surfaceAlt: 'rgba(24, 24, 24, 0.88)',
+    border: 'rgba(255, 255, 255, 0.12)',
     sidebar: 'rgba(255, 255, 255, 0.03)',
     sidebarButton: 'transparent',
-    sidebarButtonHover: 'rgba(255, 255, 255, 0.08)',
-    sidebarButtonActive: '#a9a4ff',
-    accent: '#a9a4ff',
-    player: '#14121c',
-    playerText: '#f8f4f7',
+    sidebarButtonHover: 'rgba(255, 255, 255, 0.09)',
+    sidebarButtonActive: '#ffffff',
+    accent: '#ffffff',
+    player: '#0d0d0d',
+    playerText: '#f5f5f5',
     lyricsBg: 'rgba(255, 255, 255, 0.04)',
-    lyricsText: 'rgba(248, 244, 247, 0.38)',
-    lyricsActive: '#a9a4ff',
+    lyricsText: 'rgba(245, 245, 245, 0.38)',
+    lyricsActive: '#ffffff',
   };
 
   const BUILTIN_THEME_PRESETS = {
-    'cat-dark': {
-      label: 'Кот · ночь',
+    mono: {
+      label: 'Моно · ночь',
       colors: Object.assign({}, DEFAULT_THEME_COLORS),
     },
-    'cat-cream': {
-      label: 'Кот · крем',
+    'mono-light': {
+      label: 'Моно · свет',
       colors: {
-        text: '#2b2130', textMuted: '#77697d', background: '#f5efe8', backgroundAlt: '#e9ded4',
-        surface: 'rgba(255, 252, 248, 0.82)', surfaceAlt: 'rgba(255, 248, 240, 0.94)',
-        border: 'rgba(64, 44, 58, 0.14)', sidebar: 'rgba(90, 62, 82, 0.05)',
-        sidebarButton: 'transparent', sidebarButtonHover: 'rgba(90, 62, 82, 0.09)',
-        sidebarButtonActive: '#a06a92', accent: '#a06a92', player: '#f7f0e9',
-        playerText: '#2b2130', lyricsBg: 'rgba(90, 62, 82, 0.06)',
-        lyricsText: 'rgba(43, 33, 48, 0.45)', lyricsActive: '#a06a92',
+        text: '#111111', textMuted: '#666666', background: '#f7f7f7', backgroundAlt: '#e9e9e9',
+        surface: 'rgba(255, 255, 255, 0.76)', surfaceAlt: 'rgba(250, 250, 250, 0.94)',
+        border: 'rgba(0, 0, 0, 0.14)', sidebar: 'rgba(0, 0, 0, 0.04)',
+        sidebarButton: 'transparent', sidebarButtonHover: 'rgba(0, 0, 0, 0.08)',
+        sidebarButtonActive: '#111111', accent: '#111111', player: '#ffffff',
+        playerText: '#111111', lyricsBg: 'rgba(0, 0, 0, 0.05)',
+        lyricsText: 'rgba(17, 17, 17, 0.45)', lyricsActive: '#111111',
       },
     },
-    'cat-mint': {
-      label: 'Кот · мята',
+    dark: {
+      label: 'Графит',
       colors: {
-        text: '#eafaf3', textMuted: '#9dbdb0', background: '#07140f', backgroundAlt: '#0d2119',
-        surface: 'rgba(16, 46, 35, 0.62)', surfaceAlt: 'rgba(17, 52, 40, 0.88)',
-        border: 'rgba(125, 240, 195, 0.16)', sidebar: 'rgba(125, 240, 195, 0.04)',
-        sidebarButton: 'transparent', sidebarButtonHover: 'rgba(125, 240, 195, 0.11)',
-        sidebarButtonActive: '#6fe0b3', accent: '#6fe0b3', player: '#102b21',
-        playerText: '#eafaf3', lyricsBg: 'rgba(125, 240, 195, 0.07)',
-        lyricsText: 'rgba(234, 250, 243, 0.42)', lyricsActive: '#6fe0b3',
+        text: '#e9e9e9', textMuted: '#9b9b9b', background: '#0a0a0c', backgroundAlt: '#161619',
+        surface: 'rgba(24, 24, 28, 0.64)', surfaceAlt: 'rgba(31, 31, 36, 0.88)',
+        border: 'rgba(255, 255, 255, 0.11)', sidebar: 'rgba(255, 255, 255, 0.03)',
+        sidebarButton: 'transparent', sidebarButtonHover: 'rgba(255, 255, 255, 0.08)',
+        sidebarButtonActive: '#d8d8d8', accent: '#d8d8d8', player: '#121215',
+        playerText: '#e9e9e9', lyricsBg: 'rgba(255, 255, 255, 0.04)',
+        lyricsText: 'rgba(233, 233, 233, 0.4)', lyricsActive: '#d8d8d8',
       },
     },
-    'cat-violet': {
-      label: 'Кот · ультрафиолет',
+    violet: {
+      label: 'Ультрафиолет',
       colors: {
         text: '#f7f1ff', textMuted: '#b6a6c9', background: '#100a1d', backgroundAlt: '#1d1233',
         surface: 'rgba(35, 21, 58, 0.64)', surfaceAlt: 'rgba(41, 25, 68, 0.88)',
@@ -67,6 +67,46 @@
         lyricsText: 'rgba(247, 241, 255, 0.42)', lyricsActive: '#be96ff',
       },
     },
+    mint: {
+      label: 'Мята',
+      colors: {
+        text: '#eafaf3', textMuted: '#9dbdb0', background: '#07140f', backgroundAlt: '#0d2119',
+        surface: 'rgba(16, 46, 35, 0.62)', surfaceAlt: 'rgba(17, 52, 40, 0.88)',
+        border: 'rgba(125, 240, 195, 0.16)', sidebar: 'rgba(125, 240, 195, 0.04)',
+        sidebarButton: 'transparent', sidebarButtonHover: 'rgba(125, 240, 195, 0.11)',
+        sidebarButtonActive: '#6fe0b3', accent: '#6fe0b3', player: '#102b21',
+        playerText: '#eafaf3', lyricsBg: 'rgba(125, 240, 195, 0.07)',
+        lyricsText: 'rgba(234, 250, 243, 0.42)', lyricsActive: '#6fe0b3',
+      },
+    },
+    cream: {
+      label: 'Крем',
+      colors: {
+        text: '#2b2130', textMuted: '#77697d', background: '#f5efe8', backgroundAlt: '#e9ded4',
+        surface: 'rgba(255, 252, 248, 0.82)', surfaceAlt: 'rgba(255, 248, 240, 0.94)',
+        border: 'rgba(64, 44, 58, 0.14)', sidebar: 'rgba(90, 62, 82, 0.05)',
+        sidebarButton: 'transparent', sidebarButtonHover: 'rgba(90, 62, 82, 0.09)',
+        sidebarButtonActive: '#a06a92', accent: '#a06a92', player: '#f7f0e9',
+        playerText: '#2b2130', lyricsBg: 'rgba(90, 62, 82, 0.06)',
+        lyricsText: 'rgba(43, 33, 48, 0.45)', lyricsActive: '#a06a92',
+      },
+    },
+  };
+
+  const SETTINGS_CATEGORIES = [
+    ['account', 'Аккаунт'], ['appearance', 'Оформление'], ['player', 'Плеер'], ['audio', 'Звук'],
+    ['library', 'Библиотека'], ['text', 'Текст'], ['system', 'Система'],
+  ];
+
+  const EQ_PRESETS = {
+    flat: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    bass: [9, 7, 4, 1, -1, -2, -2, -1, -1, -1],
+    treble: [-3, -2, -1, 0, 1, 3, 5, 6, 6, 5],
+    vocal: [-4, -3, -1, 3, 6, 5, 2, 0, -1, -2],
+    pop: [4, 3, 1, -1, 0, 2, 4, 4, 3, 2],
+    rock: [7, 4, 1, -2, -1, 2, 5, 6, 5, 4],
+    electronic: [8, 5, 1, -3, -1, 3, 6, 7, 7, 6],
+    acoustic: [3, 2, 0, 1, 3, 4, 3, 1, 0, -1],
   };
 
   const state = {
@@ -80,20 +120,22 @@
       wallpaperPositionX: 50,
       wallpaperPositionY: 50,
       wallpaperScale: 100,
+      wallpaperScaleX: 100,
+      wallpaperScaleY: 100,
       wallpaperRepeat: false,
       wallpaperBlur: 0,
       wallpaperOpacity: 100,
       startupAnimation: true,
       glassOpacity: 0.52,
       glassBlur: 24,
-      glassTint: '#14121c',
-      accent: '#a9a4ff',
+      glassTint: '#0d0d0d',
+      accent: '#ffffff',
       theme: 'dark',
       themeMode: 'custom',
-      themePreset: 'cat-dark',
+      themePreset: 'mono',
       themePresets: {},
       themeColors: Object.assign({}, DEFAULT_THEME_COLORS),
-      coverTheme: false,
+      coverTheme: true,
       animations: true,
       thinScrollbars: false,
       uiScale: 100,
@@ -110,13 +152,13 @@
       textLineHeight: 100,
       textGradient: false,
       textGradientFrom: '#ffffff',
-      textGradientTo: '#a9a4ff',
+      textGradientTo: '#ffffff',
       textGradientAngle: 120,
       textShadow: 0,
       textGlow: 0,
       fontFilePath: null,
       fontFileName: '',
-      fontFileFamily: 'KotoFont',
+      fontFileFamily: 'MeoFont',
       fontFileFormat: '',
       languageFile: '',
       languageName: '',
@@ -128,6 +170,13 @@
       miniLayout: { cover: true, title: true, artist: true, controls: true, progress: true },
       miniPlayerEnabled: false,
       miniPlayerAlwaysOnTop: true,
+      equalizerEnabled: false,
+      equalizerPreset: 'flat',
+      equalizerBands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      autoCheckUpdates: true,
+      lastUpdateCheckAt: 0,
+      skipVersion: '',
+      version: '1.0.0',
       volume: 82,
       shuffle: false,
       repeat: 'off',
@@ -135,7 +184,7 @@
       trimSilence: 0,
       speed: 1,
       autostart: false,
-      preloadNext: false,
+      preloadNext: true,
       sleepMinutes: 0,
       visualizerMode: 'bars',
       hiddenPlaylists: [],
@@ -161,6 +210,8 @@
     guest: false,
     deviceLoginInfo: null,
     deviceLoginActive: false,
+    deviceLoginDismissed: false,
+    version: '1.0.0',
     coverThemeColors: null,
     view: 'home',
     myWave: [],
@@ -181,6 +232,7 @@
     wallpaperDataUrl: null,
     searchTimer: null,
     saveTimer: null,
+    toastTimes: new Map(),
     loadingHome: false,
     loadingLikes: false,
     loadingSearch: false,
@@ -189,6 +241,10 @@
     preloaded: null,
     preloadedMap: new Map(),
     crossfading: false,
+    crossfadeTimer: null,
+    previewNotified: new Set(),
+    waveAutoLoadNextAt: 0,
+    waveAutoLoadFailures: 0,
     sleepUntil: 0,
     censorIds: new Set(),
     censorMap: {},
@@ -196,6 +252,7 @@
     lyrics: null,
     lyricsTrackId: null,
     statsTick: 0,
+    statsPending: null,
     translations: new Map(),
     translationOriginals: new WeakMap(),
     hooks: {},
@@ -217,6 +274,18 @@
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;');
+  }
+
+  function hexToRgba(hex, alpha) {
+    const clean = String(hex || '').trim().replace(/^#/, '');
+    const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean.slice(0, 6);
+    if (!/^[0-9a-fA-F]{6}$/.test(full)) return String(hex || '#ffffff');
+    const a = Math.max(0, Math.min(1, Number.isFinite(alpha) ? alpha : 1));
+    if (a >= 1) return '#' + full.toLowerCase();
+    const r = parseInt(full.slice(0, 2), 16);
+    const g = parseInt(full.slice(2, 4), 16);
+    const b = parseInt(full.slice(4, 6), 16);
+    return 'rgba(' + r + ', ' + g + ', ' + b + ', ' + Number(a.toFixed(2)) + ')';
   }
 
   function escapeAttr(value) {
@@ -244,6 +313,11 @@
   function toast(message, isError) {
     const host = $('#toast-host');
     if (!host) return;
+    const key = String(message);
+    const now = Date.now();
+    if (now - (state.toastTimes.get(key) || 0) < 2500) return;
+    state.toastTimes.set(key, now);
+    if (state.toastTimes.size > 40) state.toastTimes.delete(state.toastTimes.keys().next().value);
     const node = document.createElement('div');
     node.className = 'toast' + (isError ? ' is-error' : '');
     node.textContent = message;
@@ -538,8 +612,10 @@
     const wallpaperSize = fit === 'stretch' ? '100% 100%'
       : fit === 'contain' ? 'contain'
       : fit === 'tile' ? 'auto'
-      : fit === 'custom' ? Math.min(400, Math.max(20, Number(s.wallpaperScale) || 100)) + '% auto'
-      : 'cover';
+      : fit === 'custom'
+        ? Math.min(400, Math.max(20, Number(s.wallpaperScaleX == null ? s.wallpaperScale : s.wallpaperScaleX) || 100)) + '% ' +
+          Math.min(400, Math.max(20, Number(s.wallpaperScaleY == null ? s.wallpaperScale : s.wallpaperScaleY) || 100)) + '%'
+        : 'cover';
     const position = s.wallpaperPosition === 'custom'
       ? Math.min(100, Math.max(0, Number(s.wallpaperPositionX) || 0)) + '% ' +
         Math.min(100, Math.max(0, Number(s.wallpaperPositionY) || 0)) + '%'
@@ -596,8 +672,8 @@
     if (!state.settings.themePresets || !state.settings.themePresets[id]) return false;
     delete state.settings.themePresets[id];
     if (state.settings.themePreset === id) {
-      state.settings.themePreset = 'cat-dark';
-      applyThemePreset('cat-dark');
+      state.settings.themePreset = 'mono';
+      applyThemePreset('mono');
     } else if (state.view === 'settings') {
       renderSettings();
     }
@@ -783,12 +859,24 @@
     } catch (_) {}
   }
 
+  function flushStats() {
+    if (!state.statsPending) return;
+    try {
+      localStorage.setItem('volna:stats', JSON.stringify(state.statsPending.data));
+      state.statsPending = null;
+    } catch (_) {}
+  }
+
   function recordStats() {
     state.statsTick += 1;
     if (state.statsTick % 4 !== 0 || audio.paused) return;
     try {
+      if (!state.statsPending) {
+        state.statsPending = { at: Date.now(), data: JSON.parse(localStorage.getItem('volna:stats') || '{}') };
+      }
+      const pending = state.statsPending;
       const key = new Date().toISOString().slice(0, 10);
-      const stats = JSON.parse(localStorage.getItem('volna:stats') || '{}');
+      const stats = pending.data;
       const day = stats[key] || { seconds: 0, tracks: 0, topTracks: {}, topArtists: {} };
       day.seconds += 1;
       if (state.current && stats.lastTrack !== String(state.current.id)) {
@@ -802,7 +890,10 @@
       }
       stats[key] = day;
       stats.lastTrack = state.current ? String(state.current.id) : null;
-      localStorage.setItem('volna:stats', JSON.stringify(stats));
+      if (Date.now() - pending.at >= 5000) {
+        pending.at = Date.now();
+        flushStats();
+      }
     } catch (_) {}
   }
 
@@ -817,12 +908,51 @@
 
   let playRequest = 0;
 
+  function currentVolume() {
+    return Math.min(1, Math.max(0, Number(state.settings.volume == null ? $('#volume').value : state.settings.volume) / 100));
+  }
+
+  function setOutputVolume(value) {
+    const volume = Math.min(1, Math.max(0, Number(value) || 0));
+    if (state.hooks.setGraphVolume) {
+      audio.volume = 1;
+      state.hooks.setGraphVolume(volume);
+    } else {
+      audio.volume = volume;
+    }
+  }
+
+  function cancelCrossfade() {
+    if (state.crossfadeTimer) {
+      clearInterval(state.crossfadeTimer);
+      state.crossfadeTimer = null;
+    }
+    state.crossfading = false;
+    audioNext.pause();
+    audioNext.removeAttribute('src');
+  }
+
   function applyAudioSettings() {
     const speed = Number(state.settings.speed);
     audio.playbackRate = Number.isFinite(speed) && speed > 0 ? Math.min(3, Math.max(0.25, speed)) : 1;
     audioNext.playbackRate = audio.playbackRate;
-    audio.volume = Math.min(1, Math.max(0, Number(state.settings.volume == null ? $('#volume').value : state.settings.volume) / 100));
-    audioNext.volume = audio.volume;
+    setOutputVolume(currentVolume());
+    audioNext.volume = currentVolume();
+  }
+
+  function applyEqualizerSettings() {
+    const bands = Array.isArray(state.settings.equalizerBands) ? state.settings.equalizerBands : EQ_PRESETS.flat;
+    if (state.hooks.setEqualizer) state.hooks.setEqualizer(Boolean(state.settings.equalizerEnabled), bands);
+  }
+
+  function syncEqualizerSliders() {
+    const bands = Array.isArray(state.settings.equalizerBands) ? state.settings.equalizerBands : EQ_PRESETS.flat;
+    bands.forEach((value, index) => {
+      const slider = view.querySelector('[data-eq-band="' + index + '"]');
+      if (slider) slider.value = String(value);
+      const label = view.querySelector('[data-eq-value="' + index + '"]');
+      if (label) label.textContent = (value > 0 ? '+' : '') + value + ' dB';
+    });
   }
 
   function notifyTrack(playing) {
@@ -864,6 +994,13 @@
     }
     const result = await api.getStream({ trackId: track.id, quality: state.settings.quality || 'hq' });
     if (!result.ok) throw new Error(result.error || 'Не удалось включить трек');
+    if (result.preview) {
+      const key = String(track.id);
+      if (!state.previewNotified.has(key)) {
+        state.previewNotified.add(key);
+        toast('Гостевой режим: доступно только превью. Войдите в аккаунт для полного трека.');
+      }
+    }
     return result.stream.url;
   }
 
@@ -872,7 +1009,7 @@
   async function preloadNextTrack() {
     if (!state.queue.length) return;
     const isWave = state.view === 'home' || state.myWave.some((item) => String(item.id) === String(state.current && state.current.id));
-    const count = isWave ? 5 : (state.settings.preloadNext ? 1 : 0);
+    const count = isWave ? 5 : 1;
     if (!count) return;
     const source = state.queueSource.length ? state.queueSource : state.queue;
     const currentIndex = source.findIndex((item) => String(item.id) === String(state.current && state.current.id));
@@ -914,11 +1051,9 @@
     }
 
     const request = ++playRequest;
+    cancelCrossfade();
     setQueue(track, list, list === state.queue || opts.keepOrder);
     state.current = track;
-    state.crossfading = false;
-    audioNext.pause();
-    audioNext.removeAttribute('src');
     updatePlayer(track);
     setPlayingUi(false);
     applyAudioSettings();
@@ -968,44 +1103,69 @@
   function startCrossfade() {
     if (state.crossfading || !audio.duration) return;
     const duration = Math.min(Number(state.settings.crossfade) || 0, audio.duration / 2);
-    if (duration <= 0) return;
+    if (duration <= 0 || duration <= 0.4) return;
     const index = nextTrackIndex(1, 'ended');
     if (index < 0) return;
-    state.crossfading = true;
+    const request = playRequest;
     const incoming = state.queue[index];
+    const from = currentVolume();
+    state.crossfading = true;
+
+    const abort = () => {
+      if (state.crossfadeTimer) {
+        clearInterval(state.crossfadeTimer);
+        state.crossfadeTimer = null;
+      }
+      cancelCrossfade();
+      applyAudioSettings();
+    };
+
     resolveAudioSource(incoming).then((source) => {
-      if (!state.crossfading) return;
+      if (!state.crossfading || request !== playRequest) return;
       audioNext.src = source;
       audioNext.currentTime = 0;
       audioNext.volume = 0;
-      audioNext.play().catch(() => {});
-      const start = performance.now();
-      const from = audio.volume;
-      const timer = setInterval(() => {
-        const progress = Math.min(1, (performance.now() - start) / (duration * 1000));
-        audio.volume = Math.max(0, from * (1 - progress));
-        audioNext.volume = Math.min(1, from * progress);
-        if (progress >= 1) {
-          clearInterval(timer);
+      audioNext.play().then(() => {
+        if (!state.crossfading || request !== playRequest) { abort(); return; }
+        const start = performance.now();
+        state.crossfadeTimer = setInterval(() => {
+          if (!state.crossfading || request !== playRequest) { abort(); return; }
+          const progress = Math.min(1, (performance.now() - start) / (duration * 1000));
+          setOutputVolume(from * (1 - progress));
+          audioNext.volume = from * progress;
+          if (progress < 1) return;
+          if (state.crossfadeTimer) {
+            clearInterval(state.crossfadeTimer);
+            state.crossfadeTimer = null;
+          }
           const position = audioNext.currentTime;
           const url = audioNext.src;
           audio.pause();
-          audio.src = url;
-          audio.currentTime = position;
-          audio.volume = from;
           audioNext.pause();
           audioNext.removeAttribute('src');
-          state.crossfading = false;
-          state.queueIndex = index;
-          state.current = incoming;
-          updatePlayer(incoming);
-          audio.play().catch(() => {});
-          notifyTrack(true);
-          savePlayback();
-          preloadNextTrack();
-        }
-      }, 60);
-    }).catch(() => { state.crossfading = false; });
+          setOutputVolume(from);
+
+          const swap = () => {
+            audio.src = url;
+            if (position > 0 && audio.duration && position / 1000 < audio.duration - 1) audio.currentTime = position / 1000;
+            state.crossfading = false;
+            state.queueIndex = index;
+            state.current = incoming;
+            updatePlayer(incoming);
+            audio.play().then(() => {
+              notifyTrack(true);
+              savePlayback();
+              preloadNextTrack();
+            }).catch(() => { setPlayingUi(false); });
+          };
+          if (audio.readyState >= 1) swap();
+          else {
+            audio.addEventListener('loadedmetadata', swap, { once: true });
+            setTimeout(() => { if (state.crossfading) swap(); }, 4000);
+          }
+        }, 60);
+      }).catch(abort);
+    }).catch(abort);
   }
 
   async function downloadTrack(track) {
@@ -1154,14 +1314,14 @@
     const remaining = tracks.length - visible.length;
     view.innerHTML = '<div class="wave-page">' +
       '<div class="section-head"><div><div class="eyebrow">Персонально для вас</div><h1 class="page-title">Моя волна</h1><p class="page-subtitle">' +
-      (state.loadingHome ? 'Подбираю треки…' : tracks.length + ' треков · ' + (state.guest ? 'гостевой режим, 30-секундные превью' : 'рекомендации и вся ваша музыка')) + '</p></div>' +
+      (state.loadingHome ? 'Подбираю треки…' : tracks.length + ' треков · ' + (state.guest ? 'гостевой режим, превью треков' : 'рекомендации и вся ваша музыка')) + '</p></div>' +
       '<div class="action-row" style="margin-top:0">' +
       (tracks.length ? '<button type="button" class="primary-button" data-action="play" data-track-id="' + escapeAttr(tracks[0].id) + '" data-list="wave">' + icon('play') + ' Слушать волну</button>' : '') +
       '<button type="button" class="small-button" data-action="refresh-wave">Обновить</button>' +
       '<button type="button" class="small-button" data-action="more-wave"' + (state.waveMoreLoading ? ' disabled' : '') + '>' + (state.waveMoreLoading ? 'Добавляю…' : 'Продолжить волну') + '</button>' +
       '</div></div>' +
       (visible.length ? '<div class="track-list">' + visible.map((track, index) => trackRow(track, index, 'wave')).join('') + '</div>' :
-        emptyState({ icon: icon('note'), title: 'КотоВолна пока пуста', text: 'Попробуйте обновить приложение или поискать музыку вручную.' })) +
+        emptyState({ icon: icon('note'), title: 'meoWWave пока пуст', text: 'Попробуйте обновить приложение или поискать музыку вручную.' })) +
       (remaining > 0 ? '<div class="list-more"><button type="button" class="small-button" data-action="show-more-wave">Показать ещё ' + Math.min(100, remaining) + ' из ' + remaining + '</button></div>' : '') +
       '</div>';
     paintRanges(view);
@@ -1253,7 +1413,7 @@
     const wallpaperStyle = state.wallpaperDataUrl
       ? 'background-image:url(&quot;' + escapeAttr(state.wallpaperDataUrl) + '&quot;)'
       : 'background-image:linear-gradient(135deg,rgba(var(--accent-rgb),.30),rgba(var(--accent-3-rgb),.24))';
-    const listNote = '<div class="settings-list-note">Все настройки собраны в один список и разделены на категории — просто листайте вниз. Разработчик: <strong>weeexzzz</strong></div>';
+    const listNote = '<div class="settings-list-note">Все настройки собраны в один список. Выберите раздел справа, чтобы перейти к нему. Разработчик: <strong>weeexzzz</strong></div>';
     const panel = (category, title, body, wide) =>
       '<section class="panel' + (wide ? ' panel-wide' : '') + '" data-category="' + category + '">' +
       '<h2 class="panel-title">' + title + '</h2>' + body + '</section>';
@@ -1270,12 +1430,12 @@
       '<select class="select" data-setting="' + key + '">' + options + '</select></div>';
 
     view.innerHTML = '<div class="section-head"><div><div class="eyebrow">Настройки</div><h1 class="page-title">Сделай по-своему</h1><p class="page-subtitle">Стекло, обои, звук и аккаунт — всё в одном месте.</p></div></div>' +
-      listNote + '<div class="settings-grid">' +
+      listNote + '<div class="settings-layout"><div class="settings-content"><div class="settings-grid">' +
 
       panel('account', 'Аккаунт', (state.authed && user
         ? '<div class="account-card" style="margin-top:14px"><div class="account-avatar" style="' + (user.avatar ? 'background-image:url(\'' + escapeAttr(user.avatar) + '\')' : '') + '">' + (user.avatar ? '' : escapeHtml(initials(user.name))) + '</div><div><div class="account-name">' + escapeHtml(user.name) + (user.plus ? '<span class="plus-badge">PLUS</span>' : '') + '</div><div class="account-login">@' + escapeHtml(user.login || 'yandex') + '</div></div><div style="margin-left:auto"><button type="button" class="small-button danger" data-action="logout">' + icon('logout') + ' Выйти</button></div></div>'
         : '<p class="panel-text">' + (state.guest
-          ? 'Вы слушаете как гость: доступны поиск, радио и 30-секундные превью. Введите код, чтобы получить полный доступ.'
+          ? 'Вы слушаете как гость: доступны поиск, радио и превью треков. Введите код, чтобы получить полные композиции и библиотеку.'
           : 'Введите код — как на другом устройстве — или включите гостевой режим.') + '</p>' +
           '<div class="action-row"><button type="button" class="small-button" data-action="login">Код</button>' +
           '<button type="button" class="small-button" data-action="guest">' + (state.guest ? 'Выйти из гостя' : 'Слушать как гость') + '</button></div>' +
@@ -1285,15 +1445,17 @@
         '<div class="wallpaper-preview" id="wallpaper-preview" style="' + wallpaperStyle + '"><span>' + (s.wallpaperPath ? escapeHtml(s.wallpaperPath.split(/[\\/]/).pop()) : 'Стандартный градиент') + '</span></div>' +
         '<div class="action-row"><button type="button" class="small-button" data-action="pick-wallpaper">Выбрать</button><button type="button" class="small-button danger" data-action="clear-wallpaper">Убрать</button></div>' +
         selectRow('Заполнение', 'wallpaperFit', [
-          ['cover', 'Заполнить'], ['contain', 'Вписать'], ['stretch', 'Растянуть'],
-          ['tile', 'Плиткой'], ['custom', 'Свой масштаб'],
-        ].map(([value, label]) => '<option value="' + value + '"' + (s.wallpaperFit === value ? ' selected' : '') + '>' + label + '</option>').join('')) +
+          ['cover', 'Заполнить'], ['custom', 'Свой масштаб'], ['contain', 'Вписать'],
+          ['stretch', 'Растянуть'], ['tile', 'Плиткой'],
+        ].map(([value, label]) => '<option value="' + value + '"' + ((s.wallpaperFit || 'cover') === value ? ' selected' : '') + '>' + label + '</option>').join('')) +
         selectRow('Положение', 'wallpaperPosition', [
           ['center', 'Центр'], ['top', 'Сверху'], ['bottom', 'Снизу'], ['left', 'Слева'], ['right', 'Справа'], ['custom', 'Произвольно'],
         ].map(([value, label]) => '<option value="' + value + '"' + ((s.wallpaperPosition || 'center') === value ? ' selected' : '') + '>' + label + '</option>').join('')) +
         textSlider('Положение X', 'wallpaperPositionX', 0, 100, Number(s.wallpaperPositionX) || 0, '%') +
         textSlider('Положение Y', 'wallpaperPositionY', 0, 100, Number(s.wallpaperPositionY) || 0, '%') +
         textSlider('Масштаб', 'wallpaperScale', 20, 400, Number(s.wallpaperScale) || 100, '%') +
+        textSlider('Масштаб X', 'wallpaperScaleX', 20, 400, Number(s.wallpaperScaleX == null ? s.wallpaperScale : s.wallpaperScaleX) || 100, '%') +
+        textSlider('Масштаб Y', 'wallpaperScaleY', 20, 400, Number(s.wallpaperScaleY == null ? s.wallpaperScale : s.wallpaperScaleY) || 100, '%') +
         textSlider('Размытие', 'wallpaperBlur', 0, 40, Number(s.wallpaperBlur) || 0, 'px') +
         textSlider('Прозрачность', 'wallpaperOpacity', 10, 100, Number(s.wallpaperOpacity) || 100, '%') +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Плитка</div></div>' +
@@ -1344,23 +1506,26 @@
         '<option value="dislike-first"' + (s.actionOrder === 'dislike-first' ? ' selected' : '') + '>Дизлайк, лайк</option></select></div>') +
 
       panel('library', 'Загрузки', '<p class="panel-text">Куда сохранять треки и в каком качестве.</p>' +
-        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Качество</div><div class="setting-hint">Для скачивания и воспроизведения</div></div><select class="select" data-setting="quality"><option value="hq"' + (s.quality === 'hq' ? ' selected' : '') + '>Высокое</option><option value="nq"' + (s.quality === 'nq' ? ' selected' : '') + '>Обычное</option><option value="lossless"' + (s.quality === 'lossless' ? ' selected' : '') + '>Максимальное</option></select></div>' +
-        '<div class="setting-row" style="align-items:flex-start"><div class="setting-copy"><div class="setting-name">Папка</div><div class="setting-hint" style="word-break:break-all">' + escapeHtml(s.downloadFolder || state.downloadsFolder || 'КотоВолна в Загрузках') + '</div></div><div class="action-row" style="margin-top:0"><button type="button" class="small-button" data-action="pick-folder">Изменить</button><button type="button" class="small-button" data-action="open-folder">Открыть</button></div></div>') +
+        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Качество</div><div class="setting-hint">Для скачивания и воспроизведения</div></div><select class="select" data-setting="quality"><option value="lossless"' + ((s.quality || 'hq') === 'lossless' ? ' selected' : '') + '>Максимальное</option><option value="hq"' + ((s.quality || 'hq') === 'hq' ? ' selected' : '') + '>Высокое</option><option value="nq"' + (s.quality === 'nq' ? ' selected' : '') + '>Обычное</option></select></div>' +
+        '<div class="setting-row" style="align-items:flex-start"><div class="setting-copy"><div class="setting-name">Папка</div><div class="setting-hint" style="word-break:break-all">' + escapeHtml(s.downloadFolder || state.downloadsFolder || 'meoWWave в Загрузках') + '</div></div><div class="action-row" style="margin-top:0"><button type="button" class="small-button" data-action="pick-folder">Изменить</button><button type="button" class="small-button" data-action="open-folder">Открыть</button></div></div>') +
 
-      panel('system', 'О приложении', '<p class="panel-text">КотоВолна — отдельный десктопный плеер. Он не изменяет и не запускает установленную Яндекс Музыку. Для доступа к каталогу используется ваш аккаунт Яндекса.</p>' +
+      panel('system', 'О приложении', '<p class="panel-text">meoWWave — отдельный десктопный плеер. Он не изменяет и не запускает установленную Яндекс Музыку. Для доступа к каталогу используется ваш аккаунт Яндекса.</p>' +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Разработчик</div><div class="setting-hint">weeexzzz</div></div><span class="setting-value">standalone</span></div>' +
-        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Версия</div><div class="setting-hint">КотоВолна 1.0</div></div><span class="setting-value">v1.0.0</span></div>', true) +
-      (state.hooks.settingsExtra ? state.hooks.settingsExtra() : '') + '</div>';
+        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Версия</div><div class="setting-hint">meoWWave ' + escapeHtml(state.version || '1.0.0') + '</div></div><span class="setting-value">v' + escapeHtml(state.version || '1.0.0') + '</span></div>' +
+        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Обновления</div><div class="setting-hint">Проверить GitHub Release</div></div><div class="action-row" style="margin-top:0"><button type="button" class="small-button" data-extra-action="check-updates">Проверить</button></div></div>' +
+        '<div id="update-status" class="update-status"></div>', true) +
+      (state.hooks.settingsExtra ? state.hooks.settingsExtra() : '') + '</div></div>' +
+      '<aside class="settings-index">' + SETTINGS_CATEGORIES.map(([key, label]) =>
+        '<button type="button" class="settings-index-button' + (state.settings.settingsCategory === key ? ' is-active' : '') +
+        '" data-extra-action="settings-jump" data-category="' + key + '">' + label + '</button>').join('') +
+      '</aside></div>';
     applySettingsCategory();
   }
 
   function applySettingsCategory() {
     const grid = $('.settings-grid', view);
     if (!grid) return;
-    const labels = [
-      ['account', 'Аккаунт'], ['appearance', 'Оформление'], ['player', 'Плеер'], ['audio', 'Звук'],
-      ['library', 'Библиотека'], ['text', 'Текст'], ['system', 'Система'],
-    ];
+    const labels = SETTINGS_CATEGORIES.concat([['other', 'Прочее']]);
     const panels = $$('.panel[data-category]', grid);
     panels.forEach((panel) => {
       panel.hidden = false;
@@ -1370,6 +1535,7 @@
       if (!group.length) return;
       const heading = document.createElement('div');
       heading.className = 'settings-group-title';
+      heading.id = 'settings-' + key;
       heading.dataset.settingsGroup = key;
       heading.textContent = label;
       grid.appendChild(heading);
@@ -1454,6 +1620,7 @@
   // чтобы очередь не обрывалась. Текущее воспроизведение не трогаем.
   async function autoAppendWaveMoreIfNeeded() {
     if ((!state.authed && !state.guest) || state.waveAutoLoadInFlight || state.waveMoreLoading) return;
+    if (Date.now() < state.waveAutoLoadNextAt) return;
     const currentId = String(state.current && state.current.id || '');
     const isWaveContext = state.view === 'home' ||
       state.myWave.some((track) => String(track.id) === currentId) ||
@@ -1462,9 +1629,13 @@
     const length = state.queue.length;
     if (length >= 2 && state.queueIndex !== length - 2) return;
     state.waveAutoLoadInFlight = true;
+    const fail = () => {
+      state.waveAutoLoadFailures += 1;
+      state.waveAutoLoadNextAt = Date.now() + Math.min(60000, 3000 * Math.pow(2, Math.min(state.waveAutoLoadFailures, 4)));
+    };
     try {
       const result = await api.getWaveMore();
-      if (!result || !result.ok || !Array.isArray(result.tracks) || !result.tracks.length) return;
+      if (!result || !result.ok || !Array.isArray(result.tracks) || !result.tracks.length) { fail(); return; }
       const knownWave = new Set(state.myWave.map((track) => String(track.id)));
       const knownQueue = new Set(state.queue.map((track) => String(track.id)));
       const added = [];
@@ -1479,11 +1650,13 @@
           state.queueSource.push(track);
         }
       }
-      if (!added.length) return;
+      if (!added.length) { fail(); return; }
       state.myWave.push(...added);
+      state.waveAutoLoadFailures = 0;
+      state.waveAutoLoadNextAt = Date.now() + 2000;
       if (state.view === 'home') renderHome();
       preloadNextTrack().catch(() => {});
-    } catch (_) {}
+    } catch (_) { fail(); }
     finally { state.waveAutoLoadInFlight = false; }
   }
 
@@ -1549,11 +1722,12 @@
     } catch (_) {}
   }
 
-  function closeDeviceModal() {
+  function closeDeviceModal(dismiss) {
     const host = $('#overlay-host');
     if (host) host.innerHTML = '';
     state.deviceLoginInfo = null;
     state.deviceLoginActive = false;
+    if (dismiss !== false) state.deviceLoginDismissed = true;
   }
 
   function showDeviceCode(info) {
@@ -1596,6 +1770,7 @@
       return;
     }
     state.deviceLoginActive = true;
+    state.deviceLoginDismissed = false;
     showDeviceCode({ userCode: '…', verificationUrl: DEVICE_VERIFY_URL, expiresIn: 300 });
     let result;
     try {
@@ -1605,13 +1780,17 @@
     } finally {
       state.deviceLoginActive = false;
     }
+    if (state.deviceLoginDismissed) {
+      closeDeviceModal(false);
+      return;
+    }
     if (result && result.cancelled) {
       closeDeviceModal();
       toast('Код отменён');
       return;
     }
     if (result && result.authed) {
-      closeDeviceModal();
+      closeDeviceModal(false);
       state.authed = true;
       state.user = result.user;
       state.guest = false;
@@ -1831,6 +2010,8 @@
   }
 
   function bindEvents() {
+    window.addEventListener('beforeunload', flushStats);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) flushStats(); });
     $$('.nav-item').forEach((item) => item.addEventListener('click', () => switchView(item.dataset.view)));
     $('#top-settings').addEventListener('click', () => switchView('settings'));
     $('#profile-card').addEventListener('click', () => switchView('settings'));
@@ -1839,13 +2020,21 @@
     if (guestButton) guestButton.addEventListener('click', enterGuest);
     const overlayHost = $('#overlay-host');
     if (overlayHost) overlayHost.addEventListener('click', async (event) => {
+      if (event.target.closest('[data-extra-action="close-overlay"]') && state.deviceLoginActive && !state.deviceLoginDismissed) {
+        closeDeviceModal(true);
+        if (api.cancelDeviceLogin) api.cancelDeviceLogin().catch(() => {});
+        toast('Код отменён');
+      }
       const button = event.target.closest('[data-device-action]');
       if (!button) return;
       const action = button.dataset.deviceAction;
       const info = state.deviceLoginInfo || {};
       if (action === 'cancel') {
-        setDeviceStatus('Отмена…');
-        if (api.cancelDeviceLogin) await api.cancelDeviceLogin();
+        if (state.deviceLoginDismissed) return;
+        closeDeviceModal(true);
+        if (api.cancelDeviceLogin) api.cancelDeviceLogin().catch(() => {});
+        toast('Код отменён');
+        return;
       }
       if (action === 'copy-code') {
         const code = info.userCode || ($('#device-code-value') || {}).textContent || '';
@@ -1920,13 +2109,14 @@
     });
 
     $('#volume').addEventListener('input', (event) => {
-      audio.volume = Number(event.target.value) / 100;
-      audioNext.volume = audio.volume;
-      state.settings.volume = Number(event.target.value);
+      const volume = Number(event.target.value);
+      state.settings.volume = volume;
+      setOutputVolume(volume / 100);
+      audioNext.volume = currentVolume();
       updateRangeFill(event.target);
       scheduleSettingsSave();
     });
-    audio.volume = Number($('#volume').value) / 100;
+    state.settings.volume = Number($('#volume').value) || 82;
     updateRangeFill($('#volume'));
 
     $('#progress').addEventListener('input', (event) => {
@@ -1951,12 +2141,15 @@
       if (audio.duration && !state.crossfading) {
         const remaining = audio.duration - audio.currentTime;
         const trim = Math.min(Number(state.settings.trimSilence) || 0, audio.duration / 4);
-        const fade = Math.min(Number(state.settings.crossfade) || 0, audio.duration / 3);
+        const fade = Math.min(Number(state.settings.crossfade) || 0, audio.duration / 2);
         if (fade > 0.4 && remaining <= fade) startCrossfade();
         else if (trim > 0 && remaining <= trim && state.settings.repeat !== 'one') playNext(1, 'ended');
       }
       if (state.hooks.timeupdate) state.hooks.timeupdate(audio.currentTime * 1000);
-      autoAppendWaveMoreIfNeeded();
+      if (Date.now() >= state.waveAutoLoadNextAt) {
+        state.waveAutoLoadNextAt = Date.now() + 2000;
+        autoAppendWaveMoreIfNeeded();
+      }
       recordStats();
       checkSleepTimer();
     });
@@ -2014,7 +2207,8 @@
     function settingLabel(key, value) {
       if (key === 'speed') return (value / 100).toFixed(2).replace('.', ',') + '×';
       if (['glassOpacity', 'uiScale', 'wallpaperDim', 'textFontSize', 'textLineHeight',
-        'wallpaperPositionX', 'wallpaperPositionY', 'wallpaperScale', 'wallpaperOpacity'].includes(key)) return value + '%';
+        'wallpaperPositionX', 'wallpaperPositionY', 'wallpaperScale', 'wallpaperScaleX',
+        'wallpaperScaleY', 'wallpaperOpacity'].includes(key)) return value + '%';
       if (['glassBlur', 'cornerRadius', 'wallpaperBlur', 'textShadow', 'textGlow'].includes(key)) return value + 'px';
       if (key === 'textLetterSpacing') return value + 'px';
       if (key === 'textWeight') return String(value);
@@ -2028,10 +2222,42 @@
       const target = event.target;
       const colorGroup = target.dataset.colorGroup;
       if (colorGroup && target.dataset.colorKey) {
+        const colorKey = target.dataset.colorKey;
+        const alphaInput = view.querySelector('[data-color-alpha="' + colorKey + '"]');
+        const alpha = alphaInput ? Number(alphaInput.value) / 100 : 1;
+        const value = target.type === 'color' ? hexToRgba(target.value, alpha) : target.value;
         state.settings[colorGroup] = Object.assign({}, state.settings[colorGroup] || {}, {
-          [target.dataset.colorKey]: target.value,
+          [colorKey]: value,
         });
+        if (alphaInput) {
+          const label = view.querySelector('[data-color-hex="' + colorKey + '"]');
+          if (label) label.textContent = value;
+        }
         applyAppearance();
+        scheduleSettingsSave();
+        return;
+      }
+      if (target.dataset.colorAlpha) {
+        const colorKey = target.dataset.colorAlpha;
+        const picker = view.querySelector('[data-color-group="themeColors"][data-color-key="' + colorKey + '"]');
+        const hex = picker ? picker.value : '#ffffff';
+        state.settings.themeColors = Object.assign({}, state.settings.themeColors || {}, {
+          [colorKey]: hexToRgba(hex, Number(target.value) / 100),
+        });
+        const label = view.querySelector('[data-color-hex="' + colorKey + '"]');
+        if (label) label.textContent = state.settings.themeColors[colorKey];
+        applyAppearance();
+        scheduleSettingsSave();
+        return;
+      }
+      if (target.dataset.eqBand != null) {
+        const index = Number(target.dataset.eqBand);
+        const bands = Array.isArray(state.settings.equalizerBands) ? state.settings.equalizerBands.slice() : EQ_PRESETS.flat.slice();
+        bands[index] = Number(target.value) || 0;
+        state.settings.equalizerBands = bands;
+        const label = view.querySelector('[data-eq-value="' + index + '"]');
+        if (label) label.textContent = (bands[index] > 0 ? '+' : '') + bands[index] + ' dB';
+        applyEqualizerSettings();
         scheduleSettingsSave();
         return;
       }
@@ -2049,6 +2275,7 @@
       }
       if (key === 'volume') applyAudioSettings();
       if (key === 'speed') applyAudioSettings();
+      if (key === 'equalizerEnabled') applyEqualizerSettings();
       applyAppearance();
       scheduleSettingsSave();
     });
@@ -2058,6 +2285,11 @@
       if (!target.dataset.setting) return;
       state.settings[target.dataset.setting] = settingValue(target.dataset.setting, target.value, target);
       if (target.dataset.setting === 'themePreset') applyThemePreset(target.value);
+      if (target.dataset.setting === 'equalizerPreset') {
+        state.settings.equalizerBands = (EQ_PRESETS[target.value] || EQ_PRESETS.flat).slice();
+        syncEqualizerSliders();
+        applyEqualizerSettings();
+      }
       if (target.dataset.setting === 'coverTheme' && state.hooks.coverPaletteToggle) {
         state.hooks.coverPaletteToggle();
       }
@@ -2100,9 +2332,15 @@
         if (event.key === 'ArrowRight' && event.altKey) playNext(1);
         if (event.key === 'ArrowLeft' && event.altKey) playNext(-1);
         if (event.key.toLowerCase() === 'm') {
-          audio.volume = audio.volume > 0 ? 0 : (Number(state.settings.volume) || 82) / 100;
-          $('#volume').value = String(Math.round(audio.volume * 100));
+          const current = currentVolume();
+          const restore = (Number(state.lastVolume) || Number(state.settings.volume) || 82) / 100;
+          const next = current > 0 ? 0 : restore;
+          if (current > 0) state.lastVolume = Math.round(current * 100);
+          setOutputVolume(next);
+          state.settings.volume = Math.round(next * 100);
+          $('#volume').value = String(state.settings.volume);
           updateRangeFill($('#volume'));
+          scheduleSettingsSave();
         }
       }
     });
@@ -2112,11 +2350,6 @@
       if (action === 'play') $('#play-button').click();
       if (action === 'next') playNext(1);
       if (action === 'prev') playNext(-1);
-      if (action === 'mini') {
-        state.settings.miniPlayerEnabled = !state.settings.miniPlayerEnabled;
-        scheduleSettingsSave();
-        if (state.hooks.miniPlayer) state.hooks.miniPlayer(state.settings.miniPlayerEnabled);
-      }
       if (action === 'settings') switchView('settings');
     });
 
@@ -2156,11 +2389,12 @@
       if (!splash) return;
       splash.classList.add('is-done');
       setTimeout(() => { if (splash.parentNode) splash.parentNode.removeChild(splash); }, 700);
-    }, state.settings.startupAnimation === false ? 0 : 1800);
+    }, state.settings.startupAnimation === false ? 0 : 3200);
 
     try {
       const bootstrap = await api.getBootstrap();
       state.settings = Object.assign({}, state.settings, bootstrap.settings || {});
+      state.version = bootstrap.version || state.version || '1.0.0';
       state.settings.themeColors = Object.assign({}, DEFAULT_THEME_COLORS, state.settings.themeColors || {});
       state.settings.themePresets = state.settings.themePresets && typeof state.settings.themePresets === 'object'
         ? state.settings.themePresets : {};
@@ -2183,6 +2417,7 @@
       }
       if (state.authed || state.guest) await loadHome();
       applyAudioSettings();
+      applyEqualizerSettings();
       updatePlaybackButtons();
       restorePlayback().catch(() => {});
       if (api.censorMap) api.censorMap().then((result) => {
@@ -2192,6 +2427,12 @@
         }
       }).catch(() => {});
       if (state.settings.sleepMinutes > 0) state.sleepUntil = Date.now() + state.settings.sleepMinutes * 60000;
+      if (state.settings.autoCheckUpdates && Date.now() - Number(state.settings.lastUpdateCheckAt || 0) > 86400000) {
+        setTimeout(() => {
+          const check = (window.__volnaApp && window.__volnaApp.checkUpdatesAuto) || state.hooks.checkUpdatesAuto;
+          if (check) check(true);
+        }, 4000);
+      }
     } catch (error) {
       toast('Ошибка запуска: ' + (error.message || error), true);
       renderHome();

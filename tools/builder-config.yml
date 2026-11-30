@@ -1,5 +1,5 @@
-appId: com.kotovolna.music
-productName: КотоВолна
+appId: com.meowwave.music
+productName: meoWWave
 electronVersion: 32.3.3
 electronDist: electron-dist
 icon: build/icon.png
@@ -20,7 +20,7 @@ files:
   - package.json
   - assets/logo.png
 asar: false
-artifactName: Kotovolna-Setup-${version}.${ext}
+artifactName: meoWWave-Setup-${version}.${ext}
 win:
   target:
     - target: nsis
@@ -32,5 +32,5 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  shortcutName: КотоВолна
+  shortcutName: meoWWave
   deleteAppDataOnUninstall: false

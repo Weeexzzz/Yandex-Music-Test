@@ -1,8 +1,8 @@
 {
-  "name": "kotovolna-music",
-  "productName": "КотоВолна",
+  "name": "meowwave-music",
+  "productName": "meoWWave",
   "version": "1.0.0",
-  "description": "КотоВолна — отдельный десктопный музыкальный плеер",
+  "description": "meoWWave — отдельный десктопный музыкальный плеер",
   "main": "main.js",
   "scripts": {
     "start": "electron ."

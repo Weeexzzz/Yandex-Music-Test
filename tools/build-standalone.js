@@ -6,7 +6,7 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const runtime = process.env.VOLNA_ELECTRON_DIST || path.join(root, 'electron-dist');
 const source = root;
-const target = process.env.VOLNA_DIST || path.join(root, 'dist', 'Kotovolna');
+const target = process.env.VOLNA_DIST || path.join(root, 'dist', 'meoWWave');
 
 if (!fs.existsSync(path.join(runtime, 'electron.exe'))) {
   throw new Error('Electron runtime not found. Put Electron 32.3.3 in ' + runtime + ' or set VOLNA_ELECTRON_DIST.');
@@ -30,7 +30,7 @@ for (const name of fs.readdirSync(source)) {
 }
 
 const exe = path.join(target, 'electron.exe');
-const renamed = path.join(target, 'КотоВолна.exe');
+const renamed = path.join(target, 'meoWWave.exe');
 if (fs.existsSync(exe)) fs.renameSync(exe, renamed);
 
 console.log('standalone built:', target);

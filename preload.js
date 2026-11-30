@@ -87,6 +87,14 @@ contextBridge.exposeInMainWorld('volna', {
   openLog: (path) => invoke('volna:open-log', { path }),
 
   // Система
+  checkUpdates: async () => {
+    try {
+      const value = await invoke('volna:check-updates');
+      return value && typeof value === 'object' ? value : { ok: false, error: 'Некорректный ответ' };
+    } catch (error) {
+      return { ok: false, error: (error && error.message) || String(error) };
+    }
+  },
   discordUpdate: (payload) => invoke('volna:discord-update', payload),
   toggleMiniPlayer: (enabled) => invoke('volna:mini-toggle', { enabled }),
   updateMiniPlayer: (payload) => invoke('volna:mini-update', payload),

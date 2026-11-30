@@ -10,9 +10,9 @@ const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 
 module.exports.register = function register(ctx) {
   const {
-    app, BrowserWindow, ipcMain, dialog, shell, net: electronNet, Tray, Menu, globalShortcut, nativeImage,
+    app, ipcMain, dialog, shell, net: electronNet, Tray, Menu, globalShortcut, nativeImage,
     os, crypto, fs, path, getSettings, saveSettings, readJson, writeJson,
-    apiFetch, unwrap, normalizeTrack, normalizeCover, getMainWindow, getToken, getUser,
+    apiFetch, unwrap, normalizeTrack, normalizeCover, logOnce, getMainWindow, getToken, getUser,
     getWaveSession, getWaveBatch, clearWaveSession,
     setSettingsHook, DEFAULT_DOWNLOADS, DATA_DIR,
   } = ctx;
@@ -166,7 +166,8 @@ module.exports.register = function register(ctx) {
   async function getArtist(artistId) {
     const id = String(artistId || '').replace(/^\d+:/, '');
     const info = result(await apiFetch('/artists/' + encodeURIComponent(id) + '/brief-info')) || {};
-    const artist = normalizeArtist(info.artist || info) || { id, name: 'Исполнитель' };
+    const sourceArtist = info.artist || info;
+    const artist = normalizeArtist(sourceArtist) || { id, name: 'Исполнитель', cover: '', description: '' };
     const pages = await Promise.all([0, 1].map(async (page) => {
       try {
         const data = result(await apiFetch('/artists/' + encodeURIComponent(id) + '/tracks?page=' + page + '&page-size=100')) || {};
@@ -175,16 +176,124 @@ module.exports.register = function register(ctx) {
     }));
     const seen = new Set();
     const tracks = [];
-    for (const raw of pages[0].concat(pages[1])) {
+    const trackRaws = pages[0].concat(pages[1]);
+    for (const raw of trackRaws) {
       const track = normalizeTrack(raw);
       if (track && !seen.has(track.id)) { seen.add(track.id); tracks.push(track); }
     }
+
+    const albumRaws = [].concat(arr(info.albums), arr(info.alsoAlbums), arr(info.lastReleases));
+    const albums = [];
+    const albumIds = new Set();
+    for (const raw of albumRaws) {
+      const album = normalizeAlbum(raw && raw.album ? raw.album : raw);
+      if (!album || !album.id || albumIds.has(album.id)) continue;
+      albumIds.add(album.id);
+      albums.push(album);
+    }
+    albums.sort((a, b) => (Number(b.year) || 0) - (Number(a.year) || 0));
+
+    const expandRefs = async (values) => {
+      const refs = [];
+      arr(values).forEach((item) => {
+        if (!item || typeof item !== 'object') {
+          if (item != null && String(item)) refs.push({ id: String(item), raw: null, extra: null });
+          return;
+        }
+        const raw = item.track && typeof item.track === 'object' ? item.track : item;
+        const refId = raw.id || raw.trackId || item.id || item.trackId;
+        if (!refId) return;
+        refs.push({
+          id: String(refId),
+          raw: raw.title || arr(raw.artists).length ? raw : null,
+          extra: item,
+        });
+      });
+      const missing = refs.filter((ref) => !ref.raw).map((ref) => ref.id);
+      const hydrated = missing.length ? await hydrateTracks(missing) : [];
+      const byId = new Map();
+      hydrated.forEach((track) => byId.set(String(track.id), track));
+      refs.forEach((ref) => {
+        if (!ref.raw) return;
+        const track = normalizeTrack(ref.raw);
+        if (track) byId.set(ref.id, track);
+      });
+      const used = new Set();
+      const expanded = [];
+      refs.forEach((ref) => {
+        const track = byId.get(ref.id);
+        if (!track || used.has(ref.id)) return;
+        used.add(ref.id);
+        const chart = ref.extra && (ref.extra.chart || ref.extra.position || ref.extra.rank || ref.extra.chartPosition);
+        expanded.push(chart == null ? track : Object.assign({}, track, { chartPosition: chart }));
+      });
+      return expanded;
+    };
+
+    const popularRefs = arr(info.popularTracks);
+    const topTracks = await expandRefs(popularRefs);
+    const chartRefs = arr(info.tracksInChart).length ? info.tracksInChart : popularRefs;
+    let chartTracks = await expandRefs(chartRefs);
+    if (!chartTracks.length && topTracks.length) {
+      chartTracks = topTracks.map((track, index) => Object.assign({}, track, { chartPosition: index + 1 }));
+    }
+
+    const collabMap = new Map();
+    const collectCollabs = (title, list) => {
+      arr(list).forEach((item) => {
+        const raw = item && item.artist ? item.artist : item;
+        const normalized = typeof raw === 'string'
+          ? { id: '', name: raw, cover: '', description: '' }
+          : normalizeArtist(raw);
+        if (!normalized) return;
+        const key = normalized.id || ('name:' + String(normalized.name).toLowerCase());
+        if (key === id || key === ('name:' + String(artist.name).toLowerCase()) || collabMap.has(key)) return;
+        collabMap.set(key, Object.assign(normalized, { sharedTitle: title || '' }));
+      });
+    };
+    albumRaws.forEach((raw) => {
+      const album = raw && raw.album ? raw.album : raw;
+      collectCollabs(album && album.title, album && album.artists);
+    });
+    trackRaws.concat(popularRefs, arr(info.tracksInChart)).forEach((item) => {
+      const raw = item && item.track ? item.track : item;
+      collectCollabs(raw && raw.title, raw && raw.artists);
+    });
+
+    const stats = Object.assign({}, info.stats || {}, sourceArtist.stats || {});
+    if (stats.lastMonthListeners == null) {
+      stats.lastMonthListeners = (sourceArtist.stats && sourceArtist.stats.lastMonthListeners) || info.listeners || null;
+    }
+    stats.likesCount = Number(info.likesCount != null ? info.likesCount : stats.likesCount) || 0;
+    stats.albumsCount = Number(info.albumsCount != null ? info.albumsCount : stats.albumsCount || albums.length) || 0;
+    stats.tracksCount = Number(info.tracksCount != null ? info.tracksCount : stats.tracksCount || tracks.length) || 0;
+    const profile = info.profile || (sourceArtist && sourceArtist.profile) || {
+      name: artist.name,
+      description: artist.description,
+      links: arr(info.links || sourceArtist.links),
+      likesCount: stats.likesCount,
+    };
+
     return {
       artist: Object.assign(artist, {
-        listeners: (info.stats && info.stats.lastMonthListeners) || null,
-        albums: arr(info.albums).map(normalizeAlbum).filter(Boolean),
+        genres: arr(info.genres || sourceArtist.genres),
+        counts: info.counts || sourceArtist.counts || null,
+        ratings: info.ratings || sourceArtist.ratings || null,
+        links: arr(info.links || sourceArtist.links),
+        likesCount: stats.likesCount,
+        derivedColors: info.derivedColors || sourceArtist.derivedColors || null,
+        cover: artist.cover || normalizeCover((info.cover && info.cover.uri) || ''),
+        listeners: stats.lastMonthListeners,
+        albums,
       }),
       tracks,
+      topTracks: topTracks.length ? topTracks : tracks,
+      albums,
+      chartTracks,
+      collabs: Array.from(collabMap.values()).slice(0, 40),
+      similar: arr(info.similarArtists || info.similar).map((item) => normalizeArtist(item && item.artist ? item.artist : item)).filter(Boolean),
+      profile,
+      stats,
     };
   }
 
@@ -950,7 +1059,7 @@ module.exports.register = function register(ctx) {
       timestamps: { start, ...(end ? { end } : {}) },
       assets: {
         large_image: track.cover ? 'music' : undefined,
-        large_text: 'Волна',
+        large_text: 'meoWWave',
       },
       instance: false,
     };
@@ -959,91 +1068,11 @@ module.exports.register = function register(ctx) {
     return { ok: true, enabled: true };
   }
 
-  /* -------------------------- Мини-плеер -------------------------- */
+  /* -------------------------- Мини-плеер (отключён) -------------------------- */
 
-  let miniWindow = null;
-  let miniState = { track: null, playing: false, position: 0, duration: 0 };
-
-  function sendMini() {
-    if (!miniWindow || miniWindow.isDestroyed()) return;
-    const settings = getSettings();
-    let fontFace = '';
-    if (settings.fontFilePath && fs.existsSync(settings.fontFilePath)) {
-      try {
-        const ext = path.extname(settings.fontFilePath).toLowerCase();
-        const formats = {
-          '.ttf': ['font/ttf', 'truetype'], '.otf': ['font/otf', 'opentype'],
-          '.woff': ['font/woff', 'woff'], '.woff2': ['font/woff2', 'woff2'],
-        };
-        const info = formats[ext];
-        if (info) {
-          const data = fs.readFileSync(settings.fontFilePath).toString('base64');
-          fontFace = '@font-face{font-family:"' + (settings.fontFileFamily || 'KotoFont') +
-            '";src:url("data:' + info[0] + ';base64,' + data + '") format("' + info[1] +
-            '");font-display:swap;font-weight:100 900;font-style:normal}';
-        }
-      } catch (_) {}
-    }
-    miniWindow.webContents.send('mini:state', {
-      ...miniState,
-      fontFace,
-      layout: settings.miniLayout || {},
-      accent: (settings.themeColors && settings.themeColors.accent) || settings.accent,
-      colors: settings.themeColors || {},
-      textFontFamily: settings.textFontFamily || '',
-      fontFamily: settings.fontFileFamily || '',
-      theme: settings.theme,
-      animations: settings.animations,
-    });
-  }
-
-  function ensureMini(enabled) {
-    const should = enabled === undefined ? !getSettings().miniPlayerEnabled : Boolean(enabled);
-    if (!should) {
-      if (miniWindow && !miniWindow.isDestroyed()) miniWindow.close();
-      miniWindow = null;
-      saveSettings({ miniPlayerEnabled: false });
-      send('volna:mini-state-changed', { enabled: false });
-      return { enabled: false };
-    }
-    if (miniWindow && !miniWindow.isDestroyed()) {
-      const alwaysOnTop = Boolean(getSettings().miniPlayerAlwaysOnTop);
-      miniWindow.setAlwaysOnTop(alwaysOnTop, 'floating');
-      sendMini();
-      return { enabled: true };
-    }
-    const alwaysOnTop = Boolean(getSettings().miniPlayerAlwaysOnTop);
-    miniWindow = new BrowserWindow({
-      width: 360,
-      height: 92,
-      minWidth: 280,
-      minHeight: 72,
-      frame: false,
-      transparent: true,
-      alwaysOnTop,
-      skipTaskbar: true,
-      resizable: false,
-      hasShadow: true,
-      backgroundColor: '#00000000',
-      title: 'КотоВолна — мини-плеер',
-      webPreferences: {
-        preload: path.join(app.getAppPath(), 'mini-preload.js'),
-        contextIsolation: true,
-        nodeIntegration: false,
-        sandbox: false,
-      },
-    });
-    miniWindow.setAlwaysOnTop(alwaysOnTop, 'floating');
-    miniWindow.loadFile(path.join(app.getAppPath(), 'mini.html'));
-    miniWindow.once('ready-to-show', () => { miniWindow.show(); miniWindow.focus(); sendMini(); });
-    miniWindow.on('closed', () => {
-      miniWindow = null;
-      saveSettings({ miniPlayerEnabled: false });
-      send('volna:mini-state-changed', { enabled: false });
-    });
-    saveSettings({ miniPlayerEnabled: true });
-    send('volna:mini-state-changed', { enabled: true });
-    return { enabled: true };
+  function ensureMini() {
+    send('volna:mini-state-changed', { enabled: false });
+    return { enabled: false };
   }
 
   /* -------------------------- Трей и горячие клавиши -------------------------- */
@@ -1065,16 +1094,12 @@ module.exports.register = function register(ctx) {
         ['CmdOrCtrl+Alt+P', 'play'],
         ['CmdOrCtrl+Alt+Right', 'next'],
         ['CmdOrCtrl+Alt+Left', 'prev'],
-        ['CmdOrCtrl+Alt+Down', 'mini'],
       ];
       pairs.forEach(([accelerator, action]) => {
         try {
           globalShortcut.register(accelerator, () => send('volna:hotkey', { action }));
         } catch (_) {}
       });
-    }
-    if (miniWindow && !miniWindow.isDestroyed()) {
-      miniWindow.setAlwaysOnTop(Boolean(s.miniPlayerAlwaysOnTop), 'floating');
     }
     if (s.discordEnabled && !discordSocket) discordConnect();
     if (!s.discordEnabled && discordSocket) {
@@ -1089,9 +1114,9 @@ module.exports.register = function register(ctx) {
     try {
       const image = trayIcon();
       tray = new Tray(image.isEmpty() ? nativeImage.createEmpty() : image);
-      tray.setToolTip('Волна');
+      tray.setToolTip('meoWWave');
       const buildMenu = () => Menu.buildFromTemplate([
-        { label: 'Волна', enabled: false },
+        { label: 'meoWWave', enabled: false },
         { type: 'separator' },
         { label: 'Показать / скрыть', click: () => {
           const window = getMainWindow();
@@ -1100,7 +1125,6 @@ module.exports.register = function register(ctx) {
         } },
         { label: 'Играть / пауза', click: () => send('volna:hotkey', { action: 'play' }) },
         { label: 'Следующий трек', click: () => send('volna:hotkey', { action: 'next' }) },
-        { label: 'Мини-плеер', click: () => send('volna:hotkey', { action: 'mini' }) },
         { type: 'separator' },
         { label: 'Настройки', click: () => send('volna:hotkey', { action: 'settings' }) },
         { label: 'Выход', click: () => { app.isQuitting = true; app.quit(); } },
@@ -1112,10 +1136,9 @@ module.exports.register = function register(ctx) {
         else if (window) window.show();
       });
     } catch (error) {
-      console.error('[volna] tray failed', error);
+      logOnce('tray', '[volna] tray failed', error);
     }
     applySystemSettings(getSettings());
-    if (getSettings().miniPlayerEnabled) ensureMini(true);
   });
 
   app.on('will-quit', () => {
@@ -1188,22 +1211,9 @@ module.exports.register = function register(ctx) {
   handle('volna:together-handoff', async (payload) => togetherSend(Object.assign({}, payload, { t: 'handoff' })));
   handle('volna:together-log-path', async () => ok(TOGETHER_LOG));
 
-  handle('volna:mini-toggle', async (payload) => ok(ensureMini(payload.enabled)));
-  handle('volna:mini-update', async (payload) => {
-    miniState = {
-      track: payload.track || null,
-      playing: Boolean(payload.playing),
-      position: Number(payload.position) || 0,
-      duration: Number(payload.duration) || 0,
-    };
-    sendMini();
-    return ok(true);
-  });
-  handle('volna:mini-command', async (payload) => {
-    if (payload.action === 'close') ensureMini(false);
-    else send('volna:hotkey', { action: payload.action });
-    return ok(true);
-  });
+  handle('volna:mini-toggle', async () => ok(ensureMini()));
+  handle('volna:mini-update', async () => ok(true));
+  handle('volna:mini-command', async () => ok(true));
 
   handle('volna:discord-update', async (payload) => ok(discordUpdate(payload)));
   handle('volna:open-log', async (payload) => {
