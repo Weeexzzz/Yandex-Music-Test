@@ -125,7 +125,6 @@
       wallpaperRepeat: false,
       wallpaperBlur: 0,
       wallpaperOpacity: 100,
-      wallpaperTheme: true,
       startupAnimation: true,
       glassOpacity: 0.52,
       glassBlur: 24,
@@ -136,6 +135,7 @@
       themePreset: 'mono',
       themePresets: {},
       themeColors: Object.assign({}, DEFAULT_THEME_COLORS),
+      coverTheme: true,
       animations: true,
       thinScrollbars: false,
       uiScale: 100,
@@ -163,7 +163,8 @@
       languageFile: '',
       languageName: '',
       actionPlacement: 'controls',
-      actionOrder: 'like-first',
+      actionOrder: 'dislike-first',
+      appleMaterialsMigrationDone: false,
       visualizerMode: 'bars',
       settingsCategory: 'all',
       playerLayout: { cover: true, title: true, artist: true, progress: true, controls: true, volume: true, like: true, dislike: true, shuffle: true, repeat: true, eq: true },
@@ -212,7 +213,7 @@
     deviceLoginActive: false,
     deviceLoginDismissed: false,
     version: '1.0.0',
-    wallpaperThemeColors: null,
+    coverThemeColors: null,
     view: 'home',
     myWave: [],
     waveVisible: 100,
@@ -314,19 +315,8 @@
   }
 
   function toast(message, isError) {
-    const host = $('#toast-host');
-    if (!host) return;
-    const key = String(message);
-    const now = Date.now();
-    if (now - (state.toastTimes.get(key) || 0) < 2500) return;
-    state.toastTimes.set(key, now);
-    if (state.toastTimes.size > 40) state.toastTimes.delete(state.toastTimes.keys().next().value);
-    const node = document.createElement('div');
-    node.className = 'toast' + (isError ? ' is-error' : '');
-    node.textContent = message;
-    host.appendChild(node);
-    setTimeout(() => node.classList.add('is-out'), 3400);
-    setTimeout(() => node.remove(), 3800);
+    // Всплывающие сообщения отключены полностью.
+    return;
   }
 
   function icon(name) {
@@ -519,8 +509,7 @@
     const tint = colorToRgb(s.glassTint, '20, 18, 28');
     const colors = Object.assign({}, DEFAULT_THEME_COLORS, s.themeColors || {});
     const mode = ['dark', 'light', 'custom'].includes(s.themeMode) ? s.themeMode : 'dark';
-    // Палитра подстраивается только под пользовательские обои, не под обложки треков.
-    if (s.wallpaperTheme !== false && state.wallpaperThemeColors) Object.assign(colors, state.wallpaperThemeColors);
+    if (s.coverTheme && state.coverThemeColors) Object.assign(colors, state.coverThemeColors);
     const accent = colors.accent || s.accent || '#a9a4ff';
     const accentRgb = colorToRgb(accent, '169, 164, 255');
     const accent2 = mixHex(accent, '#ffffff', 0.35);
@@ -557,6 +546,25 @@
     const muted = contrastRatio(mutedRgb, bgRgb) >= 2.6 ? requestedMuted : 'rgba(' + safeTextRgb + ', 0.68)';
     const faint = 'rgba(' + safeTextRgb + ', 0.48)';
     const isDarkInk = safeTextRgb === '11, 9, 17';
+    const materialRgb = colorToRgb(colors.surfaceAlt || colors.player || colors.backgroundAlt || colors.surface || tint, tint);
+    const lightMaterial = relativeLuminance(materialRgb) > 0.58;
+    const chromeAlpha = Math.min(0.78, Math.max(0.30, opacity * 0.82));
+    const panelAlpha = Math.min(0.88, Math.max(0.44, opacity * 0.92 + 0.08));
+    const playerAlpha = Math.min(0.90, Math.max(0.52, opacity + 0.10));
+    const fieldAlpha = Math.min(0.62, Math.max(0.22, opacity * 0.60 + 0.06));
+    const modalAlpha = Math.min(0.96, Math.max(0.78, opacity + 0.28));
+    root.style.setProperty('--material-tint', materialRgb);
+    root.style.setProperty('--material-chrome', 'rgba(' + materialRgb + ', ' + chromeAlpha.toFixed(3) + ')');
+    root.style.setProperty('--material-panel', 'rgba(' + materialRgb + ', ' + panelAlpha.toFixed(3) + ')');
+    root.style.setProperty('--material-player', 'rgba(' + materialRgb + ', ' + playerAlpha.toFixed(3) + ')');
+    root.style.setProperty('--material-field', 'rgba(' + materialRgb + ', ' + fieldAlpha.toFixed(3) + ')');
+    root.style.setProperty('--material-modal', 'rgba(' + materialRgb + ', ' + modalAlpha.toFixed(3) + ')');
+    root.style.setProperty('--material-hairline', 'rgba(' + safeTextRgb + ', ' + (lightMaterial ? 0.12 : 0.14) + ')');
+    root.style.setProperty('--material-highlight', 'rgba(255, 255, 255, ' + (lightMaterial ? 0.62 : 0.09) + ')');
+    root.style.setProperty('--material-shadow', '0 16px 44px rgba(0, 0, 0, ' + (lightMaterial ? 0.14 : 0.30) + ')');
+    root.style.setProperty('--control-hover', 'rgba(' + safeTextRgb + ', 0.08)');
+    root.style.setProperty('--control-pressed', 'rgba(' + safeTextRgb + ', 0.14)');
+    root.style.setProperty('--control-border', 'rgba(' + safeTextRgb + ', 0.11)');
     root.style.setProperty('--color-text', safeTextColor);
     root.style.setProperty('--color-text-muted', muted);
     root.style.setProperty('--color-bg', colors.background || '#0b0911');
@@ -640,7 +648,7 @@
     const placement = s.actionPlacement === 'split' ? 'controls' : s.actionPlacement;
     const target = actionHosts[placement] || actionHosts.controls;
     if (target) {
-      const order = s.actionOrder === 'dislike-first' ? ['dislike', 'like'] : ['like', 'dislike'];
+      const order = ['dislike', 'like'];
       actions.sort((a, b) => order.indexOf(a.dataset.playerAction) - order.indexOf(b.dataset.playerAction));
       actions.forEach((button) => target.appendChild(button));
     }
@@ -666,11 +674,6 @@
     const shade = $('#wallpaper-shade');
     if (shade) shade.style.opacity = String(Math.min(1, Math.max(0, Number(s.wallpaperDim) / 100 || 0.38)));
 
-    const shell = $('.app-shell');
-    if (shell) {
-      shell.style.background = 'linear-gradient(150deg, rgba(' + tint + ', ' + opacity.toFixed(2) + '), ' +
-        (colors.backgroundAlt || '#17111f') + ')';
-    }
     paintRanges(document);
     if (state.hooks.appearance) state.hooks.appearance(s);
   }
@@ -746,9 +749,6 @@
       layer.style.backgroundImage = '';
       state.wallpaperDataUrl = null;
       state.settings.wallpaperPath = null;
-    }
-    if (state.hooks.wallpaperPalette) {
-      state.hooks.wallpaperPalette(state.wallpaperDataUrl);
     }
   }
 
@@ -1598,7 +1598,6 @@
       panel('appearance', 'Обои', '<p class="panel-text">Своя картинка за стеклянными панелями. Настройте растяжение, положение и масштаб прямо здесь.</p>' +
         '<div class="wallpaper-preview" id="wallpaper-preview" style="' + wallpaperStyle + '"><span>' + (s.wallpaperPath ? escapeHtml(s.wallpaperPath.split(/[\\/]/).pop()) : 'Стандартный градиент') + '</span></div>' +
         '<div class="action-row"><button type="button" class="small-button" data-action="pick-wallpaper">Выбрать</button><button type="button" class="small-button danger" data-action="clear-wallpaper">Убрать</button></div>' +
-        toggleRow('Тема по обоям', 'wallpaperTheme', 'Цвета интерфейса берутся из вашей картинки. Без обоев остаётся выбранная тема.') +
         selectRow('Заполнение', 'wallpaperFit', [
           ['cover', 'Заполнить'], ['custom', 'Свой масштаб'], ['contain', 'Вписать'],
           ['stretch', 'Растянуть'], ['tile', 'Плиткой'],
@@ -1653,11 +1652,7 @@
         '<option value="split"' + (!s.actionPlacement || s.actionPlacement === 'split' ? ' selected' : '') + '>По краям кнопок</option>' +
         '<option value="track"' + (s.actionPlacement === 'track' ? ' selected' : '') + '>У обложки</option>' +
         '<option value="controls"' + (s.actionPlacement === 'controls' ? ' selected' : '') + '>Среди кнопок</option>' +
-        '<option value="right"' + (s.actionPlacement === 'right' ? ' selected' : '') + '>Справа</option></select></div>' +
-        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Порядок</div></div>' +
-        '<select class="select" data-setting="actionOrder">' +
-        '<option value="like-first"' + (s.actionOrder !== 'dislike-first' ? ' selected' : '') + '>Лайк, дизлайк</option>' +
-        '<option value="dislike-first"' + (s.actionOrder === 'dislike-first' ? ' selected' : '') + '>Дизлайк, лайк</option></select></div>') +
+        '<option value="right"' + (s.actionPlacement === 'right' ? ' selected' : '') + '>Справа</option></select></div>') +
 
       panel('library', 'Загрузки', '<p class="panel-text">Куда сохранять треки и в каком качестве.</p>' +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Качество</div><div class="setting-hint">Для скачивания и воспроизведения</div></div><select class="select" data-setting="quality"><option value="lossless"' + ((s.quality || 'hq') === 'lossless' ? ' selected' : '') + '>Максимальное</option><option value="hq"' + ((s.quality || 'hq') === 'hq' ? ' selected' : '') + '>Высокое</option><option value="nq"' + (s.quality === 'nq' ? ' selected' : '') + '>Обычное</option></select></div>' +
@@ -2449,10 +2444,11 @@
         syncEqualizerSliders();
         applyEqualizerSettings();
       }
-      if (target.dataset.setting === 'wallpaperTheme' && state.hooks.wallpaperPaletteToggle) {
-        state.hooks.wallpaperPaletteToggle();
+      if (target.dataset.setting === 'coverTheme' && state.hooks.coverPaletteToggle) {
+        state.hooks.coverPaletteToggle();
       }
-      if (target.dataset.setting === 'theme' || target.dataset.setting === 'lyricsSource') applyAppearance();
+      if (target.dataset.setting === 'theme' || target.dataset.setting === 'lyricsSource' ||
+        target.dataset.setting === 'coverTheme') applyAppearance();
       scheduleSettingsSave();
     });
 

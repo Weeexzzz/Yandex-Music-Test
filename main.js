@@ -71,7 +71,6 @@ const DEFAULT_SETTINGS = {
   wallpaperRepeat: false,
   wallpaperBlur: 0,
   wallpaperOpacity: 100,
-  wallpaperTheme: true,
   startupAnimation: true,
   glassOpacity: 0.52,
   glassBlur: 24,
@@ -89,6 +88,7 @@ const DEFAULT_SETTINGS = {
     playerText: '#f5f5f5', lyricsBg: 'rgba(255, 255, 255, 0.04)',
     lyricsText: 'rgba(245, 245, 245, 0.38)', lyricsActive: '#ffffff',
   },
+  coverTheme: true,
   compact: false,
   showWave: true,
 
@@ -125,8 +125,9 @@ const DEFAULT_SETTINGS = {
 
   // Расположение действий плеера
   actionPlacement: 'split',
-  actionOrder: 'like-first',
+  actionOrder: 'dislike-first',
   splitMigrationDone: false,
+  appleMaterialsMigrationDone: false,
   visualizerMode: 'bars',
   playerLayout: {
     cover: true, title: true, artist: true, progress: true,
@@ -227,9 +228,18 @@ function getDeviceId() {
 function getSettings() {
   const stored = readJson(SETTINGS_PATH, {});
   const result = Object.assign({}, DEFAULT_SETTINGS, stored || {});
+  result.actionOrder = 'dislike-first';
   if (!result.splitMigrationDone) {
     if (!stored || !stored.actionPlacement || stored.actionPlacement === 'right') result.actionPlacement = 'split';
     result.splitMigrationDone = true;
+    writeJson(SETTINGS_PATH, result);
+  }
+  if (!result.appleMaterialsMigrationDone) {
+    if (Number(result.glassOpacity) < 0.42) result.glassOpacity = DEFAULT_SETTINGS.glassOpacity;
+    if (Number(result.glassBlur) < 16) result.glassBlur = DEFAULT_SETTINGS.glassBlur;
+    if (Number(result.cornerRadius) < 20) result.cornerRadius = DEFAULT_SETTINGS.cornerRadius;
+    delete result.wallpaperTheme;
+    result.appleMaterialsMigrationDone = true;
     writeJson(SETTINGS_PATH, result);
   }
   return result;

@@ -112,10 +112,11 @@
     return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
   }
 
-  /* Палитра подстраивается только под пользовательские обои. Обложки треков
-     цвет интерфейса не меняют: main отдаёт обои data URL, canvas не загрязняется. */
-  let wallpaperPaletteToken = 0;
-  let lastWallpaperDataUrl = '';
+  /* Палитра обложки: картинка приходит из main через data URL, поэтому
+     canvas в renderer не загрязняется и getImageData работает без CORS. */
+  let paletteToken = 0;
+  let lastPaletteCover = '';
+  let paletteAppearanceGuard = false;
 
   async function extractPalette(dataUrl) {
     const image = new Image();
@@ -153,66 +154,74 @@
     return distinct;
   }
 
-  function clearWallpaperColors() {
-    const root = document.documentElement;
-    root.style.removeProperty('--cover-rgb');
-    root.style.removeProperty('--cover-2-rgb');
-    root.style.removeProperty('--cover-3-rgb');
-    state.wallpaperThemeColors = null;
-    app.applyAppearance();
-  }
-
-  function setWallpaperColors(main, second, third) {
+  function setCoverColors(main, second, third, textColor) {
     const root = document.documentElement;
     const rgb = (value) => value.join(', ');
     const accent = 'rgb(' + rgb(main) + ')';
     root.style.setProperty('--cover-rgb', rgb(main));
     root.style.setProperty('--cover-2-rgb', rgb(second));
     root.style.setProperty('--cover-3-rgb', rgb(third));
-    const textRgb = rgb(rgbChannels('#f5f5f5'));
+    const derivedTextRgb = rgb(rgbChannels(textColor || '#f5f5f5'));
     const readable = typeof app.readableInk === 'function'
-      ? app.readableInk(rgb(main), textRgb)
+      ? app.readableInk(rgb(main), derivedTextRgb)
       : '';
     const safeRgb = readable ? rgbChannels(readable)
       : (relativeLuminance(main) > 0.42 ? [11, 11, 17] : [245, 245, 245]);
     const safeTextRgb = rgb(safeRgb);
     const safeText = 'rgb(' + safeTextRgb + ')';
-    state.wallpaperThemeColors = {
+    state.coverThemeColors = {
       accent,
       text: safeText,
       sidebarButtonActive: accent,
-      backgroundAlt: 'rgba(' + rgb(second) + ', 0.14)',
-      surface: 'rgba(' + rgb(main) + ', 0.14)',
-      surfaceAlt: 'rgba(' + rgb(second) + ', 0.20)',
-      player: 'rgba(' + rgb(second) + ', 0.18)',
+      backgroundAlt: 'rgba(' + rgb(second) + ', 0.16)',
+      surface: 'rgba(' + rgb(main) + ', 0.16)',
+      surfaceAlt: 'rgba(' + rgb(second) + ', 0.22)',
+      player: 'rgba(' + rgb(second) + ', 0.2)',
       playerText: safeText,
-      textMuted: 'rgba(' + safeTextRgb + ', 0.68)',
-      border: 'rgba(' + safeTextRgb + ', 0.20)',
-      lyricsBg: 'rgba(' + rgb(third) + ', 0.18)',
-      lyricsText: 'rgba(' + safeTextRgb + ', 0.46)',
+      textMuted: 'rgba(' + safeTextRgb + ', 0.62)',
+      border: 'rgba(' + safeTextRgb + ', 0.2)',
+      lyricsBg: 'rgba(' + rgb(third) + ', 0.2)',
+      lyricsText: 'rgba(' + safeTextRgb + ', 0.44)',
       lyricsActive: accent,
     };
-    app.applyAppearance();
+    paletteAppearanceGuard = true;
+    try { app.applyAppearance(); } finally { paletteAppearanceGuard = false; }
     if (state.fullscreenOpen) renderFullscreen();
     if (state.view === 'lyrics') renderCurrentView();
   }
 
-  async function applyWallpaperPalette(dataUrl) {
-    const token = ++wallpaperPaletteToken;
-    if (!dataUrl || !state.settings.wallpaperPath || state.settings.wallpaperTheme === false) {
-      lastWallpaperDataUrl = '';
-      clearWallpaperColors();
+  async function applyCoverPalette(track) {
+    const root = document.documentElement;
+    const cover = track && !track.localPath ? track.cover : '';
+    const derived = track && track.derivedColors;
+    const hasDerived = Boolean(derived && (derived.accent || derived.average || derived.waveText || derived.miniPlayer));
+    if (!cover && !hasDerived) {
+      paletteToken++;
+      lastPaletteCover = '';
+      state.coverThemeColors = null;
+      root.style.removeProperty('--cover-rgb');
+      root.style.removeProperty('--cover-2-rgb');
+      root.style.removeProperty('--cover-3-rgb');
+      app.applyAppearance();
       return;
     }
-    if (dataUrl === lastWallpaperDataUrl && state.wallpaperThemeColors) return;
-    lastWallpaperDataUrl = dataUrl;
-    try {
-      const colors = await extractPalette(dataUrl);
-      if (token !== wallpaperPaletteToken) return;
-      setWallpaperColors(colors[0], colors[1], colors[2]);
-    } catch (_) {
-      if (token === wallpaperPaletteToken) clearWallpaperColors();
+    if (hasDerived) {
+      const accent = colorToRgb(derived.accent || derived.average);
+      const average = colorToRgb(derived.average || derived.accent);
+      const third = colorToRgb(derived.waveText || derived.miniPlayer || derived.accent);
+      setCoverColors(accent, average, third, derived.waveText || derived.miniPlayer);
     }
+    if (!cover || (cover === lastPaletteCover && !hasDerived && state.coverThemeColors)) return;
+    const token = ++paletteToken;
+    lastPaletteCover = cover;
+    try {
+      const result = await api.fetchImageDataUrl(cover);
+      if (!result || !result.ok || token !== paletteToken) return;
+      const colors = await extractPalette(result.dataUrl);
+      if (token !== paletteToken) return;
+      const [main, second, third] = colors;
+      setCoverColors(main, second, third);
+    } catch (_) {}
   }
 
   function smallButton(action, label, extra) {
@@ -981,6 +990,7 @@
       select('Пресет темы', 'themePreset', presetOptions) +
       '<div class="action-row">' + smallButton('theme-apply', 'Применить') +
       smallButton('theme-save', 'Сохранить как…') + smallButton('theme-delete', 'Удалить') + '</div>' +
+      toggle('Тема по обложке трека', 'coverTheme', 'Панели и фон берутся из текущей обложки') +
       toggle('Анимация запуска', 'startupAnimation', 'Логотип плавно улетает в верхний угол') +
       colorRow('Текст', 'text') +
       colorRow('Дополнительный текст', 'textMuted') +
@@ -1740,13 +1750,14 @@
   state.hooks.openFullscreen = openFullscreen;
   state.hooks.closeFullscreen = closeFullscreen;
   state.hooks.toggleFullscreenLyrics = toggleFullscreenLyrics;
-  state.hooks.wallpaperPalette = applyWallpaperPalette;
-  state.hooks.wallpaperPaletteToggle = () => {
-    lastWallpaperDataUrl = '';
-    applyWallpaperPalette(state.wallpaperDataUrl);
+  state.hooks.coverPalette = applyCoverPalette;
+  state.hooks.coverPaletteToggle = () => {
+    lastPaletteCover = '';
+    applyCoverPalette(state.current);
   };
 
   state.hooks.trackChange = (track, playing) => {
+    applyCoverPalette(track);
     if (String(state.lyricsTrack || '') !== String(track && track.id || '')) {
       state.lyrics = null;
       state.lyricsTrack = null;
@@ -1788,6 +1799,9 @@
   state.hooks.appearance = () => {
     applyTranslations(document);
     syncEqVisibility();
+    if (!paletteAppearanceGuard && state.current && state.current.cover !== lastPaletteCover) {
+      applyCoverPalette(state.current);
+    }
     $$('[data-layout]', view).forEach((input) => {
       const layout = Object.assign({}, state.settings.playerLayout || {}, { [input.dataset.layout]: input.checked });
       state.settings.playerLayout = layout;
