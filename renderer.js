@@ -126,6 +126,7 @@
       wallpaperBlur: 0,
       wallpaperOpacity: 100,
       startupAnimation: true,
+      startupSound: true,
       glassOpacity: 0.9,
       glassBlur: 24,
       glassTint: '#0d0d0d',
@@ -177,7 +178,7 @@
       autoCheckUpdates: true,
       lastUpdateCheckAt: 0,
       skipVersion: '',
-      version: '1.0.8',
+      version: '1.0.9',
       volume: 82,
       shuffle: false,
       repeat: 'off',
@@ -1287,6 +1288,7 @@
 
   function startCrossfade() {
     if (state.crossfading || !audio.duration) return;
+    if (state.settings.repeat === 'one') return;
     const duration = Math.min(Number(state.settings.crossfade) || 0, audio.duration / 2);
     if (duration <= 0 || duration <= 0.4) return;
     const index = nextTrackIndex(1, 'ended');
@@ -1342,6 +1344,7 @@
           audio.play().then(() => {
             audioNext.pause();
             audioNext.removeAttribute('src');
+            audioNext.volume = 0;
             state.audioNextReadyId = null;
             setOutputVolume(from);
 
@@ -1364,7 +1367,7 @@
         else {
           audio.addEventListener('canplay', finish, { once: true });
           audio.addEventListener('loadedmetadata', finish, { once: true });
-          setTimeout(() => { if (state.crossfading) finish(); }, 4000);
+          setTimeout(() => { if (state.crossfading && !swapped) abort(); }, 4000);
         }
       }, 60);
     };
@@ -1685,7 +1688,7 @@
         settingSlider('Прозрачность', 'glassOpacity', 0, 100, Math.round((1 - Math.min(1, Math.max(0, s.glassOpacity == null || !Number.isFinite(Number(s.glassOpacity)) ? 0.9 : Number(s.glassOpacity)))) * 100), '%') +
         settingSlider('Размытие', 'glassBlur', 0, 48, Math.min(48, Math.max(0, s.glassBlur == null || !Number.isFinite(Number(s.glassBlur)) ? 24 : Number(s.glassBlur))), 'px') +
         colorRow('Оттенок стекла', 'Цвет подложки панелей', 'glassTint', s.glassTint || '#14121c') +
-        colorRow('Акцент', 'Кнопки и активные элементы', 'accent', s.accent || '#a9a4ff')) +
+        false) +
 
       panel('text', 'Текст приложения', '<p class="panel-text">Цвет, шрифт, градиент и свечение всех надписей.</p>' +
         colorRow('Цвет текста', 'Основной цвет надписей', 'textColor', s.textColor || '#f8f4f7') +
@@ -1699,11 +1702,6 @@
         textSlider('Жирность', 'textWeight', 300, 900, Number(s.textWeight) || 600, '') +
         textSlider('Межбуквенный интервал', 'textLetterSpacing', -2, 8, Number(s.textLetterSpacing) || 0, 'px') +
         textSlider('Интервал строк', 'textLineHeight', 80, 180, Number(s.textLineHeight) || 100, '%') +
-        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Градиент текста</div><div class="setting-hint">Для заголовков и текста песни</div></div>' +
-        '<input type="checkbox" class="switch" data-setting="textGradient"' + (s.textGradient ? ' checked' : '') + '></div>' +
-        colorRow('Градиент: начало', 'Первый цвет', 'textGradientFrom', s.textGradientFrom || '#ffffff') +
-        colorRow('Градиент: конец', 'Второй цвет', 'textGradientTo', s.textGradientTo || '#a9a4ff') +
-        textSlider('Угол градиента', 'textGradientAngle', 0, 360, Number(s.textGradientAngle) || 120, '°') +
         textSlider('Тень', 'textShadow', 0, 24, Number(s.textShadow) || 0, 'px') +
         textSlider('Свечение', 'textGlow', 0, 40, Number(s.textGlow) || 0, 'px') +
         '<div class="action-row"><button type="button" class="small-button" data-extra-action="text-reset">Сбросить текст</button></div>') +
@@ -1718,7 +1716,7 @@
 
       panel('system', 'О приложении', '<p class="panel-text">meoWWave — отдельный десктопный плеер. Он не изменяет и не запускает установленную Яндекс Музыку. Для доступа к каталогу используется ваш аккаунт Яндекса.</p>' +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Разработчик</div><div class="setting-hint">weeexzzz</div></div><span class="setting-value">standalone</span></div>' +
-        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Версия</div><div class="setting-hint">meoWWave ' + escapeHtml(state.version || '1.0.8') + '</div></div><span class="setting-value">v' + escapeHtml(state.version || '1.0.8') + '</span></div>' +
+        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Версия</div><div class="setting-hint">meoWWave ' + escapeHtml(state.version || '1.0.9') + '</div></div><span class="setting-value">v' + escapeHtml(state.version || '1.0.9') + '</span></div>' +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Обновления</div><div class="setting-hint">Проверить GitHub Release</div></div><div class="action-row" style="margin-top:0"><button type="button" class="small-button" data-extra-action="check-updates">Проверить</button></div></div>' +
         '<div id="update-status" class="update-status"></div>', true) +
       (state.hooks.settingsExtra ? state.hooks.settingsExtra() : '') + '</div></div>' +
@@ -2518,7 +2516,7 @@
       let next = Math.round(value / step) * step;
       const fallback = SLIDER_DEFAULTS[key];
       if (fallback != null) {
-        const zone = Math.max(2, (max - min) * 0.03);
+        const zone = 1;
         if (Math.abs(next - fallback) <= zone) next = fallback;
       }
       return Math.max(min, Math.min(max, next));
@@ -2650,8 +2648,9 @@
       if (target.dataset.setting === 'coverTheme' && state.hooks.coverPaletteToggle) {
         state.hooks.coverPaletteToggle();
       }
-      if (target.dataset.setting === 'theme' || target.dataset.setting === 'lyricsSource' ||
-        target.dataset.setting === 'coverTheme') applyAppearance();
+      if (target.dataset.setting !== 'themePreset' && target.dataset.setting !== 'equalizerPreset') {
+        applyAppearance();
+      }
       scheduleSettingsSave();
     }
 
@@ -2757,6 +2756,31 @@
     splash.style.setProperty('--fly-size', rect.width + 'px');
   }
 
+  function playStartupSound() {
+    if (state.settings.startupSound === false) return;
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      const ctx = new Ctx();
+      const now = ctx.currentTime + 0.05;
+      [523.25, 659.25, 783.99].forEach((frequency, index) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = frequency;
+        const start = now + index * 0.09;
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.exponentialRampToValueAtTime(0.07, start + 0.04);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + 1.1);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + 1.2);
+      });
+      setTimeout(() => { try { ctx.close(); } catch (_) {} }, 1800);
+    } catch (_) {}
+  }
+
   async function boot() {
     if (!api) {
       document.body.innerHTML = '<div style="padding:40px;color:#fff;font:16px Segoe UI">Не удалось загрузить bridge приложения.</div>';
@@ -2780,7 +2804,7 @@
     try {
       const bootstrap = await api.getBootstrap();
       state.settings = Object.assign({}, state.settings, bootstrap.settings || {});
-      state.version = bootstrap.version || state.version || '1.0.8';
+      state.version = bootstrap.version || state.version || '1.0.9';
       state.settings.themeColors = Object.assign({}, DEFAULT_THEME_COLORS, state.settings.themeColors || {});
       state.settings.themePresets = state.settings.themePresets && typeof state.settings.themePresets === 'object'
         ? state.settings.themePresets : {};
@@ -2792,6 +2816,7 @@
       state.booted = true;
       state.translations = parseLanguageFile(state.settings.languageFile || '');
       applyAppearance();
+      playStartupSound();
       updateAuthUI();
       setActiveNav('home');
       renderHome();

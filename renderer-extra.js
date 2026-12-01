@@ -1216,6 +1216,7 @@
 
       panel('Интерфейс',
       toggle('Плавные анимации', 'animations', 'Отключите для максимальной отзывчивости') +
+      toggle('Звук запуска', 'startupSound', 'Короткий аккорд при старте приложения') +
       toggle('Тонкие полосы прокрутки', 'thinScrollbars', 'Компактный вид скроллбаров') +
       slider('Размер интерфейса', 'uiScale', 80, 150, clampNumber(s.uiScale, 100, 80, 150), clampNumber(s.uiScale, 100, 80, 150) + '%') +
       slider('Скругление панелей', 'cornerRadius', 8, 44, clampNumber(s.cornerRadius, 28, 8, 44), clampNumber(s.cornerRadius, 28, 8, 44) + 'px') +

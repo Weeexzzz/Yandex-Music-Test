@@ -4165,3 +4165,32 @@ body.is-paused .fs-wave i { animation-play-state: paused; }
 /* Угол панели не должен срезать первую букву заголовка. */
 .fs-lyrics { padding: 20px 14px 0 20px; }
 .fs-lyrics-head { padding-left: 0; }
+/* ================================================================== */
+/* v1.0.9 — иконки по центру, кнопки большого плеера по центру         */
+/* ================================================================== */
+
+svg[data-icon] { display: block; }
+.nav-icon svg,
+.mini-button svg,
+.player-controls svg { stroke-width: 1.9; }
+
+.fs-stage { align-items: center; text-align: center; }
+.fs-cover { justify-self: center; }
+.fs-wave { align-self: center; }
+.fs-trackinfo { text-align: center; }
+.fs-progress-row,
+.fs-controls,
+.fs-actions { justify-content: center; }
+
+/* Текст без тяжёлых эффектов — прокрутка и подсветка отзывчивее. */
+.fs-lyric-line { text-shadow: none; will-change: color, transform; }
+.fs-lyric-line.is-active { text-shadow: 0 4px 24px rgba(0, 0, 0, 0.28); }
+.fs-lyrics-lines { mask-image: linear-gradient(to bottom, transparent, #000 6%, #000 94%, transparent); }
+/* Настройки обложки действуют и на нижний плеер, и на большой экран. */
+body.cover-rounded .player-cover { border-radius: 12px; }
+body.cover-square .player-cover { border-radius: 6px; }
+body.cover-circle .player-cover { border-radius: 50%; }
+body.no-covers .player-cover { display: none; }
+body.cover-rounded .row-cover { border-radius: 10px; }
+body.cover-square .row-cover { border-radius: 6px; }
+body.cover-circle .row-cover { border-radius: 50%; }

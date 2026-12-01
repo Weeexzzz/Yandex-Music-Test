@@ -72,6 +72,7 @@ const DEFAULT_SETTINGS = {
   wallpaperBlur: 0,
   wallpaperOpacity: 100,
   startupAnimation: true,
+  startupSound: true,
   glassOpacity: 0.9,
   glassBlur: 12,
   glassTint: '#0d0d0d',
