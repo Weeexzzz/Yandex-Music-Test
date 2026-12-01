@@ -7,7 +7,7 @@ directories:
   app: standalone-src
   output: setup-output
 asar: false
-artifactName: meoWWave-Setup-1.3.3.${ext}
+artifactName: meoWWave-Setup-1.3.4.${ext}
 win:
   target:
     - target: nsis

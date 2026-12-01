@@ -836,7 +836,7 @@ body.is-paused .wave-bars i { animation-play-state: paused; }
   transition: opacity 0.2s ease, transform 0.2s ease;
 }
 .track-card:hover .track-card-play { opacity: 1; transform: translateY(0); }
-.track-card-play svg { width: 15px; height: 15px; margin-left: 1px; }
+.track-card-play svg { width: 15px; height: 15px; margin-left: 0; }
 
 .track-card-title {
   overflow: hidden;
@@ -918,7 +918,7 @@ body.is-paused .wave-bars i { animation-play-state: paused; }
   transition: background 0.16s ease, transform 0.16s ease;
 }
 .row-play:hover { background: var(--accent); color: var(--accent-ink); transform: scale(1.05); }
-.row-play svg { width: 14px; height: 14px; margin-left: 1px; }
+.row-play svg { width: 14px; height: 14px; margin-left: 0; }
 
 /* ------------------------------------------------------------------ */
 /* Empty / welcome                                                     */
@@ -5154,4 +5154,25 @@ body.cover-circle .mobile-cover-wrap,
 body.cover-circle .mobile-cover { border-radius: 50% !important; }
 body.cover-square .mobile-cover-wrap,
 body.cover-square .mobile-cover { border-radius: 6px !important; }
+/* ------------------------------------------------------------------ */
+/* v1.3.4 — идеальное центрирование иконок в кнопках                   */
+/* ------------------------------------------------------------------ */
+
+:where(.icon-button, .row-play, .track-card-play, .mini-button, .nav-item,
+  .player-controls > button, .player-right > button, .player-actions button,
+  .fs-controls button, .chart-cover, .action-button, .control-button,
+  .small-button, .tab-button, .settings-tab, .row-actions .icon-button,
+  .library-menu-chip, .chip-toggle, .toggle-button, .repeat-button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+:where(.icon-button svg, .row-play svg, .track-card-play svg, .mini-button svg,
+  .nav-item svg, .player-controls button svg, .player-right button svg,
+  .player-actions button svg, .fs-controls button svg, .action-button svg,
+  .control-button svg, .small-button svg, .tab-button svg, .settings-tab svg,
+  .library-menu-chip svg, .chip-toggle svg, .toggle-button svg, .repeat-button svg) {
+  display: block;
+  margin: 0;
+  flex: 0 0 auto;
 }
