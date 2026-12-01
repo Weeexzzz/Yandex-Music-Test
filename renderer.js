@@ -179,7 +179,7 @@
       autoCheckUpdates: true,
       lastUpdateCheckAt: 0,
       skipVersion: '',
-      version: '1.1.0',
+      version: '1.1.1',
       volume: 82,
       shuffle: false,
       repeat: 'off',
@@ -324,20 +324,20 @@
   const ICON_PATHS = {
     play: '<path d="M8 5.3c0-1 1.1-1.6 1.9-1.1l10 6.7c.8.5.8 1.7 0 2.2l-10 6.7c-.8.5-1.9-.1-1.9-1.1V5.3Z" fill="currentColor" stroke="none"/>',
     pause: '<rect x="7.3" y="5" width="3.4" height="14" rx="1.7" fill="currentColor" stroke="none"/><rect x="13.3" y="5" width="3.4" height="14" rx="1.7" fill="currentColor" stroke="none"/>',
-    prev: '<path d="M6 5v14"/><path d="M18 6.4 9.8 12 18 17.6V6.4Z" fill="currentColor" stroke="none"/>',
-    next: '<path d="M18 5v14"/><path d="M6 6.4 14.2 12 6 17.6V6.4Z" fill="currentColor" stroke="none"/>',
+    prev: '<rect x="5" y="5" width="2.7" height="14" rx="1.35" fill="currentColor" stroke="none"/><path d="M19 5.7c0-.8-.9-1.3-1.6-.9l-8.1 5.4c-.6.4-.6 1.3 0 1.7l8.1 5.4c.7.4 1.6-.1 1.6-.9V5.7Z" fill="currentColor" stroke="none"/>',
+    next: '<rect x="16.3" y="5" width="2.7" height="14" rx="1.35" fill="currentColor" stroke="none"/><path d="M5 5.7c0-.8.9-1.3 1.6-.9l8.1 5.4c.6.4.6 1.3 0 1.7l-8.1 5.4c-.7.4-1.6-.1-1.6-.9V5.7Z" fill="currentColor" stroke="none"/>',
     download: '<path d="M12 4v11m0 0 4-4m-4 4-4-4M4 19h16"/>',
-    heart: '<path d="M12 20.4S4.3 15.7 4.3 9.9A4.4 4.4 0 0 1 12 7.1a4.4 4.4 0 0 1 7.7 2.8c0 5.8-7.7 10.5-7.7 10.5Z"/>',
-    heartFill: '<path d="M12 20.4S4.3 15.7 4.3 9.9A4.4 4.4 0 0 1 12 7.1a4.4 4.4 0 0 1 7.7 2.8c0 5.8-7.7 10.5-7.7 10.5Z" fill="currentColor"/>',
+    heart: '<path d="M12 20.6S3.8 15.6 3.8 9.8A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8.2 2.8c0 5.8-8.2 10.8-8.2 10.8Z" fill="currentColor" stroke="none"/>',
+    heartFill: '<path d="M12 20.6S3.8 15.6 3.8 9.8A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8.2 2.8c0 5.8-8.2 10.8-8.2 10.8Z" fill="currentColor" stroke="none"/>',
     folder: '<path d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7Z"/>',
     more: '<circle cx="5.5" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.7" fill="currentColor" stroke="none"/>',
     search: '<circle cx="11" cy="11" r="6.2"/><path d="m15.6 15.6 4.4 4.4"/>',
     note: '<path d="M9 17.5V6.4l10-2v11.2"/><circle cx="6.8" cy="17.6" r="2.2"/><circle cx="16.8" cy="15.6" r="2.2"/>',
     logout: '<path d="M10 5H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h4M14 8l4 4-4 4M18 12H9"/>',
-    shuffle: '<path d="M16 4h4v4M20 4l-5.6 5.6M4 7h3.2c1.5 0 2.9.8 3.7 2l2.2 3.4c.8 1.2 2.2 2 3.7 2H20M16 20h4v-4M20 20l-5-5"/>',
-    repeat: '<path d="M17 4l3 3-3 3M20 7H8a4 4 0 0 0-4 4v1M7 20l-3-3 3-3M4 17h12a4 4 0 0 0 4-4v-1"/>',
-    repeatOne: '<path d="M17 4l3 3-3 3M20 7H8a4 4 0 0 0-4 4v1M7 20l-3-3 3-3M4 17h12a4 4 0 0 0 4-4v-1M11.2 11.2l1.4-1v4.6"/>',
-    dislike: '<path d="M12 20.4S4.3 15.7 4.3 9.9A4.4 4.4 0 0 1 12 7.1c1 0 1.9.3 2.7.9M19.7 9.9c-.2 5.8-7.7 10.5-7.7 10.5M4 20 20 4"/>',
+    shuffle: '<path d="M3.5 6.6h2.9c2.1 0 3.7 1 4.8 2.7l2.7 4c1.1 1.7 2.7 2.7 4.8 2.7H20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M3.5 17.4h2.9c2.1 0 3.7-1 4.8-2.7l2.7-4c1.1-1.7 2.7-2.7 4.8-2.7H20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M17.6 4.1 21.6 6.6l-4 2.5V4.1Z" fill="currentColor"/><path d="M17.6 14.9 21.6 17.4l-4 2.5v-5Z" fill="currentColor"/>',
+    repeat: '<path d="M17 5H8.5A4.5 4.5 0 0 0 4 9.5V10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M7 19h8.5a4.5 4.5 0 0 0 4.5-4.5V14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M14.6 2.6 18 5l-3.4 2.4V2.6Z" fill="currentColor"/><path d="M9.4 16.6 6 19l3.4 2.4v-4.8Z" fill="currentColor"/>',
+    repeatOne: '<path d="M17 5H8.5A4.5 4.5 0 0 0 4 9.5V10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M7 19h8.5a4.5 4.5 0 0 0 4.5-4.5V14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M14.6 2.6 18 5l-3.4 2.4V2.6Z" fill="currentColor"/><path d="M9.4 16.6 6 19l3.4 2.4v-4.8Z" fill="currentColor"/><path d="M11 11.6l1.4-1v4.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+    dislike: '<defs><mask id="meo-broken"><rect width="24" height="24" fill="#fff"/><path d="M13.4 5.4 11.1 10l2.4 2.6-2 3.4 2 4.2" stroke="#000" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></mask></defs><path d="M12 20.6S3.8 15.6 3.8 9.8A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8.2 2.8c0 5.8-8.2 10.8-8.2 10.8Z" fill="currentColor" mask="url(#meo-broken)"/>',
     like: '<path d="M12 20.4S4.3 15.7 4.3 9.9A4.4 4.4 0 0 1 12 7.1a4.4 4.4 0 0 1 7.7 2.8c0 5.8-7.7 10.5-7.7 10.5Z"/>',
     volume: '<path d="M4 10v4h3l4 3.2V6.8L7 10H4Z"/><path d="M15 9.4a3.6 3.6 0 0 1 0 5.2M17.6 6.8a7.4 7.4 0 0 1 0 10.4"/>',
     mute: '<path d="M4 10v4h3l4 3.2V6.8L7 10H4Z"/><path d="M15.5 9.5l5 5M20.5 9.5l-5 5"/>',
@@ -363,8 +363,8 @@
     mic: '<path d="M12 4a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V7a3 3 0 0 1 3-3Z"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
     expand: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
-    thumbsUp: '<path d="M7 20V10l3.2-5.5A1.7 1.7 0 0 1 13.4 5l-.8 4.4H18a2 2 0 0 1 2 2.3l-1.1 6A2 2 0 0 1 17 19.5H7Z"/><path d="M7 10H4v10h3"/>',
-    thumbsDown: '<path d="M7 4v10l3.2 5.5A1.7 1.7 0 0 0 13.4 19l-.8-4.4H18a2 2 0 0 0 2-2.3l-1.1-6A2 2 0 0 0 17 4.5H7Z"/><path d="M7 14H4V4h3"/>',
+    thumbsUp: '<path d="M8 10.6V20h6.9a2 2 0 0 0 2-1.7l1.1-6A2 2 0 0 0 16 10h-3.2l.9-4.1A1.8 1.8 0 0 0 12 3.9l-4 6.7Z" fill="currentColor" stroke="none"/><rect x="4.1" y="10.6" width="3" height="9.4" rx="1.4" fill="currentColor" stroke="none"/>',
+    thumbsDown: '<path d="M8 13.4V4h6.9a2 2 0 0 1 2 1.7l1.1 6a2 2 0 0 1-2 2.3h-3.2l.9 4.1a1.8 1.8 0 0 1-1.7 2l-4-6.7Z" fill="currentColor" stroke="none"/><rect x="4.1" y="4" width="3" height="9.4" rx="1.4" fill="currentColor" stroke="none"/>',
   };
 
   function icon(name) {
@@ -1700,7 +1700,7 @@
 
       panel('system', 'О приложении', '<p class="panel-text">meoWWave — отдельный десктопный плеер. Он не изменяет и не запускает установленную Яндекс Музыку. Для доступа к каталогу используется ваш аккаунт Яндекса.</p>' +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Разработчик</div><div class="setting-hint">weeexzzz</div></div><span class="setting-value">standalone</span></div>' +
-        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Версия</div><div class="setting-hint">meoWWave ' + escapeHtml(state.version || '1.1.0') + '</div></div><span class="setting-value">v' + escapeHtml(state.version || '1.1.0') + '</span></div>' +
+        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Версия</div><div class="setting-hint">meoWWave ' + escapeHtml(state.version || '1.1.1') + '</div></div><span class="setting-value">v' + escapeHtml(state.version || '1.1.1') + '</span></div>' +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Обновления</div><div class="setting-hint">Проверить GitHub Release</div></div><div class="action-row" style="margin-top:0"><button type="button" class="small-button" data-extra-action="check-updates">Проверить</button></div></div>' +
         '<div id="update-status" class="update-status"></div>', true) +
       (state.hooks.settingsExtra ? state.hooks.settingsExtra() : '') + '</div></div>' +
@@ -2788,7 +2788,7 @@
     try {
       const bootstrap = await api.getBootstrap();
       state.settings = Object.assign({}, state.settings, bootstrap.settings || {});
-      state.version = bootstrap.version || state.version || '1.1.0';
+      state.version = bootstrap.version || state.version || '1.1.1';
       state.settings.themeColors = Object.assign({}, DEFAULT_THEME_COLORS, state.settings.themeColors || {});
       state.settings.themePresets = state.settings.themePresets && typeof state.settings.themePresets === 'object'
         ? state.settings.themePresets : {};
