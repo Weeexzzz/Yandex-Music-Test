@@ -1,4 +1,4 @@
-:root {
+﻿:root {
   --accent: #ffffff;
   --accent-rgb: 255, 255, 255;
   --accent-2: #e8e8e8;
@@ -3975,3 +3975,64 @@ input[type="range"].is-magnet::-webkit-slider-thumb {
 input[type="range"].is-magnet::-moz-range-thumb {
   box-shadow: 0 0 0 7px rgba(var(--accent-rgb), 0.22), 0 1px 4px rgba(0, 0, 0, 0.34);
 }
+/* ================================================================== */
+/* v1.0.7 — затемнение обоев, плавное окно текста, меню аккаунта       */
+/* ================================================================== */
+
+/* Затемнение применяется к самой картинке обоев, а не ко всему окну. */
+#wallpaper {
+  filter: blur(calc(var(--wallpaper-blur, 0px) + var(--glass-blur, 0px) * 0.65))
+    saturate(1.04)
+    brightness(calc(1 - var(--wallpaper-dim, 0.38)));
+}
+body.fullscreen-player-open #wallpaper {
+  filter: blur(48px) saturate(145%) brightness(calc(1 - var(--wallpaper-dim, 0.38)));
+}
+#wallpaper-shade { display: none !important; }
+
+/* Окно текста в полноэкранном плеере: мягкое раскрытие. */
+.fullscreen-player { padding-top: clamp(64px, 8vh, 92px); }
+.fs-close { z-index: 8; }
+.fs-lyrics {
+  transform-origin: right center;
+  filter: blur(9px);
+  transition:
+    opacity 0.5s ease 0.1s,
+    transform 0.78s cubic-bezier(0.22, 0.9, 0.25, 1),
+    filter 0.62s ease 0.1s;
+}
+.fullscreen-player.show-lyrics .fs-lyrics { filter: blur(0); }
+.fs-lyric-line { animation-duration: 0.62s; }
+
+/* Страница текста: строки появляются мягко, а не одним куском. */
+.lyrics-lines .lyric-line {
+  animation: panel-fade-in 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* На узком окне панель текста не заезжает под крестик. */
+@media (max-width: 900px) {
+  .fullscreen-player.show-lyrics .fs-lyrics { margin-top: 6px; max-height: 46vh; }
+  .fs-lyrics-head { padding-right: 42px; }
+}
+
+/* Меню аккаунта по клику на карточку профиля. */
+.account-modal {
+  width: min(520px, 92vw);
+  padding: 22px;
+}
+.account-modal .modal-head { margin-bottom: 8px; }
+.account-card-modal {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 16px 0 18px;
+  padding: 14px;
+  border-radius: 16px;
+  border: 1px solid rgba(var(--accent-rgb), 0.18);
+  background: rgba(var(--accent-rgb), 0.08);
+}
+.account-card-modal .account-avatar { width: 46px; height: 46px; flex: 0 0 46px; }
+.account-modal-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.account-modal-token { display: flex; gap: 8px; margin-top: 14px; }
+.account-modal-token input { flex: 1 1 auto; min-width: 0; }
+.account-modal-hint { margin: 10px 2px 0; color: var(--muted); font-size: 12px; line-height: 1.45; }

@@ -984,6 +984,48 @@
   /* Дополнительные панели настроек                                      */
   /* ------------------------------------------------------------------ */
 
+  function accountInitials(name) {
+    return String(name || '').trim().split(/\s+/).slice(0, 2)
+      .map((part) => part.charAt(0)).join('').toUpperCase() || 'В';
+  }
+
+  function openAccountModal() {
+    closeSelectMenu();
+    const host = $('#overlay-host');
+    if (!host) return;
+    const user = state.user;
+    const authed = Boolean(state.authed && user);
+    const guest = Boolean(state.guest);
+    const avatar = authed
+      ? '<div class="account-avatar"' + (user.avatar ? ' style="background-image:url(\'' + escapeAttr(user.avatar) + '\')"' : '') + '>' +
+        (user.avatar ? '' : escapeHtml(accountInitials(user.name))) + '</div>'
+      : '<div class="account-avatar">' + (guest ? 'Г' : 'В') + '</div>';
+    const name = authed
+      ? escapeHtml(user.name) + (user.plus ? '<span class="plus-badge">PLUS</span>' : '')
+      : (guest ? 'Гостевой режим' : 'Вы не вошли');
+    const status = authed
+      ? '@' + escapeHtml(user.login || 'yandex')
+      : (guest ? 'Доступны поиск, радио и превью треков' : 'Войдите по коду или включите гостевой режим');
+    const actions = authed
+      ? '<button type="button" class="small-button danger" data-extra-action="account-logout">Выйти из аккаунта</button>'
+      : '<button type="button" class="small-button" data-extra-action="account-login">Войти по коду</button>' +
+        '<button type="button" class="small-button" data-extra-action="account-guest">' +
+        (guest ? 'Выйти из гостя' : 'Слушать как гость') + '</button>';
+    host.innerHTML = '<div class="modal-backdrop" data-extra-action="close-account-modal">' +
+      '<div class="modal account-modal" role="dialog" aria-modal="true" aria-label="Аккаунт">' +
+      '<div class="modal-head"><div><h2>Аккаунт</h2>' +
+      '<p class="sound-head-sub">Вход, гостевой режим и токен</p></div>' +
+      '<button type="button" class="mini-button" data-extra-action="close-account-modal" aria-label="Закрыть">' +
+      '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6l-12 12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button></div>' +
+      '<div class="account-card-modal">' + avatar +
+      '<div><div class="account-name">' + name + '</div><div class="account-login">' + status + '</div></div></div>' +
+      '<div class="account-modal-actions">' + actions + '</div>' +
+      '<div class="account-modal-token"><input id="token-input" class="text-input" type="password" placeholder="Или вставьте OAuth-токен" autocomplete="off">' +
+      '<button type="button" class="small-button" data-extra-action="account-token">Применить</button></div>' +
+      '<p class="account-modal-hint">Токен хранится локально. Вход по коду откроет окно с кодом и ссылкой на Яндекс.</p>' +
+      '</div></div>';
+  }
+
   function openSoundModal() {
     const host = $('#overlay-host');
     if (!host) return;
@@ -1563,6 +1605,44 @@
       openSoundModal();
       return true;
     }
+    if (action === 'account-login') {
+      if (overlay) overlay.innerHTML = '';
+      if (app.login) app.login();
+      return true;
+    }
+    if (action === 'account-guest') {
+      fadeOutOverlay();
+      if (app.enterGuest) app.enterGuest();
+      return true;
+    }
+    if (action === 'account-logout') {
+      fadeOutOverlay();
+      if (app.logout) app.logout();
+      return true;
+    }
+    if (action === 'account-token') {
+      const input = overlay ? overlay.querySelector('#token-input') : null;
+      const token = input ? input.value.trim() : '';
+      if (!token) {
+        toast('Вставьте токен', true);
+        return true;
+      }
+      api.setToken(token).then((result) => {
+        if (result && result.authed) {
+          state.authed = true;
+          state.user = result.user;
+          state.guest = false;
+          if (app.updateAuthUI) app.updateAuthUI();
+          toast('Токен принят');
+          fadeOutOverlay();
+          if (app.loadHome) app.loadHome();
+          if (state.view === 'settings') renderCurrentView();
+        } else {
+          toast((result && result.error) || 'Токен не подошёл', true);
+        }
+      }).catch(() => toast('Не удалось проверить токен', true));
+      return true;
+    }
     if (action === 'theme-apply') {
       if (app.applyThemePreset(state.settings.themePreset)) toast('Тема применена');
       else toast('Тема не найдена', true);
@@ -2021,6 +2101,7 @@
   state.hooks.settingsExtra = settingsExtra;
   state.hooks.openSoundModal = openSoundModal;
   state.hooks.closeSoundModal = closeSoundModal;
+  state.hooks.openAccountModal = openAccountModal;
   state.hooks.syncEqPresetUI = updateSoundModalState;
   state.hooks.action = handleAction;
   state.hooks.searchDone = searchDone;
@@ -2108,6 +2189,11 @@
     if (target.dataset.extraAction === 'close-sound-modal') {
       if (target.classList.contains('modal-backdrop') && event.target !== target) return;
       closeSoundModal();
+      return;
+    }
+    if (target.dataset.extraAction === 'close-account-modal') {
+      if (target.classList.contains('modal-backdrop') && event.target !== target) return;
+      fadeOutOverlay();
       return;
     }
     if (target.dataset.extraAction === 'close-overlay') {

@@ -177,7 +177,7 @@
       autoCheckUpdates: true,
       lastUpdateCheckAt: 0,
       skipVersion: '',
-      version: '1.0.6',
+      version: '1.0.7',
       volume: 82,
       shuffle: false,
       repeat: 'off',
@@ -672,11 +672,10 @@
     root.style.setProperty('--wallpaper-opacity', String(Math.min(1, Math.max(0.1, Number(s.wallpaperOpacity) / 100 || 1))));
 
     const shade = $('#wallpaper-shade');
-    if (shade) {
-      const dimRaw = s.wallpaperDim == null ? 38 : Number(s.wallpaperDim);
-      const dim = Number.isFinite(dimRaw) ? Math.min(100, Math.max(0, dimRaw)) : 38;
-      shade.style.opacity = String(dim / 100);
-    }
+    if (shade) shade.style.opacity = '0';
+    const dimRaw = s.wallpaperDim == null ? 38 : Number(s.wallpaperDim);
+    const dim = Number.isFinite(dimRaw) ? Math.min(100, Math.max(0, dimRaw)) : 38;
+    root.style.setProperty('--wallpaper-dim', String(dim / 100));
 
     paintRanges(document);
     if (state.hooks.appearance) state.hooks.appearance(s);
@@ -1630,7 +1629,7 @@
         textSlider('Масштаб Y', 'wallpaperScaleY', 20, 400, Number(s.wallpaperScaleY == null ? s.wallpaperScale : s.wallpaperScaleY) || 100, '%') +
         textSlider('Размытие', 'wallpaperBlur', 0, 40, Number(s.wallpaperBlur) || 0, 'px') +
         textSlider('Прозрачность', 'wallpaperOpacity', 10, 100, Number(s.wallpaperOpacity) || 100, '%') +
-        textSlider('Затемнение', 'wallpaperDim', 0, 90, Number(s.wallpaperDim == null ? 38 : s.wallpaperDim) || 0, '%') +
+        textSlider('Затемнение', 'wallpaperDim', 0, 100, Number(s.wallpaperDim == null ? 38 : s.wallpaperDim) || 0, '%') +
         toggleRow('Плитка', 'wallpaperRepeat')) +
 
       panel('appearance', 'Стекло', '<p class="panel-text">Мягкие панели, размытие и оттенок.</p>' +
@@ -1670,13 +1669,8 @@
 
       panel('system', 'О приложении', '<p class="panel-text">meoWWave — отдельный десктопный плеер. Он не изменяет и не запускает установленную Яндекс Музыку. Для доступа к каталогу используется ваш аккаунт Яндекса.</p>' +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Разработчик</div><div class="setting-hint">weeexzzz</div></div><span class="setting-value">standalone</span></div>' +
-        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Версия</div><div class="setting-hint">meoWWave ' + escapeHtml(state.version || '1.0.6') + '</div></div><span class="setting-value">v' + escapeHtml(state.version || '1.0.6') + '</span></div>' +
+        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Версия</div><div class="setting-hint">meoWWave ' + escapeHtml(state.version || '1.0.7') + '</div></div><span class="setting-value">v' + escapeHtml(state.version || '1.0.7') + '</span></div>' +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Обновления</div><div class="setting-hint">Проверить GitHub Release</div></div><div class="action-row" style="margin-top:0"><button type="button" class="small-button" data-extra-action="check-updates">Проверить</button></div></div>' +
-        (state.authed && user
-          ? '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Аккаунт</div><div class="setting-hint">' +
-            escapeHtml(user.name) + ' · @' + escapeHtml(user.login || 'yandex') + '</div></div>' +
-            '<button type="button" class="small-button danger" data-action="logout">' + icon('logout') + ' Выйти</button></div>'
-          : '') +
         '<div id="update-status" class="update-status"></div>', true) +
       (state.hooks.settingsExtra ? state.hooks.settingsExtra() : '') + '</div></div>' +
       '<aside class="settings-index">' + SETTINGS_CATEGORIES.map(([key, label]) =>
@@ -2247,7 +2241,10 @@
     $$('.nav-item').forEach((item) => item.addEventListener('click', () => switchView(item.dataset.view)));
     const topSettings = $('#top-settings');
     if (topSettings) topSettings.addEventListener('click', () => switchView('settings'));
-    $('#profile-card').addEventListener('click', () => switchView('settings'));
+    $('#profile-card').addEventListener('click', () => {
+      if (state.hooks.openAccountModal) state.hooks.openAccountModal();
+      else switchView('settings');
+    });
     $('#login-button').addEventListener('click', login);
     const guestButton = $('#guest-button');
     if (guestButton) guestButton.addEventListener('click', enterGuest);
@@ -2733,7 +2730,7 @@
     try {
       const bootstrap = await api.getBootstrap();
       state.settings = Object.assign({}, state.settings, bootstrap.settings || {});
-      state.version = bootstrap.version || state.version || '1.0.6';
+      state.version = bootstrap.version || state.version || '1.0.7';
       state.settings.themeColors = Object.assign({}, DEFAULT_THEME_COLORS, state.settings.themeColors || {});
       state.settings.themePresets = state.settings.themePresets && typeof state.settings.themePresets === 'object'
         ? state.settings.themePresets : {};
