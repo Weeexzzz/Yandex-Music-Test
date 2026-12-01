@@ -893,6 +893,12 @@
       if (artist) artist.textContent = 'Включи первый трек';
       if (like) like.classList.remove('is-active');
       if (dislike) dislike.classList.remove('is-active');
+      const mTitle = $('#mobile-title');
+      const mArtist = $('#mobile-artist');
+      const mCover = $('.mobile-cover');
+      if (mTitle) mTitle.textContent = 'Ничего не играет';
+      if (mArtist) mArtist.textContent = 'Включи первый трек';
+      if (mCover) mCover.style.backgroundImage = '';
       return;
     }
     if (cover) {
@@ -1552,61 +1558,7 @@
     return 'из вашей волны';
   }
 
-  function renderNowPlayingBlock() {
-    const current = state.current;
-    if (!current) return '';
-    const sourceLabel = trackSourceLabel();
-    return '<div class="wave-now-playing">' +
-      '<div class="wave-now-cover" style="' + coverStyle(current.cover) + '"><span class="wave-now-equalizer">' +
-      Array.from({ length: 5 }).map((_, index) => '<i style="animation-delay:' + (index * 90) + 'ms"></i>').join('') +
-      '</span></div>' +
-      '<div class="wave-now-copy">' +
-      '<div class="wave-now-label">Сейчас играет</div>' +
-      '<div class="wave-now-title">' + escapeHtml(current.title) + '</div>' +
-      '<div class="wave-now-artist">' + escapeHtml(current.artist || '') + ' · ' + sourceLabel + '</div>' +
-      '</div>' +
-      '<div class="wave-now-actions">' +
-      '<button type="button" class="icon-button" data-action="play" data-track-id="' + escapeAttr(current.id) + '" data-list="wave" aria-label="Пауза">' + icon(!audio.paused ? 'pause' : 'play') + '</button>' +
-      '<button type="button" class="icon-button' + (isFavorite(current) ? ' is-active' : '') + '" data-action="like" data-track-id="' + escapeAttr(current.id) + '" data-list="wave" aria-label="В любимое">' + (isFavorite(current) ? icon('heartFill') : icon('heart')) + '</button>' +
-      '</div></div>';
-  }
-
-  function renderWaveMenu() {
-    return '<div class="wave-menu-wrap">' +
-      '<button type="button" class="ghost-button wave-menu-button" data-action="wave-menu" aria-haspopup="true" aria-expanded="false">' + icon('more') + '<span>Моя волна</span>' + icon('chevronRight') + '</button>' +
-      '<div class="wave-menu" hidden>' +
-      '<button type="button" class="wave-menu-item" data-action="refresh-wave">' + icon('history') + ' Обновить волну</button>' +
-      '<button type="button" class="wave-menu-item" data-action="more-wave">' + icon('plus') + ' Продолжить волну</button>' +
-      '<button type="button" class="wave-menu-item" data-action="wave-shuffle">' + icon('shuffle') + (state.settings.shuffle ? ' Перемешивание вкл.' : ' Перемешать волну') + '</button>' +
-      '</div></div>';
-  }
-
-  function toggleWaveMenu() {
-    const wrap = $('.wave-menu-wrap');
-    if (!wrap) return;
-    const menu = wrap.querySelector('.wave-menu');
-    if (!menu) return;
-    const open = menu.hidden;
-    closeWaveMenu();
-    if (open) {
-      menu.hidden = false;
-      wrap.classList.add('is-open');
-      const button = wrap.querySelector('.wave-menu-button');
-      if (button) button.setAttribute('aria-expanded', 'true');
-    }
-  }
-
-  function closeWaveMenu() {
-    const wrap = $('.wave-menu-wrap');
-    if (!wrap) return;
-    const menu = wrap.querySelector('.wave-menu');
-    if (menu) menu.hidden = true;
-    wrap.classList.remove('is-open');
-    const button = wrap.querySelector('.wave-menu-button');
-    if (button) button.setAttribute('aria-expanded', 'false');
-  }
-
-  function findTrack(id, listName) {
+function findTrack(id, listName) {
     const list = listName ? listForName(listName) : [].concat(
       state.myWave, state.likes, state.searchResults, state.queue,
       state.catalogTracks || [], state.dislikes || []
@@ -1617,7 +1569,7 @@
   function renderHome() {
     if (!state.authed && !state.guest) {
       view.innerHTML = '<div class="wave-page">' +
-        '<div class="section-head"><div><div class="eyebrow">Персонально</div><h1 class="page-title">Моя волна</h1><p class="page-subtitle">Введите код или слушайте как гость — превью доступны без аккаунта.</p></div></div>' +
+        '<div class="section-head"><div><div class="eyebrow">Персонально</div><h1 class="page-title">Главное</h1><p class="page-subtitle">Введите код или слушайте как гость — превью доступны без аккаунта.</p></div></div>' +
         emptyState({ icon: icon('note'), title: 'Войти или слушать как гость', text: 'Введите код, чтобы получить свою волну, либо включите гостевой режим.', action: 'login', actionLabel: 'Код' }) +
         '</div>';
       return;
@@ -1627,18 +1579,50 @@
     const visible = tracks.slice(0, state.waveVisible);
     const remaining = tracks.length - visible.length;
     view.innerHTML = '<div class="wave-page">' +
-      '<div class="section-head"><div><div class="eyebrow">Персонально для вас</div><h1 class="page-title">Моя волна</h1><p class="page-subtitle">' +
+      '<div class="section-head"><div><div class="eyebrow">Персонально для вас</div><h1 class="page-title">Главное</h1><p class="page-subtitle">' +
       (state.loadingHome ? 'Подбираю треки…' : tracks.length + ' треков · ' + (state.guest ? 'гостевой режим, превью треков' : 'рекомендации и вся ваша музыка')) + '</p></div>' +
-      '<div class="action-row" style="margin-top:0">' +
-      (tracks.length ? '<button type="button" class="primary-button" data-action="play" data-track-id="' + escapeAttr(tracks[0].id) + '" data-list="wave">' + icon('play') + ' Слушать волну</button>' : '') +
-      renderWaveMenu() +
-      '</div></div>' +
-      (state.current ? renderNowPlayingBlock() : '') +
-      (visible.length ? '<div class="track-list">' + visible.map((track, index) => trackRow(track, index, 'wave')).join('') + '</div>' :
+      '</div>' +
+      renderPlayerBlock(tracks[0]) +
+      (visible.length ? '<div class="home-wave-label">Волна</div><div class="track-list">' + visible.map((track, index) => trackRow(track, index, 'wave')).join('') + '</div>' :
         emptyState({ icon: icon('note'), title: 'meoWWave пока пуст', text: 'Попробуйте обновить приложение или поискать музыку вручную.' })) +
       (remaining > 0 ? '<div class="list-more"><button type="button" class="small-button" data-action="show-more-wave">Показать ещё ' + Math.min(100, remaining) + ' из ' + remaining + '</button></div>' : '') +
       '</div>';
     paintRanges(view);
+  }
+
+  function renderPlayerBlock(firstTrack) {
+    const current = state.current || firstTrack || null;
+    if (!current) return '';
+    const sourceLabel = trackSourceLabel();
+    const isPlaying = !audio.paused;
+    const favourite = isFavorite(current);
+    const coverStyleText = coverStyle(current.cover);
+    return '<div class="mobile-player">' +
+      '<div class="mobile-cover-wrap">' +
+      '<div class="mobile-cover" style="' + coverStyleText + '"></div>' +
+      '</div>' +
+      '<div class="mobile-track-meta">' +
+      '<div class="mobile-kicker">Сейчас играет</div>' +
+      '<div class="mobile-title" id="mobile-title">' + escapeHtml(current.title) + '</div>' +
+      '<div class="mobile-artist" id="mobile-artist">' + escapeHtml(current.artist || '') + ' · ' + sourceLabel + '</div>' +
+      '</div>' +
+      '<div class="mobile-progress-row">' +
+      '<span id="mobile-time-current">0:00</span>' +
+      '<input id="mobile-progress" type="range" min="0" max="1000" value="0" aria-label="Позиция трека">' +
+      '<span id="mobile-time-total">' + formatTime((current.duration || 0) * 1000 || 0) + '</span>' +
+      '</div>' +
+      '<div class="mobile-controls">' +
+      '<button type="button" class="mini-button" id="mobile-shuffle" aria-label="Перемешать">' + icon('shuffle') + '</button>' +
+      '<button type="button" class="mini-button" id="mobile-prev" aria-label="Предыдущий">' + icon('prev') + '</button>' +
+      '<button type="button" class="play-button" id="mobile-play" aria-label="Играть">' + (isPlaying ? icon('pause') : icon('play')) + '</button>' +
+      '<button type="button" class="mini-button" id="mobile-next" aria-label="Следующий">' + icon('next') + '</button>' +
+      '<button type="button" class="mini-button' + (favourite ? ' is-active' : '') + '" id="mobile-like" aria-label="В любимое">' + (favourite ? icon('heartFill') : icon('heart')) + '</button>' +
+      '</div>' +
+      '<div class="mobile-volume">' +
+      '<svg data-icon="volume" viewBox="0 0 24 24"></svg>' +
+      '<input id="mobile-volume" type="range" min="0" max="100" value="' + (state.settings.volume == null ? 82 : state.settings.volume) + '" aria-label="Громкость">' +
+      '</div>' +
+      '</div>';
   }
 
   function greetingForNow() {
@@ -2212,10 +2196,9 @@
     if (action === 'likes') { switchView('likes'); return; }
     if (action === 'show-more-wave') { state.waveVisible += 100; renderHome(); return; }
     if (action === 'show-more-likes') { state.likesVisible += 100; renderLikes(); return; }
-    if (action === 'refresh-wave') { closeWaveMenu(); loadHome(); return; }
-    if (action === 'more-wave') { closeWaveMenu(); loadMoreWave(); return; }
+    if (action === 'refresh-wave') { loadHome(); return; }
+    if (action === 'more-wave') { loadMoreWave(); return; }
     if (action === 'wave-shuffle') {
-      closeWaveMenu();
       const enabled = !state.settings.shuffle;
       state.settings.shuffle = enabled;
       updatePlaybackButtons();
@@ -2240,10 +2223,6 @@
       }
       if (state.view === 'home') renderHome();
       toast(enabled ? 'Перемешивание включено' : 'Перемешивание выключено');
-      return;
-    }
-    if (action === 'wave-menu') {
-      toggleWaveMenu();
       return;
     }
     if (action === 'focus-search') { searchInput.focus(); return; }
@@ -2383,14 +2362,105 @@
     } catch (_) {}
   }
 
+  function updateMobilePlayer() {
+    if (!$('.mobile-player')) return;
+    const track = state.current;
+    const cover = $('.mobile-cover');
+    const title = $('#mobile-title');
+    const artist = $('#mobile-artist');
+    const like = $('#mobile-like');
+    if (!track) return;
+    if (cover) cover.style.backgroundImage = track.cover ? 'url("' + track.cover + '")' : '';
+    if (title) title.textContent = track.title;
+    if (artist) artist.textContent = (track.artist || '') + ' · ' + trackSourceLabel();
+    if (like) {
+      like.classList.toggle('is-active', isFavorite(track));
+      like.innerHTML = isFavorite(track) ? icon('heartFill') : icon('heart');
+    }
+    const total = $('#mobile-time-total');
+    if (total) total.textContent = formatTime((track.duration || 0) * 1000 || 0);
+    const play = $('#mobile-play');
+    if (play) play.innerHTML = audio.paused ? icon('play') : icon('pause');
+  }
+
+  function bindMobilePlayerControls() {
+    document.addEventListener('click', (event) => {
+      const el = event.target && event.target.closest ? event.target.closest('[id^="mobile-"]') : null;
+      if (!el) return;
+      const id = el.id;
+      if (id === 'mobile-play') {
+        if (state.current) {
+          if (audio.paused) { audio.play().catch(() => {}); notifyTrack(true); }
+          else { audio.pause(); notifyTrack(false); }
+          updateMobilePlayer();
+        } else if (state.myWave.length) {
+          playTrack(state.myWave[0], state.myWave);
+        }
+      } else if (id === 'mobile-next') {
+        playNext(1); updateMobilePlayer();
+      } else if (id === 'mobile-prev') {
+        playNext(-1); updateMobilePlayer();
+      } else if (id === 'mobile-like') {
+        if (state.current) { toggleFavorite(state.current); updateMobilePlayer(); }
+      } else if (id === 'mobile-shuffle') {
+        const enabled = !state.settings.shuffle;
+        state.settings.shuffle = enabled;
+        updatePlaybackButtons();
+        scheduleSettingsSave();
+        toast(enabled ? 'Перемешивание включено' : 'Перемешивание выключено');
+      }
+    });
+    document.addEventListener('input', (event) => {
+      const el = event.target;
+      if (el && el.id === 'mobile-progress') {
+        const value = Number(el.value) || 0;
+        if (audio.duration) {
+          audio.currentTime = (audio.duration * value) / 1000;
+          updateProgressUI();
+        }
+      } else if (el && el.id === 'mobile-volume') {
+        state.settings.volume = Number(el.value) || 0;
+        setOutputVolume(currentVolume());
+        scheduleSettingsSave();
+        updateRangeFill(el);
+      }
+    });
+    document.addEventListener('keydown', (event) => {
+      if (state.view !== 'home' || !$('.mobile-player')) return;
+      if (event.key === 'ArrowRight' && !event.shiftKey && !event.ctrlKey && !event.metaKey) { playNext(1); updateMobilePlayer(); }
+      else if (event.key === 'ArrowLeft' && !event.shiftKey && !event.ctrlKey && !event.metaKey) { playNext(-1); updateMobilePlayer(); }
+    });
+    const coverWrap = $('.mobile-cover-wrap');
+    if (coverWrap) {
+      let startX = 0;
+      let startY = 0;
+      let dragging = false;
+      coverWrap.addEventListener('pointerdown', (event) => {
+        startX = event.clientX;
+        startY = event.clientY;
+        dragging = true;
+      });
+      coverWrap.addEventListener('pointerup', (event) => {
+        if (!dragging) return;
+        dragging = false;
+        const dx = event.clientX - startX;
+        const dy = event.clientY - startY;
+        if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+          if (dx < 0) { playNext(1); toast('Следующий трек'); }
+          else { playNext(-1); toast('Предыдущий трек'); }
+          updateMobilePlayer();
+        }
+      });
+      coverWrap.addEventListener('pointercancel', () => { dragging = false; });
+    }
+  }
+
   function bindEvents() {
     window.addEventListener('beforeunload', flushStats);
     window.addEventListener('beforeunload', flushSettings);
     window.addEventListener('pagehide', flushSettings);
     document.addEventListener('visibilitychange', () => { if (document.hidden) { flushStats(); flushSettings(); } });
-    document.addEventListener('click', (event) => {
-      if (event.target.closest && !event.target.closest('.wave-menu-wrap')) closeWaveMenu();
-    });
+    bindMobilePlayerControls();
     $$('.nav-item').forEach((item) => item.addEventListener('click', () => switchView(item.dataset.view)));
     const topSettings = $('#top-settings');
     if (topSettings) topSettings.addEventListener('click', () => switchView('settings'));
@@ -2508,8 +2578,8 @@
     });
     updateRangeFill($('#progress'));
 
-    audio.addEventListener('play', () => { setPlayingUi(true); syncCurrentRow(true); });
-    audio.addEventListener('pause', () => { setPlayingUi(false); syncCurrentRow(false); });
+    audio.addEventListener('play', () => { setPlayingUi(true); syncCurrentRow(true); updateMobilePlayer(); });
+    audio.addEventListener('pause', () => { setPlayingUi(false); syncCurrentRow(false); updateMobilePlayer(); });
     audio.addEventListener('timeupdate', () => {
       const current = $('#time-current');
       const total = $('#time-total');
@@ -2519,6 +2589,15 @@
       if (progress && audio.duration) {
         progress.value = String(Math.round((audio.currentTime / audio.duration) * 1000));
         updateRangeFill(progress);
+      }
+      const mCurrent = $('#mobile-time-current');
+      const mTotal = $('#mobile-time-total');
+      const mProgress = $('#mobile-progress');
+      if (mCurrent) mCurrent.textContent = formatTime(audio.currentTime * 1000);
+      if (mTotal && audio.duration) mTotal.textContent = formatTime(audio.duration * 1000);
+      if (mProgress && audio.duration) {
+        mProgress.value = String(Math.round((audio.currentTime / audio.duration) * 1000));
+        updateRangeFill(mProgress);
       }
       if (audio.duration && !state.crossfading) {
         const remaining = audio.duration - audio.currentTime;

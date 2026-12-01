@@ -4652,3 +4652,120 @@ body.is-home-view .sidebar .profile-card {
 .sidebar .profile-card {
   transition: margin-top 0.35s ease, transform 0.35s ease;
 }
+/* ------------------------------------------------------------------ */
+/* v1.2.4 — главная в стиле мобильной Яндекс Музыки                    */
+/* ------------------------------------------------------------------ */
+
+.mobile-player {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  margin: 0 0 18px;
+  padding: 22px 20px 18px;
+  border-radius: 26px;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  background: linear-gradient(170deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.02));
+}
+
+.mobile-cover-wrap {
+  width: min(320px, 78%);
+  max-width: 340px;
+  aspect-ratio: 1 / 1;
+  border-radius: 22px;
+  overflow: hidden;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  cursor: grab;
+  user-select: none;
+  touch-action: pan-y;
+}
+
+.mobile-cover {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(145deg, rgba(var(--accent-rgb), 0.35), rgba(var(--accent-3-rgb), 0.28));
+  background-size: cover;
+  background-position: center;
+}
+
+.mobile-track-meta {
+  width: 100%;
+  max-width: 340px;
+  text-align: center;
+}
+
+.mobile-kicker {
+  color: var(--muted-2);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.mobile-title {
+  margin-top: 7px;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mobile-artist {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mobile-progress-row {
+  width: 100%;
+  max-width: 420px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mobile-progress-row input[type="range"] {
+  flex: 1;
+  min-width: 0;
+}
+
+.mobile-controls {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.mobile-controls .mini-button { width: 38px; height: 38px; }
+.mobile-controls .mini-button svg { width: 21px; height: 21px; }
+.mobile-controls .play-button { width: 62px; height: 62px; }
+.mobile-controls .play-button svg { width: 26px; height: 26px; }
+
+.mobile-volume {
+  width: 100%;
+  max-width: 320px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+}
+
+.mobile-volume svg { width: 18px; height: 18px; flex: 0 0 18px; }
+.mobile-volume input[type="range"] { flex: 1; min-width: 0; }
+
+.home-wave-label {
+  margin: 6px 0 10px;
+  color: var(--muted-2);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
