@@ -1924,7 +1924,7 @@ body.fullscreen-player-open #wallpaper {
 
 /* Маленький визуализатор: полосы идут от реального звука */
 .wave-bars i { transition: height 0.09s linear, opacity 0.2s ease; }
-.wave-bars.is-live i { animation: none !important; opacity: 0.85; }
+.wave-bars.is-live i { animation: none !important; opacity: 0.85; flex: 1 1 0; }
 body.is-paused .wave-bars.is-live i { opacity: 0.42; }
 
 /* Полноэкранный плеер: сначала только плеер, затем текст справа */
@@ -4234,7 +4234,7 @@ body.cover-rounded .fs-cover { border-radius: 10px !important; }
 .fs-wave { display: none !important; }
 
 /* Волна в сайдбаре: больше и тоньше столбиков. */
-.wave-bars i { width: 2px; }
+.wave-bars i { flex: 1 1 0; width: auto; min-width: 2px; }
 
 /* Правый блок плеера: одинаковые отступы и размеры кнопок. */
 .player-right { gap: 10px; }

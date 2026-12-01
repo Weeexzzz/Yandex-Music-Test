@@ -762,7 +762,7 @@
   function waveBarElements(host) {
     const tracker = state.waveBars;
     if (tracker.host !== host) {
-      tracker.bars = Array.from(host.querySelectorAll('i')).slice(0, 24);
+      tracker.bars = Array.from(host.querySelectorAll('i'));
       tracker.levels = new Array(tracker.bars.length).fill(0.2);
       tracker.host = host;
     }
