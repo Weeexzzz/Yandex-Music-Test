@@ -189,7 +189,7 @@ async function main() {
   const failures = [];
   if (!value || !value.appReady || value.bridgeError) failures.push('app not ready');
   if (consoleErrors.length) failures.push('console errors');
-  if (value.version !== '1.2.1') failures.push('version is not 1.2.1');
+  if (value.version !== '1.2.2') failures.push('version is not 1.2.2');
   if (!/^230,\s*57,\s*70/.test(value.coverRgbOn || '')) failures.push('cover palette not applied');
   if (value.coverRgbOff && !/^255,\s*255,\s*255/.test(value.coverRgbOff)) failures.push('cover palette not cleared');
   if (!value.eqInPlayerRight || !value.eqVisible) failures.push('EQ not in right player group');

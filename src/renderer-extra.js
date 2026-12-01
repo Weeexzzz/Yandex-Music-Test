@@ -157,7 +157,9 @@
   function setCoverColors(main, second, third, textColor) {
     const root = document.documentElement;
     const rgb = (value) => value.join(', ');
-    const accent = 'rgb(' + rgb(main) + ')';
+    const soften = (value) => value.map((channel) => Math.round(channel * 0.82 + 255 * 0.18));
+    const accentRgb = soften(main);
+    const accent = 'rgb(' + rgb(accentRgb) + ')';
     root.style.setProperty('--cover-rgb', rgb(main));
     root.style.setProperty('--cover-2-rgb', rgb(second));
     root.style.setProperty('--cover-3-rgb', rgb(third));
@@ -173,14 +175,14 @@
       accent,
       text: safeText,
       sidebarButtonActive: accent,
-      backgroundAlt: 'rgba(' + rgb(second) + ', 0.16)',
-      surface: 'rgba(' + rgb(main) + ', 0.16)',
-      surfaceAlt: 'rgba(' + rgb(second) + ', 0.22)',
-      player: 'rgba(' + rgb(second) + ', 0.2)',
+      backgroundAlt: 'rgba(' + rgb(second) + ', 0.12)',
+      surface: 'rgba(' + rgb(main) + ', 0.12)',
+      surfaceAlt: 'rgba(' + rgb(second) + ', 0.18)',
+      player: 'rgba(' + rgb(second) + ', 0.16)',
       playerText: safeText,
       textMuted: 'rgba(' + safeTextRgb + ', 0.62)',
-      border: 'rgba(' + safeTextRgb + ', 0.2)',
-      lyricsBg: 'rgba(' + rgb(third) + ', 0.2)',
+      border: 'rgba(' + safeTextRgb + ', 0.16)',
+      lyricsBg: 'rgba(' + rgb(third) + ', 0.14)',
       lyricsText: 'rgba(' + safeTextRgb + ', 0.44)',
       lyricsActive: accent,
     };
@@ -646,16 +648,59 @@
     host.addEventListener('touchstart', markScrolling, { passive: true });
   }
 
+  function lyricTimeline() {
+    const lines = lyricsLines();
+    if (!lines.length) return { times: [] };
+    const raw = lines.map((line) => {
+      const value = line && line.time;
+      if (value == null || value === '') return null;
+      const number = Number(value);
+      return Number.isFinite(number) ? number : null;
+    });
+    const timed = raw.filter((value) => value != null);
+    const trackDuration = Number(state.current && state.current.duration) || 0;
+    const duration = Number(audio.duration) || (trackDuration > 1000 ? trackDuration / 1000 : trackDuration) || 0;
+    let scale = 1;
+    if (duration > 0 && timed.length) {
+      const maxTimed = Math.max.apply(null, timed);
+      if (maxTimed > duration * 1.6) scale = 0.001;
+    }
+    if (timed.length >= 2 && Math.max.apply(null, timed) > 0) {
+      const times = raw.map((value) => (Number.isFinite(value) ? value * scale : null));
+      for (let index = 0; index < times.length; index += 1) {
+        if (times[index] != null) continue;
+        let previous = index - 1;
+        while (previous >= 0 && times[previous] == null) previous -= 1;
+        let next = index + 1;
+        while (next < times.length && times[next] == null) next += 1;
+        if (previous >= 0 && next < times.length) {
+          times[index] = times[previous] + ((times[next] - times[previous]) * (index - previous)) / (next - previous);
+        } else if (previous >= 0) {
+          times[index] = times[previous];
+        } else if (next < times.length) {
+          times[index] = times[next];
+        } else {
+          times[index] = index;
+        }
+      }
+      return { times };
+    }
+    /* Текст без таймкодов (Яндекс/Genius): распределяем строки по
+       длительности трека, чтобы строки всё равно шли за песней. */
+    const start = 4;
+    const span = Math.max(12, (duration || 180) - start - 6);
+    return { times: lines.map((_, index) => start + (span * index) / Math.max(1, lines.length - 1)) };
+  }
+
   function syncLyrics(positionMs) {
     const lines = lyricsLines();
     if (!lines.length) return;
     const seconds = Number(positionMs) / 1000;
     if (!Number.isFinite(seconds)) return;
+    const timeline = lyricTimeline().times;
     let active = -1;
     for (let index = 0; index < lines.length; index += 1) {
-      const rawTime = lines[index] && lines[index].time;
-      if (rawTime == null || rawTime === '') continue;
-      const time = Number(rawTime);
+      const time = Number(timeline[index]);
       if (!Number.isFinite(time)) continue;
       if (time > seconds + 0.15) break;
       active = index;
@@ -671,10 +716,15 @@
       if (host.dataset.scrolledActiveIndex === String(active)) return;
       host.dataset.scrolledActiveIndex = String(active);
       if (active < 0 || !buttons[active]) return;
-      const hostBox = host.getBoundingClientRect();
-      const nodeBox = buttons[active].getBoundingClientRect();
-      const top = nodeBox.top - hostBox.top + host.scrollTop - host.clientHeight / 2 + nodeBox.height / 2;
-      host.scrollTo({ top: Math.max(0, top), behavior: state.settings.animations === false ? 'auto' : 'smooth' });
+      const behavior = state.settings.animations === false ? 'auto' : 'smooth';
+      if (host.scrollHeight > host.clientHeight + 4) {
+        const hostBox = host.getBoundingClientRect();
+        const nodeBox = buttons[active].getBoundingClientRect();
+        const top = nodeBox.top - hostBox.top + host.scrollTop - host.clientHeight / 2 + nodeBox.height / 2;
+        host.scrollTo({ top: Math.max(0, top), behavior });
+      } else {
+        buttons[active].scrollIntoView({ block: 'center', inline: 'nearest', behavior });
+      }
     });
   }
 
@@ -712,7 +762,7 @@
   function waveBarElements(host) {
     const tracker = state.waveBars;
     if (tracker.host !== host) {
-      tracker.bars = Array.from(host.querySelectorAll('i')).slice(0, 24);
+      tracker.bars = Array.from(host.querySelectorAll('i'));
       tracker.levels = new Array(tracker.bars.length).fill(0.2);
       tracker.host = host;
     }
@@ -936,6 +986,172 @@
   /* Дополнительные панели настроек                                      */
   /* ------------------------------------------------------------------ */
 
+  function accountInitials(name) {
+    return String(name || '').trim().split(/\s+/).slice(0, 2)
+      .map((part) => part.charAt(0)).join('').toUpperCase() || 'В';
+  }
+
+  function openAccountModal() {
+    closeSelectMenu();
+    const host = $('#overlay-host');
+    if (!host) return;
+    const user = state.user;
+    const authed = Boolean(state.authed && user);
+    const guest = Boolean(state.guest);
+    const avatar = authed
+      ? '<div class="account-avatar"' + (user.avatar ? ' style="background-image:url(\'' + escapeAttr(user.avatar) + '\')"' : '') + '>' +
+        (user.avatar ? '' : escapeHtml(accountInitials(user.name))) + '</div>'
+      : '<div class="account-avatar">' + (guest ? 'Г' : 'В') + '</div>';
+    const name = authed
+      ? escapeHtml(user.name) + (user.plus ? '<span class="plus-badge">PLUS</span>' : '')
+      : (guest ? 'Гостевой режим' : 'Вы не вошли');
+    const status = authed
+      ? '@' + escapeHtml(user.login || 'yandex')
+      : (guest ? 'Доступны поиск, радио и превью треков' : 'Войдите по коду или включите гостевой режим');
+    const actions = authed
+      ? '<button type="button" class="small-button danger" data-extra-action="account-logout">Выйти из аккаунта</button>'
+      : '<button type="button" class="small-button" data-extra-action="account-login">Войти по коду</button>' +
+        '<button type="button" class="small-button" data-extra-action="account-guest">' +
+        (guest ? 'Выйти из гостя' : 'Слушать как гость') + '</button>';
+    host.innerHTML = '<div class="modal-backdrop" data-extra-action="close-account-modal">' +
+      '<div class="modal account-modal" role="dialog" aria-modal="true" aria-label="Аккаунт">' +
+      '<div class="modal-head"><div><h2>Аккаунт</h2>' +
+      '<p class="sound-head-sub">Вход, гостевой режим и токен</p></div>' +
+      '<button type="button" class="mini-button" data-extra-action="close-account-modal" aria-label="Закрыть">' +
+      icon('close') + '</button></div>' +
+      '<div class="account-card-modal">' + avatar +
+      '<div><div class="account-name">' + name + '</div><div class="account-login">' + status + '</div></div></div>' +
+      '<div class="account-modal-actions">' + actions + '</div>' +
+      '<div class="account-modal-token"><input id="token-input" class="text-input" type="password" placeholder="Или вставьте OAuth-токен" autocomplete="off">' +
+      '<button type="button" class="small-button" data-extra-action="account-token">Применить</button></div>' +
+      '<p class="account-modal-hint">Токен хранится локально. Вход по коду откроет окно с кодом и ссылкой на Яндекс.</p>' +
+      '</div></div>';
+  }
+
+  function openSoundModal() {
+    const host = $('#overlay-host');
+    if (!host) return;
+    closeSelectMenu();
+    const s = state.settings;
+    const clampNumber = app.clampNumber || ((value, fallback, min, max) => Math.min(max, Math.max(min, Number(value) || fallback)));
+    const EQ_FREQUENCIES = [60, 170, 310, 600, 1000, 3000, 6000, 12000, 14000, 16000];
+    const EQ_PRESET_LABELS = {
+      flat: 'Плоский', bass: 'Бас', treble: 'Высокие', vocal: 'Вокал',
+      pop: 'Поп', rock: 'Рок', electronic: 'Электро', acoustic: 'Акустика',
+    };
+    const eqBands = Array.isArray(s.equalizerBands) ? s.equalizerBands : EQ_PRESETS.flat.slice();
+
+    const rangeFill = (value, min, max) => {
+      const percent = max === min ? 0 : ((Number(value) - min) / (max - min)) * 100;
+      return Math.max(0, Math.min(100, percent)) + '%';
+    };
+
+    const soundRow = (name, hint, control) =>
+      '<div class="setting-row"><div class="setting-copy"><div class="setting-name">' + name + '</div>' +
+      (hint ? '<div class="setting-hint">' + hint + '</div>' : '') + '</div>' + control + '</div>';
+
+    const sliderRow = (name, hint, key, min, max, value, label) =>
+      soundRow(name, hint,
+        '<div class="setting-control"><input class="slider" type="range" min="' + min + '" max="' + max +
+        '" value="' + value + '" style="--fill:' + rangeFill(value, min, max) + '" data-setting="' + key +
+        '"><span class="setting-value" data-value-for="' + key + '">' + label + '</span></div>');
+
+    const speedValue = clampNumber(Math.round((Number(s.speed) || 1) * 100), 100, 50, 200);
+    const crossfadeValue = clampNumber(s.crossfade, 0, 0, 12);
+    const trimValue = clampNumber(s.trimSilence, 0, 0, 15);
+    const sleepValue = clampNumber(s.sleepMinutes, 0, 0, 180);
+
+    const presetButtons = Object.keys(EQ_PRESET_LABELS).map((key) =>
+      '<button type="button" class="eq-preset' + (s.equalizerPreset === key ? ' is-on' : '') +
+      '" data-eq-preset="' + key + '">' + EQ_PRESET_LABELS[key] + '</button>').join('');
+
+    const eqBandHtml = EQ_FREQUENCIES.map((frequency, index) => {
+      const value = clampNumber(eqBands[index], 0, -12, 12);
+      const label = frequency >= 1000 ? (frequency / 1000) + 'k' : String(frequency);
+      return '<div class="eq-band">' +
+        '<span class="eq-gain" data-eq-value="' + index + '">' + (value > 0 ? '+' : '') + value + '</span>' +
+        '<div class="eq-band-track"><input class="slider eq-slider" type="range" min="-12" max="12" step="1" value="' +
+        value + '" style="--fill:' + rangeFill(value, -12, 12) + '" data-eq-band="' + index +
+        '" aria-label="' + label + ' Гц"></div>' +
+        '<span class="eq-freq">' + label + '</span>' +
+        '</div>';
+    }).join('');
+
+    host.innerHTML = '<div class="modal-backdrop" data-extra-action="close-sound-modal">' +
+      '<div class="modal sound-modal" role="dialog" aria-modal="true" aria-label="Звук и эквалайзер">' +
+      '<div class="modal-head sound-head"><div><h2>Звук и эквалайзер</h2>' +
+      '<p class="sound-head-sub">Качество, скорость и обработка звука</p></div>' +
+      '<button type="button" class="mini-button" data-extra-action="close-sound-modal" aria-label="Закрыть">' +
+      icon('close') + '</button></div>' +
+      '<div class="sound-modal-body">' +
+      '<section class="sound-section"><div class="sound-section-title">Воспроизведение</div>' +
+      soundRow('Качество', 'Для загрузки и воспроизведения',
+        '<select class="select" data-setting="quality">' +
+        '<option value="lossless"' + ((s.quality || 'hq') === 'lossless' ? ' selected' : '') + '>Максимальное</option>' +
+        '<option value="hq"' + ((s.quality || 'hq') === 'hq' ? ' selected' : '') + '>Высокое</option>' +
+        '<option value="nq"' + (s.quality === 'nq' ? ' selected' : '') + '>Обычное</option></select>') +
+      sliderRow('Скорость', '', 'speed', 50, 200, speedValue, (speedValue / 100).toFixed(2).replace('.', ',') + '×') +
+      sliderRow('Кроссфейд', 'Плавный переход между треками', 'crossfade', 0, 12, crossfadeValue, crossfadeValue + ' с') +
+      sliderRow('Обрезка тишины', '', 'trimSilence', 0, 15, trimValue, trimValue + ' с') +
+      sliderRow('Таймер сна', '', 'sleepMinutes', 0, 180, sleepValue, sleepValue + ' мин') +
+      '</section>' +
+      '<section class="sound-section"><div class="sound-section-title">Эквалайзер</div>' +
+      '<div class="eq-toolbar">' +
+      '<button type="button" class="eq-power' + (s.equalizerEnabled ? ' is-on' : '') + '" data-eq-power>' +
+      (s.equalizerEnabled ? 'Включён' : 'Выключен') + '</button>' +
+      '<div class="eq-presets">' + presetButtons + '</div>' +
+      '<button type="button" class="eq-reset" data-eq-reset>Сброс</button>' +
+      '</div>' +
+      '<div class="eq-bands' + (s.equalizerEnabled ? '' : ' is-off') + '">' + eqBandHtml + '</div>' +
+      '<p class="eq-hint">Полосы от 60 Гц до 16 кГц. Значения применяются сразу и сохраняются автоматически.</p>' +
+      '</section>' +
+      '</div></div></div>';
+    enhanceSelects(host);
+    host.querySelectorAll('input[type="range"]').forEach((input) => {
+      const min = Number(input.min || 0);
+      const max = Number(input.max || 100);
+      const value = Number(input.value || 0);
+      const percent = max === min ? 0 : Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100));
+      input.style.setProperty('--fill', percent + '%');
+    });
+  }
+
+  function fadeOutOverlay() {
+    const host = $('#overlay-host');
+    if (!host) return;
+    const backdrop = host.querySelector('.modal-backdrop');
+    if (backdrop && !backdrop.classList.contains('is-closing')) {
+      backdrop.classList.add('is-closing');
+      setTimeout(() => {
+        if (host.contains(backdrop)) host.innerHTML = '';
+      }, 180);
+      return;
+    }
+    if (!backdrop) host.innerHTML = '';
+  }
+
+  function closeSoundModal() {
+    closeSelectMenu();
+    fadeOutOverlay();
+  }
+
+  function updateSoundModalState() {
+    const host = $('#overlay-host');
+    const modal = host && host.querySelector('.sound-modal');
+    if (!modal) return;
+    const settings = state.settings;
+    const power = modal.querySelector('[data-eq-power]');
+    if (power) {
+      power.classList.toggle('is-on', Boolean(settings.equalizerEnabled));
+      power.textContent = settings.equalizerEnabled ? 'Включён' : 'Выключен';
+    }
+    modal.querySelectorAll('[data-eq-preset]').forEach((button) => {
+      button.classList.toggle('is-on', button.dataset.eqPreset === settings.equalizerPreset);
+    });
+    const bands = modal.querySelector('.eq-bands');
+    if (bands) bands.classList.toggle('is-off', !settings.equalizerEnabled);
+  }
+
   function settingsExtra() {
     const s = state.settings;
     const toggle = (name, key, hint) => '<div class="setting-row"><div class="setting-copy"><div class="setting-name">' + name +
@@ -971,19 +1187,10 @@
       '<option value="' + escapeAttr(id) + '"' + (s.themePreset === id ? ' selected' : '') + '>' +
       escapeHtml(presetList[id].label || id) + '</option>').join('');
     const layoutKeys = [['cover', 'Обложка'], ['title', 'Название'], ['artist', 'Исполнитель'], ['progress', 'Прогресс'],
-      ['shuffle', 'Перемешивание'], ['repeat', 'Повтор'], ['eq', 'Эквалайзер'], ['volume', 'Громкость'],
-      ['like', 'Лайк'], ['dislike', 'Дизлайк']];
+      ['shuffle', 'Перемешивание'], ['repeat', 'Повтор'], ['volume', 'Громкость'],
+      ['like', 'Лайк']];
     const layoutToggles = layoutKeys.map(([key, label]) => '<label class="chip-toggle" title="Показать или скрыть: ' + escapeAttr(label) + '">' +
       '<input type="checkbox" data-layout="' + key + '"' + (s.playerLayout && s.playerLayout[key] !== false ? ' checked' : '') + '> ' + label + '</label>').join('');
-    const eqBands = Array.isArray(s.equalizerBands) ? s.equalizerBands : EQ_PRESETS.flat;
-    const eqSliders = EQ_FREQUENCIES.map((frequency, index) => {
-      const value = clampNumber(eqBands[index], 0, -12, 12);
-      return '<div class="setting-row eq-row"><div class="setting-copy"><div class="setting-name">' +
-        (frequency >= 1000 ? (frequency / 1000) + 'k' : frequency) + ' Гц</div></div>' +
-        '<div class="setting-control"><input class="slider eq-slider" type="range" min="-12" max="12" step="1" value="' + value +
-        '" data-eq-band="' + index + '"><span class="setting-value" data-eq-value="' + index + '">' +
-        (value > 0 ? '+' : '') + value + ' dB</span></div></div>';
-    }).join('');
 
     return panel('Темы и пресеты',
       '<p class="panel-text">По умолчанию — строго чёрно-белая тема. Выберите готовый пресет или настройте каждый цвет отдельно; пресеты сохраняются.</p>' +
@@ -1011,37 +1218,19 @@
 
       panel('Интерфейс',
       toggle('Плавные анимации', 'animations', 'Отключите для максимальной отзывчивости') +
+      toggle('Звук запуска', 'startupSound', 'Короткий аккорд при старте приложения') +
       toggle('Тонкие полосы прокрутки', 'thinScrollbars', 'Компактный вид скроллбаров') +
-      slider('Размер интерфейса', 'uiScale', 80, 150, clampNumber(s.uiScale, 100, 80, 150), clampNumber(s.uiScale, 100, 80, 150) + '%') +
       slider('Скругление панелей', 'cornerRadius', 8, 44, clampNumber(s.cornerRadius, 28, 8, 44), clampNumber(s.cornerRadius, 28, 8, 44) + 'px') +
-      slider('Затемнение обоев', 'wallpaperDim', 0, 90, clampNumber(s.wallpaperDim, 38, 0, 90), clampNumber(s.wallpaperDim, 38, 0, 90) + '%') +
       select('Форма обложек', 'coverShape', options(['square', 'rounded', 'circle'],
         { square: 'Квадрат', rounded: 'Скруглённые', circle: 'Круг' }, s.coverShape || 'rounded')) +
       select('Плотность списков', 'listDensity', options(['comfortable', 'compact'],
         { comfortable: 'Свободно', compact: 'Компактно' }, s.listDensity === 'compact' ? 'compact' : 'comfortable')) +
       toggle('Показывать обложки', 'showCovers', 'Скрыть для минималистичного вида'), true, 'appearance') +
 
-      panel('Воспроизведение',
-        slider('Скорость', 'speed', 50, 200, clampNumber(Math.round((Number(s.speed) || 1) * 100), 100, 50, 200),
-          (clampNumber((Number(s.speed) || 1) * 100, 100, 50, 200) / 100).toFixed(2) + '×') +
-        slider('Кроссфейд', 'crossfade', 0, 12, clampNumber(s.crossfade, 0, 0, 12), clampNumber(s.crossfade, 0, 0, 12) + ' с') +
-        slider('Обрезка тишины', 'trimSilence', 0, 15, clampNumber(s.trimSilence, 0, 0, 15), clampNumber(s.trimSilence, 0, 0, 15) + ' с') +
-        slider('Таймер сна', 'sleepMinutes', 0, 180, clampNumber(s.sleepMinutes, 0, 0, 180), clampNumber(s.sleepMinutes, 0, 0, 180) + ' мин') +
-        '<p class="panel-text">Следующий трек подгружается заранее, без пауз.</p>' +
-        toggle('Автозапуск после перезапуска', 'autostart', 'Восстановить очередь и позицию'), true, 'audio') +
-
-      panel('Эквалайзер',
-        '<p class="panel-text">Десять полос от 60 Гц до 16 кГц. Диапазон каждой полосы — от −12 до +12 дБ.</p>' +
-        toggle('Включить эквалайзер', 'equalizerEnabled', 'Обработка звука применяется ко всем трекам') +
-        select('Пресет', 'equalizerPreset', options(Object.keys(EQ_PRESETS),
-          { flat: 'Плоский', bass: 'Бас', treble: 'Высокие', vocal: 'Вокал', pop: 'Поп', rock: 'Рок', electronic: 'Электроника', acoustic: 'Акустика' },
-          s.equalizerPreset || 'flat')) +
-        '<div class="eq-grid">' + eqSliders + '</div>', true, 'audio') +
-
       panel('Элементы плеера',
-        '<p class="panel-text">Отмеченные элементы видны в плеере. Снимите галочку, чтобы скрыть ненужное — расположение кнопок останется прежним.</p>' +
+        '<p class="panel-text">Отмеченные элементы видны в плеере. Окно «Звук и эквалайзер» открывается кнопкой на плеере или кнопкой ниже.</p>' +
         '<div class="chip-row">' + layoutToggles + '</div>' +
-        '<div class="action-row">' + smallButton('player-layout-reset', 'Сбросить раскладку') + '</div>', true, 'player') +
+        '<div class="action-row">' + smallButton('open-sound', 'Звук и эквалайзер') + smallButton('player-layout-reset', 'Сбросить раскладку') + '</div>', true, 'player') +
 
       panel('Цензура и AI-музыка',
         toggle('Обход цензуры', 'censorBypass', 'Подменять треки незацензуренной версией из FckCensorData') +
@@ -1135,8 +1324,135 @@
     (element.querySelector('.row-actions') || element).appendChild(mark);
   }
 
+  /* ------------------------------------------------------------------ */
+  /* Тематические выпадающие списки                                      */
+  /* ------------------------------------------------------------------ */
+
+  let openSelectMenu = null;
+  let openSelectTrigger = null;
+
+  function closeSelectMenu() {
+    if (openSelectMenu) openSelectMenu.remove();
+    if (openSelectTrigger) {
+      openSelectTrigger.classList.remove('is-open');
+      openSelectTrigger.setAttribute('aria-expanded', 'false');
+    }
+    openSelectMenu = null;
+    openSelectTrigger = null;
+  }
+
+  function syncThemedSelect(select) {
+    const trigger = select.__themedTrigger;
+    if (!trigger) return;
+    const label = trigger.querySelector('.themed-select-label');
+    if (!label) return;
+    const option = select.options[select.selectedIndex];
+    label.textContent = option ? option.textContent : '';
+    trigger.title = option ? option.textContent : '';
+  }
+
+  function openThemedSelect(select, trigger) {
+    if (openSelectTrigger === trigger) { closeSelectMenu(); return; }
+    closeSelectMenu();
+    const menu = document.createElement('div');
+    menu.className = 'themed-select-menu';
+    menu.setAttribute('role', 'listbox');
+    Array.from(select.options).forEach((option) => {
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'themed-select-option' + (option.selected ? ' is-selected' : '');
+      item.setAttribute('role', 'option');
+      item.setAttribute('aria-selected', option.selected ? 'true' : 'false');
+      item.textContent = option.textContent;
+      item.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        closeSelectMenu();
+        if (select.value === option.value) return;
+        select.value = option.value;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      menu.appendChild(item);
+    });
+    document.body.appendChild(menu);
+    const rect = trigger.getBoundingClientRect();
+    const width = Math.max(rect.width, 150);
+    menu.style.minWidth = width + 'px';
+    menu.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)) + 'px';
+    const height = menu.offsetHeight;
+    let top = rect.bottom + 6;
+    if (top + height > window.innerHeight - 8) top = Math.max(8, rect.top - height - 6);
+    menu.style.top = top + 'px';
+    openSelectMenu = menu;
+    openSelectTrigger = trigger;
+    trigger.classList.add('is-open');
+    trigger.setAttribute('aria-expanded', 'true');
+    const selected = menu.querySelector('.is-selected');
+    if (selected && typeof selected.scrollIntoView === 'function') selected.scrollIntoView({ block: 'nearest' });
+  }
+
+  function enhanceSelects(root) {
+    $$('select.select', root || document).forEach((select) => {
+      if (select.dataset.themedSelect === '1') return;
+      select.dataset.themedSelect = '1';
+      select.classList.add('select-native');
+      const trigger = document.createElement('button');
+      trigger.type = 'button';
+      trigger.className = 'select themed-select';
+      trigger.setAttribute('aria-haspopup', 'listbox');
+      trigger.setAttribute('aria-expanded', 'false');
+      const label = document.createElement('span');
+      label.className = 'themed-select-label';
+      trigger.appendChild(label);
+      select.insertAdjacentElement('afterend', trigger);
+      select.__themedTrigger = trigger;
+      syncThemedSelect(select);
+      select.addEventListener('change', () => syncThemedSelect(select));
+      trigger.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        openThemedSelect(select, trigger);
+      });
+    });
+  }
+
+  document.addEventListener('pointerdown', (event) => {
+    if (!openSelectMenu) return;
+    if (openSelectMenu.contains(event.target)) return;
+    if (openSelectTrigger && openSelectTrigger.contains(event.target)) return;
+    closeSelectMenu();
+  }, true);
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && openSelectMenu) {
+      event.preventDefault();
+      closeSelectMenu();
+    }
+  }, true);
+  window.addEventListener('resize', closeSelectMenu);
+  window.addEventListener('scroll', (event) => {
+    if (!openSelectMenu) return;
+    if (event.target && openSelectMenu.contains(event.target)) return;
+    closeSelectMenu();
+  }, true);
+
+  if (window.MutationObserver) {
+    const selectObserver = new MutationObserver((records) => {
+      if (openSelectTrigger && !openSelectTrigger.isConnected) closeSelectMenu();
+      records.forEach((record) => {
+        record.addedNodes.forEach((node) => {
+          if (!node || node.nodeType !== 1) return;
+          if (node.matches && node.matches('select.select')) enhanceSelects(node.parentNode || document);
+          else if (node.querySelector && node.querySelector('select.select')) enhanceSelects(node);
+        });
+      });
+    });
+    selectObserver.observe(document.body, { childList: true, subtree: true });
+  }
+
   function afterRender(name, root) {
     if (!root) return;
+    closeSelectMenu();
+    enhanceSelects(root);
     const showMarker = state.settings.showCensorshipMarker !== false;
     $$('[data-track-id]', root).forEach((element) => {
       const id = element.dataset.trackId;
@@ -1208,6 +1524,35 @@
   /* Обновления                                                           */
   /* ------------------------------------------------------------------ */
 
+  function openUpdateModal(info) {
+    const host = $('#overlay-host');
+    if (!host || !info) return;
+    if (host.firstElementChild) {
+      setTimeout(() => openUpdateModal(info), 1500);
+      return;
+    }
+    state.updateInfo = info;
+    const notes = info.notes
+      ? '<p class="account-modal-hint">' + escapeHtml(info.notes.slice(0, 420)) + '</p>'
+      : '';
+    const download = info.installerUrl
+      ? '<button type="button" class="small-button" data-extra-action="update-download">Скачать обновление</button>'
+      : '';
+    const release = info.url
+      ? '<button type="button" class="small-button" data-extra-action="update-release">Открыть релиз</button>'
+      : '';
+    host.innerHTML = '<div class="modal-backdrop" data-extra-action="close-update-modal">' +
+      '<div class="modal account-modal update-modal" role="dialog" aria-modal="true" aria-label="Обновление">' +
+      '<div class="modal-head"><div><h2>Доступно обновление</h2>' +
+      '<p class="sound-head-sub">Новая версия ' + escapeHtml(info.version || '') + '</p></div>' +
+      '<button type="button" class="mini-button" data-extra-action="close-update-modal" aria-label="Закрыть">' +
+      icon('close') + '</button></div>' + notes +
+      '<div class="account-modal-actions">' + download + release +
+      '<button type="button" class="small-button" data-extra-action="close-update-modal">Позже</button>' +
+      '<button type="button" class="small-button danger" data-extra-action="update-skip">Пропустить версию</button>' +
+      '</div></div></div>';
+  }
+
   function updateStatusNode() {
     return $('#update-status');
   }
@@ -1269,13 +1614,11 @@
 
   async function checkUpdatesAuto() {
     if (!state.settings.autoCheckUpdates) return null;
-    const last = Number(state.settings.lastUpdateCheckAt) || 0;
-    if (Date.now() - last < 24 * 60 * 60 * 1000) return null;
     state.settings.lastUpdateCheckAt = Date.now();
     scheduleSettingsSave();
     const info = await checkUpdates({ silent: true });
     if (info.available && info.version && state.settings.skipVersion !== info.version) {
-      toast('Доступна версия ' + info.version);
+      openUpdateModal(info);
     }
     return info;
   }
@@ -1287,6 +1630,67 @@
   /* ------------------------------------------------------------------ */
 
   function handleAction(action, element) {
+    if (action === 'open-sound') {
+      openSoundModal();
+      return true;
+    }
+    if (action === 'update-download') {
+      const url = state.updateInfo && state.updateInfo.installerUrl;
+      if (url && api.openExternal) api.openExternal(url);
+      return true;
+    }
+    if (action === 'update-release') {
+      const url = state.updateInfo && state.updateInfo.url;
+      if (url && api.openExternal) api.openExternal(url);
+      return true;
+    }
+    if (action === 'update-skip') {
+      if (state.updateInfo && state.updateInfo.version) {
+        state.settings.skipVersion = state.updateInfo.version;
+        scheduleSettingsSave();
+        toast('Версия ' + state.updateInfo.version + ' пропущена');
+      }
+      fadeOutOverlay();
+      return true;
+    }
+    if (action === 'account-login') {
+      if (overlay) overlay.innerHTML = '';
+      if (app.login) app.login();
+      return true;
+    }
+    if (action === 'account-guest') {
+      fadeOutOverlay();
+      if (app.enterGuest) app.enterGuest();
+      return true;
+    }
+    if (action === 'account-logout') {
+      fadeOutOverlay();
+      if (app.logout) app.logout();
+      return true;
+    }
+    if (action === 'account-token') {
+      const input = overlay ? overlay.querySelector('#token-input') : null;
+      const token = input ? input.value.trim() : '';
+      if (!token) {
+        toast('Вставьте токен', true);
+        return true;
+      }
+      api.setToken(token).then((result) => {
+        if (result && result.authed) {
+          state.authed = true;
+          state.user = result.user;
+          state.guest = false;
+          if (app.updateAuthUI) app.updateAuthUI();
+          toast('Токен принят');
+          fadeOutOverlay();
+          if (app.loadHome) app.loadHome();
+          if (state.view === 'settings') renderCurrentView();
+        } else {
+          toast((result && result.error) || 'Токен не подошёл', true);
+        }
+      }).catch(() => toast('Не удалось проверить токен', true));
+      return true;
+    }
     if (action === 'theme-apply') {
       if (app.applyThemePreset(state.settings.themePreset)) toast('Тема применена');
       else toast('Тема не найдена', true);
@@ -1567,25 +1971,47 @@
   /* Полноэкранный плеер: обложка слева, синхронный текст справа        */
   /* ------------------------------------------------------------------ */
 
+  function ensureFsWave() {
+    const host = $('#fs-wave');
+    if (!host || host.childElementCount) return;
+    let html = '';
+    for (let index = 0; index < 44; index += 1) {
+      const height = 18 + Math.round(Math.abs(Math.sin(index * 1.7)) * 72);
+      html += '<i style="--h:' + height + ';--d:' + (index % 12) + '"></i>';
+    }
+    host.innerHTML = html;
+  }
+
+  function updateFullscreenProgress() {
+    const bar = $('#fs-progress');
+    const current = $('#fs-time-current');
+    const total = $('#fs-time-total');
+    const duration = Number(audio.duration) || 0;
+    if (current) current.textContent = formatTime(audio.currentTime * 1000);
+    if (total) total.textContent = formatTime(duration * 1000);
+    if (bar && duration) bar.value = String(Math.round((audio.currentTime / duration) * 1000));
+  }
+
   function renderFullscreen() {
     const host = $('#fullscreen-player');
     if (!host || !state.fullscreenOpen) return;
     const track = state.current;
     const cover = $('#fs-cover');
     if (cover) cover.style.cssText = track ? coverStyle(track.cover) : '';
+    const backdrop = $('#fs-backdrop');
+    if (backdrop) backdrop.style.backgroundImage = track && track.cover ? 'url("' + track.cover + '")' : 'none';
+    ensureFsWave();
     const title = $('#fs-title');
     const artist = $('#fs-artist');
     if (title) title.textContent = track ? track.title : 'Ничего не играет';
     if (artist) artist.textContent = track ? (track.artist || 'Неизвестный исполнитель') : 'Включите трек';
     const play = $('#fs-play');
-    if (play) play.textContent = audio.paused ? '▶' : '❚❚';
+    if (play) play.innerHTML = icon(audio.paused ? 'play' : 'pause');
     const like = $('#fs-like');
     if (like) {
       const liked = track && (state.favorites.has(String(track.id) + ':likes') || state.favorites.has(String(track.id)));
       const label = like.querySelector('span');
       if (label) label.textContent = liked ? 'В любимом' : 'В любимое';
-      const path = like.querySelector('svg path');
-      if (path) path.setAttribute('fill', liked ? 'currentColor' : 'none');
       like.classList.toggle('is-on', Boolean(liked));
     }
     const dislike = $('#fs-dislike');
@@ -1601,8 +2027,9 @@
     const repeat = $('#fs-repeat');
     if (repeat) {
       repeat.classList.toggle('is-on', state.settings.repeat !== 'off');
-      repeat.textContent = state.settings.repeat === 'one' ? '↻¹' : '↻';
+      repeat.innerHTML = icon(state.settings.repeat === 'one' ? 'repeatOne' : 'repeat');
     }
+    updateFullscreenProgress();
   }
 
   function renderLyricsOverlay() {
@@ -1620,6 +2047,7 @@
         '<button type="button" class="fs-lyric-line" data-index="' + index + '" style="--i:' + Math.min(index, 18) + '"' +
         (line.time != null ? ' data-time="' + line.time + '"' : '') + '>' + escapeHtml(line.text) + '</button>').join('')
       : '<p class="fs-lyrics-empty">' + escapeHtml(state.lyricsError || 'Текст появится для текущей песни') + '</p>';
+    delete host.dataset.scrolledActiveIndex;
     armLyricsAutoScroll(host);
     syncLyrics(audio.currentTime * 1000);
   }
@@ -1686,6 +2114,12 @@
     if (fsPrev) fsPrev.addEventListener('click', () => playNext(-1));
     const fsNext = $('#fs-next');
     if (fsNext) fsNext.addEventListener('click', () => playNext(1));
+    const fsProgress = $('#fs-progress');
+    if (fsProgress) fsProgress.addEventListener('input', (event) => {
+      if (!audio.duration) return;
+      audio.currentTime = (Number(event.target.value) / 1000) * audio.duration;
+      updateFullscreenProgress();
+    });
     const fsLike = $('#fs-like');
     if (fsLike) fsLike.addEventListener('click', () => { if (state.current) toggleFavorite(state.current); renderFullscreen(); });
     const fsDislike = $('#fs-dislike');
@@ -1742,6 +2176,10 @@
   };
   state.hooks.afterRender = afterRender;
   state.hooks.settingsExtra = settingsExtra;
+  state.hooks.openSoundModal = openSoundModal;
+  state.hooks.closeSoundModal = closeSoundModal;
+  state.hooks.openAccountModal = openAccountModal;
+  state.hooks.syncEqPresetUI = updateSoundModalState;
   state.hooks.action = handleAction;
   state.hooks.searchDone = searchDone;
   state.hooks.setGraphVolume = setGraphVolume;
@@ -1789,6 +2227,7 @@
   state.hooks.timeupdate = (position) => {
     syncLyrics(position);
     updateWaveBars();
+    if (state.fullscreenOpen) updateFullscreenProgress();
     const now = Date.now();
     if (now - state.lastTogetherSync > 2500) {
       state.lastTogetherSync = now;
@@ -1797,6 +2236,7 @@
   };
 
   state.hooks.appearance = () => {
+    if (state.settings.coverTheme && state.current && !state.coverThemeColors) applyCoverPalette(state.current);
     applyTranslations(document);
     syncEqVisibility();
     if (!paletteAppearanceGuard && state.current && state.current.cover !== lastPaletteCover) {
@@ -1825,8 +2265,22 @@
   overlay.addEventListener('click', (event) => {
     const target = event.target.closest('[data-extra-action]');
     if (!target) return;
+    if (target.dataset.extraAction === 'close-sound-modal') {
+      if (target.classList.contains('modal-backdrop') && event.target !== target) return;
+      closeSoundModal();
+      return;
+    }
+    if (target.dataset.extraAction === 'close-account-modal') {
+      if (target.classList.contains('modal-backdrop') && event.target !== target) return;
+      fadeOutOverlay();
+      return;
+    }
+    if (target.dataset.extraAction === 'close-update-modal') {
+      if (target.classList.contains('modal-backdrop') && event.target !== target) return;
+      fadeOutOverlay();
+      return;
+    }
     if (target.dataset.extraAction === 'close-overlay') {
-      // Закрываем только по клику непосредственно на подложку, не по кнопкам внутри модалки.
       if (event.target !== target || !target.classList.contains('modal-backdrop')) return;
       if (target.querySelector('[data-device-modal]')) {
         if (api.cancelDeviceLogin) api.cancelDeviceLogin().catch(() => {});
@@ -1834,10 +2288,41 @@
         if (status) status.textContent = 'Отмена…';
         return;
       }
-      overlay.innerHTML = '';
+      fadeOutOverlay();
       return;
     }
     handleAction(target.dataset.extraAction, target);
+  });
+
+  overlay.addEventListener('click', (event) => {
+    const preset = event.target.closest('[data-eq-preset]');
+    if (preset) {
+      const key = preset.dataset.eqPreset;
+      state.settings.equalizerPreset = key;
+      state.settings.equalizerBands = (EQ_PRESETS[key] || EQ_PRESETS.flat).slice();
+      if (state.hooks.syncEqualizerSliders) state.hooks.syncEqualizerSliders();
+      updateSoundModalState();
+      if (state.hooks.applyEqualizerSettings) state.hooks.applyEqualizerSettings();
+      if (state.hooks.saveSettingsSoon) state.hooks.saveSettingsSoon();
+      return;
+    }
+    const power = event.target.closest('[data-eq-power]');
+    if (power) {
+      state.settings.equalizerEnabled = !state.settings.equalizerEnabled;
+      updateSoundModalState();
+      if (state.hooks.applyEqualizerSettings) state.hooks.applyEqualizerSettings();
+      if (state.hooks.saveSettingsSoon) state.hooks.saveSettingsSoon();
+      return;
+    }
+    const reset = event.target.closest('[data-eq-reset]');
+    if (reset) {
+      state.settings.equalizerPreset = 'flat';
+      state.settings.equalizerBands = EQ_PRESETS.flat.slice();
+      if (state.hooks.syncEqualizerSliders) state.hooks.syncEqualizerSliders();
+      updateSoundModalState();
+      if (state.hooks.applyEqualizerSettings) state.hooks.applyEqualizerSettings();
+      if (state.hooks.saveSettingsSoon) state.hooks.saveSettingsSoon();
+    }
   });
 
   view.addEventListener('input', (event) => {
@@ -1905,11 +2390,6 @@
     button.style.display = layout.eq === false ? 'none' : '';
   }
 
-  const eqButton = $('#player-eq');
-  if (eqButton) eqButton.addEventListener('click', () => {
-    switchView('settings');
-    handleAction('settings-jump', { dataset: { category: 'audio' } });
-  });
   syncEqVisibility();
 
   if (api.reportError) {

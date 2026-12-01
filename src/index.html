@@ -12,6 +12,9 @@
     <div class="startup-orbit"></div>
     <div class="startup-ww">ww</div>
     <div class="startup-logo"><img src="assets/logo.png" alt="meoWWave"></div>
+    <div class="startup-logo-glow"></div>
+    <div class="startup-bubble" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="startup-wave" aria-hidden="true"></div>
     <div class="startup-title">meoWWave</div>
     <div class="startup-subtitle">музыка в твоей волне</div>
     <div class="startup-progress"><i></i></div>
@@ -21,21 +24,6 @@
   <div id="wallpaper-shade" aria-hidden="true"></div>
 
   <div class="app-shell">
-    <header class="titlebar">
-      <div class="titlebar-drag"></div>
-      <div class="window-controls">
-        <button type="button" class="win-btn" data-win="min" aria-label="Свернуть">
-          <svg viewBox="0 0 12 12"><path d="M2 6h8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
-        </button>
-        <button type="button" class="win-btn" data-win="max" aria-label="Развернуть">
-          <svg viewBox="0 0 12 12"><rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>
-        </button>
-        <button type="button" class="win-btn win-close" data-win="close" aria-label="Закрыть">
-          <svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
-        </button>
-      </div>
-    </header>
-
     <div class="app-body">
       <aside class="sidebar">
         <div class="side-brand">
@@ -50,27 +38,27 @@
 
         <nav class="nav">
           <button type="button" class="nav-item is-active" data-view="home">
-            <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M4 11.4 12 4l8 7.4V20a1 1 0 0 1-1 1h-4.6v-5.6H9.6V21H5a1 1 0 0 1-1-1v-8.6Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg></span>
+            <span class="nav-icon"><svg data-icon="home" viewBox="0 0 24 24"></svg></span>
             <span>Моя волна</span>
           </button>
           <button type="button" class="nav-item" data-view="search">
-            <span class="nav-icon"><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+            <span class="nav-icon"><svg data-icon="search" viewBox="0 0 24 24"></svg></span>
             <span>Поиск</span>
           </button>
           <button type="button" class="nav-item" data-view="likes">
-            <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M12 20s-7.4-4.6-7.4-10.2A4.2 4.2 0 0 1 12 7.2a4.2 4.2 0 0 1 7.4 2.6C19.4 15.4 12 20 12 20Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg></span>
+            <span class="nav-icon"><svg data-icon="heart" viewBox="0 0 24 24"></svg></span>
             <span>Любимое</span>
           </button>
           <button type="button" class="nav-item" data-view="library">
-            <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M5 5h4v14H5zM11 5h4v14h-4zM17.5 8.5l3 10-2 .6-3-10z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></span>
+            <span class="nav-icon"><svg data-icon="library" viewBox="0 0 24 24"></svg></span>
             <span>Коллекция</span>
           </button>
           <button type="button" class="nav-item" data-view="together">
-            <span class="nav-icon"><svg viewBox="0 0 24 24"><circle cx="8" cy="9" r="3" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="17" cy="10" r="2.4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 19c.6-3 2.5-4.5 5-4.5s4.4 1.5 5 4.5M15 15.2c2.4-.4 4.2 1 4.8 3.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span>
+            <span class="nav-icon"><svg data-icon="together" viewBox="0 0 24 24"></svg></span>
             <span>Вместе</span>
           </button>
           <button type="button" class="nav-item" data-view="settings">
-            <span class="nav-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.1" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M19.4 13.4a7.8 7.8 0 0 0 0-2.8l2-1.5-2-3.4-2.3.9a7.5 7.5 0 0 0-2.4-1.4L14.3 3h-4.6l-.4 2.2A7.5 7.5 0 0 0 6.9 6.6l-2.3-.9-2 3.4 2 1.5a7.8 7.8 0 0 0 0 2.8l-2 1.5 2 3.4 2.3-.9a7.5 7.5 0 0 0 2.4 1.4l.4 2.2h4.6l.4-2.2a7.5 7.5 0 0 0 2.4-1.4l2.3.9 2-3.4-2-1.5Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg></span>
+            <span class="nav-icon"><svg data-icon="settings" viewBox="0 0 24 24"></svg></span>
             <span>Настройки</span>
           </button>
         </nav>
@@ -81,7 +69,7 @@
           <div class="side-card-kicker">Сейчас играет</div>
           <div class="side-card-title" id="side-now-title">Тишина</div>
           <div class="side-card-text" id="side-now-artist">Выбери трек — и здесь появится настроение</div>
-          <div class="wave-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="wave-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
         </div>
 
         <button type="button" class="profile-card" id="profile-card">
@@ -95,17 +83,28 @@
       </aside>
 
       <main class="main">
+        <header class="titlebar">
+          <div class="titlebar-drag"></div>
+          <div class="window-controls">
+            <button type="button" class="win-btn" data-win="min" aria-label="Свернуть">
+              <svg data-icon="minimize" viewBox="0 0 24 24"></svg>
+            </button>
+            <button type="button" class="win-btn" data-win="max" aria-label="Развернуть">
+              <svg data-icon="maximize" viewBox="0 0 24 24"></svg>
+            </button>
+            <button type="button" class="win-btn win-close" data-win="close" aria-label="Закрыть">
+              <svg data-icon="close" viewBox="0 0 24 24"></svg>
+            </button>
+          </div>
+        </header>
         <header class="topbar">
           <label class="search-box">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            <svg data-icon="search" viewBox="0 0 24 24"></svg>
             <input id="search-input" type="search" autocomplete="off" placeholder="Найти трек, исполнителя или настроение">
             <kbd>Ctrl K</kbd>
           </label>
           <button type="button" class="login-pill" id="login-button">Код</button>
           <button type="button" class="login-pill ghost" id="guest-button" data-action="guest">Слушать как гость</button>
-          <button type="button" class="round-button" id="top-settings" aria-label="Настройки">
-            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.1" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M19.4 13.4a7.8 7.8 0 0 0 0-2.8l2-1.5-2-3.4-2.3.9a7.5 7.5 0 0 0-2.4-1.4L14.3 3h-4.6l-.4 2.2A7.5 7.5 0 0 0 6.9 6.6l-2.3-.9-2 3.4 2 1.5a7.8 7.8 0 0 0 0 2.8l-2 1.5 2 3.4 2.3-.9a7.5 7.5 0 0 0 2.4 1.4l.4 2.2h4.6l.4-2.2a7.5 7.5 0 0 0 2.4-1.4l2.3.9 2-3.4-2-1.5Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
-          </button>
         </header>
 
         <section id="view" class="view" aria-live="polite"></section>
@@ -115,41 +114,39 @@
     <footer class="player" id="player">
       <div class="player-track">
         <div class="player-cover" id="player-cover">
-          <svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="7" cy="18" r="2.2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="17" cy="16" r="2.2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+          <svg data-icon="note" viewBox="0 0 24 24"></svg>
         </div>
         <div class="player-meta">
           <strong id="player-title">Ничего не играет</strong>
           <span id="player-artist">Включи первый трек</span>
         </div>
-        <span class="player-actions" id="player-actions-track">
-          <button type="button" class="mini-button action-like" data-player-action="like" aria-label="В любимое" title="В любимое">
-            <svg viewBox="0 0 24 24"><path d="M12 20s-7.4-4.6-7.4-10.2A4.2 4.2 0 0 1 12 7.2a4.2 4.2 0 0 1 7.4 2.6C19.4 15.4 12 20 12 20Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
-          </button>
-          <button type="button" class="mini-button action-dislike" data-player-action="dislike" aria-label="Не нравится" title="Не нравится">
-            <svg viewBox="0 0 24 24"><path d="M12 20s-7.4-4.6-7.4-10.2A4.2 4.2 0 0 1 12 7.2c1 0 1.9.3 2.7.9M19.4 9.8C19.2 15.4 12 20 12 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M4 20 20 4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-          </button>
-        </span>
       </div>
 
       <div class="player-center">
         <div class="player-controls">
           <span class="player-actions" id="player-actions-left"></span>
+          <button type="button" class="mini-button action-dislike" id="dislike-button" data-player-action="dislike" aria-label="Не нравится" title="Не нравится">
+            <svg data-icon="dislike" viewBox="0 0 24 24"></svg>
+          </button>
           <button type="button" class="mini-button toggle-button" id="shuffle-button" aria-label="Перемешать" title="Перемешивание">
-            <svg viewBox="0 0 24 24"><path d="M17 4h3v3M20 4l-5 5M4 7h3.5c2 0 3 1.4 4.5 3.4L15 14c1.2 1.6 2.3 3 4.5 3H20m0-3 2 3-2 3M4 17h3.5c1.4 0 2.4-.8 3.4-2M20 4l-5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg data-icon="shuffle" viewBox="0 0 24 24"></svg>
           </button>
           <button type="button" class="mini-button" id="prev-button" aria-label="Предыдущий">
-            <svg viewBox="0 0 24 24"><path d="M20 5.8 11 12l9 6.2V5.8ZM10 5.8 1 12l9 6.2V5.8Z" fill="currentColor"/></svg>
+            <svg data-icon="prev" viewBox="0 0 24 24"></svg>
           </button>
           <button type="button" class="play-button" id="play-button" aria-label="Играть">
-            <svg class="icon-play" viewBox="0 0 24 24"><path d="m9 5 11 7-11 7V5Z" fill="currentColor"/></svg>
-            <svg class="icon-pause" viewBox="0 0 24 24"><path d="M8 5h3v14H8zM14 5h3v14h-3z" fill="currentColor"/></svg>
+            <svg data-icon="play" class="icon-play" viewBox="0 0 24 24"></svg>
+            <svg data-icon="pause" class="icon-pause" viewBox="0 0 24 24"></svg>
           </button>
           <button type="button" class="mini-button" id="next-button" aria-label="Следующий">
-            <svg viewBox="0 0 24 24"><path d="M4 5.8 13 12l-9 6.2V5.8ZM14 5.8 23 12l-9 6.2V5.8Z" fill="currentColor"/></svg>
+            <svg data-icon="next" viewBox="0 0 24 24"></svg>
           </button>
           <button type="button" class="mini-button repeat-button" id="repeat-button" aria-label="Повтор" title="Повтор">
-            <svg viewBox="0 0 24 24"><path d="M17 3l3 3-3 3M20 6H8a4 4 0 0 0-4 4v2M7 21l-3-3 3-3M4 18h12a4 4 0 0 0 4-4v-2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg data-icon="repeat" viewBox="0 0 24 24"></svg>
             <span id="repeat-badge"></span>
+          </button>
+          <button type="button" class="mini-button action-like" data-player-action="like" aria-label="В любимое" title="В любимое">
+            <svg data-icon="like" viewBox="0 0 24 24"></svg>
           </button>
           <span class="player-actions" id="player-actions-controls"></span>
         </div>
@@ -163,21 +160,13 @@
       <div class="player-right">
         <span class="player-actions" id="player-actions-right"></span>
         <button type="button" class="mini-button" id="player-eq" aria-label="Эквалайзер" title="Эквалайзер">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M3 6h6M15 6h6M3 12h2M11 12h10M3 18h12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
-            <circle cx="12" cy="6" r="2" fill="none" stroke="currentColor" stroke-width="1.7"/>
-            <circle cx="8" cy="12" r="2" fill="none" stroke="currentColor" stroke-width="1.7"/>
-            <circle cx="18" cy="18" r="2" fill="none" stroke="currentColor" stroke-width="1.7"/>
-          </svg>
-        </button>
-        <button type="button" class="mini-button" id="expand-player" aria-label="Плеер на весь экран" title="Плеер на весь экран">
-          <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <svg data-icon="eq" viewBox="0 0 24 24"></svg>
         </button>
         <button type="button" class="mini-button" id="download-current" aria-label="Скачать трек">
-          <svg viewBox="0 0 24 24"><path d="M12 4v10m0 0 3.6-3.6M12 14l-3.6-3.6M5 19h14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <svg data-icon="download" viewBox="0 0 24 24"></svg>
         </button>
         <div class="volume-wrap">
-          <svg viewBox="0 0 24 24"><path d="M5 10v4h3l4 3V7l-4 3H5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M16 9.2a4 4 0 0 1 0 5.6M18.4 6.8a7.2 7.2 0 0 1 0 10.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          <svg data-icon="volume" viewBox="0 0 24 24"></svg>
           <input id="volume" type="range" min="0" max="100" value="82" aria-label="Громкость">
         </div>
       </div>
@@ -185,30 +174,37 @@
   </div>
 
   <div id="fullscreen-player" class="fullscreen-player" aria-hidden="true">
-    <button type="button" class="fs-close" id="fs-close" aria-label="Закрыть полноэкранный плеер">✕</button>
+    <div class="fs-backdrop" id="fs-backdrop" aria-hidden="true"></div>
+    <button type="button" class="fs-close" id="fs-close" aria-label="Закрыть полноэкранный плеер"><svg data-icon="close" viewBox="0 0 24 24"></svg></button>
     <div class="fs-body">
       <section class="fs-stage">
+        <div class="fs-wave" id="fs-wave" aria-hidden="true"></div>
         <div class="fs-cover" id="fs-cover"></div>
         <div class="fs-trackinfo">
           <div class="fs-eyebrow">Сейчас играет</div>
           <div class="fs-title" id="fs-title">Ничего не играет</div>
           <div class="fs-artist" id="fs-artist">Включите трек</div>
         </div>
+        <div class="fs-progress-row">
+          <span id="fs-time-current">0:00</span>
+          <input id="fs-progress" type="range" min="0" max="1000" value="0" aria-label="Позиция трека">
+          <span id="fs-time-total">0:00</span>
+        </div>
         <div class="fs-controls">
-          <button type="button" id="fs-shuffle" aria-label="Перемешивание">⇄</button>
-          <button type="button" id="fs-prev" aria-label="Предыдущий"><svg viewBox="0 0 24 24"><path d="M20 5.8 11 12l9 6.2V5.8ZM10 5.8 1 12l9 6.2V5.8Z" fill="currentColor"/></svg></button>
-          <button type="button" id="fs-play" class="fs-play" aria-label="Играть">▶</button>
-          <button type="button" id="fs-next" aria-label="Следующий"><svg viewBox="0 0 24 24"><path d="M4 5.8 13 12l-9 6.2V5.8ZM14 5.8 23 12l-9 6.2V5.8Z" fill="currentColor"/></svg></button>
-          <button type="button" id="fs-repeat" aria-label="Повтор">↻</button>
+          <button type="button" id="fs-shuffle" aria-label="Перемешивание"><svg data-icon="shuffle" viewBox="0 0 24 24"></svg></button>
+          <button type="button" id="fs-prev" aria-label="Предыдущий"><svg data-icon="prev" viewBox="0 0 24 24"></svg></button>
+          <button type="button" id="fs-play" class="fs-play" aria-label="Играть"><svg data-icon="play" viewBox="0 0 24 24"></svg></button>
+          <button type="button" id="fs-next" aria-label="Следующий"><svg data-icon="next" viewBox="0 0 24 24"></svg></button>
+          <button type="button" id="fs-repeat" aria-label="Повтор"><svg data-icon="repeat" viewBox="0 0 24 24"></svg></button>
         </div>
         <div class="fs-actions">
           <button type="button" id="fs-dislike" aria-label="Не нравится">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.4-4.6-7.4-10.2A4.2 4.2 0 0 1 12 7.2c1 0 1.9.3 2.7.9M19.4 9.8C19.2 15.4 12 20 12 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M4 20 20 4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            <svg data-icon="dislike" viewBox="0 0 24 24"></svg>
             <span>Не нравится</span>
           </button>
           <button type="button" id="fs-text" class="fs-text-button">Текст песни</button>
           <button type="button" id="fs-like" aria-label="В любимое">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.4-4.6-7.4-10.2A4.2 4.2 0 0 1 12 7.2a4.2 4.2 0 0 1 7.4 2.6C19.4 15.4 12 20 12 20Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+            <svg data-icon="like" viewBox="0 0 24 24"></svg>
             <span>В любимое</span>
           </button>
         </div>

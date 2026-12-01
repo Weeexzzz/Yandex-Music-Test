@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('volna', {
   getBootstrap: () => invoke('volna:get-bootstrap'),
   getSettings: () => invoke('volna:get-settings'),
   setSettings: (patch) => invoke('volna:set-settings', patch),
+  setSettingsSync: (patch) => { try { return ipcRenderer.sendSync('volna:set-settings-sync', patch); } catch (_) { return false; } },
   pickFolder: () => invoke('volna:pick-folder'),
   openFolder: () => invoke('volna:open-folder'),
   openPath: (target) => invoke('volna:open-path', target),

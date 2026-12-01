@@ -94,7 +94,7 @@
   };
 
   const SETTINGS_CATEGORIES = [
-    ['account', 'Аккаунт'], ['appearance', 'Оформление'], ['player', 'Плеер'], ['audio', 'Звук'],
+    ['appearance', 'Оформление'], ['player', 'Плеер'],
     ['library', 'Библиотека'], ['text', 'Текст'], ['system', 'Система'],
   ];
 
@@ -126,8 +126,10 @@
       wallpaperBlur: 0,
       wallpaperOpacity: 100,
       startupAnimation: true,
-      glassOpacity: 0.52,
+      startupSound: true,
+      glassOpacity: 0.9,
       glassBlur: 24,
+      sidebarBlur: 24,
       glassTint: '#0d0d0d',
       accent: '#ffffff',
       theme: 'dark',
@@ -135,7 +137,7 @@
       themePreset: 'mono',
       themePresets: {},
       themeColors: Object.assign({}, DEFAULT_THEME_COLORS),
-      coverTheme: true,
+      coverTheme: false,
       animations: true,
       thinScrollbars: false,
       uiScale: 100,
@@ -177,7 +179,7 @@
       autoCheckUpdates: true,
       lastUpdateCheckAt: 0,
       skipVersion: '',
-      version: '1.0.0',
+      version: '1.2.1',
       volume: 82,
       shuffle: false,
       repeat: 'off',
@@ -319,20 +321,69 @@
     return;
   }
 
+  const ICON_PATHS = {
+    play: '<path d="M8 5.3c0-1 1.1-1.6 1.9-1.1l10 6.7c.8.5.8 1.7 0 2.2l-10 6.7c-.8.5-1.9-.1-1.9-1.1V5.3Z" fill="currentColor" stroke="none"/>',
+    pause: '<rect x="7.3" y="5" width="3.4" height="14" rx="1.7" fill="currentColor" stroke="none"/><rect x="13.3" y="5" width="3.4" height="14" rx="1.7" fill="currentColor" stroke="none"/>',
+    prev: '<rect x="5" y="5" width="2.7" height="14" rx="1.35" fill="currentColor" stroke="none"/><path d="M19 5.7c0-.8-.9-1.3-1.6-.9l-8.1 5.4c-.6.4-.6 1.3 0 1.7l8.1 5.4c.7.4 1.6-.1 1.6-.9V5.7Z" fill="currentColor" stroke="none"/>',
+    next: '<rect x="16.3" y="5" width="2.7" height="14" rx="1.35" fill="currentColor" stroke="none"/><path d="M5 5.7c0-.8.9-1.3 1.6-.9l8.1 5.4c.6.4.6 1.3 0 1.7l-8.1 5.4c-.7.4-1.6-.1-1.6-.9V5.7Z" fill="currentColor" stroke="none"/>',
+    download: '<path d="M12 4v11m0 0 4-4m-4 4-4-4M4 19h16"/>',
+    heart: '<path d="M12 20.6S3.8 15.6 3.8 9.8A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8.2 2.8c0 5.8-8.2 10.8-8.2 10.8Z" fill="currentColor" stroke="none"/>',
+    heartFill: '<path d="M12 20.6S3.8 15.6 3.8 9.8A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8.2 2.8c0 5.8-8.2 10.8-8.2 10.8Z" fill="currentColor" stroke="none"/>',
+    folder: '<path d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7Z"/>',
+    more: '<circle cx="5.5" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.7" fill="currentColor" stroke="none"/>',
+    search: '<circle cx="11" cy="11" r="6.2"/><path d="m15.6 15.6 4.4 4.4"/>',
+    note: '<path d="M9 17.5V6.4l10-2v11.2"/><circle cx="6.8" cy="17.6" r="2.2"/><circle cx="16.8" cy="15.6" r="2.2"/>',
+    logout: '<path d="M10 5H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h4M14 8l4 4-4 4M18 12H9"/>',
+    shuffle: '<path d="M3.5 6.6h2.9c2.1 0 3.7 1 4.8 2.7l2.7 4c1.1 1.7 2.7 2.7 4.8 2.7H20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M3.5 17.4h2.9c2.1 0 3.7-1 4.8-2.7l2.7-4c1.1-1.7 2.7-2.7 4.8-2.7H20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M17.6 4.1 21.6 6.6l-4 2.5V4.1Z" fill="currentColor"/><path d="M17.6 14.9 21.6 17.4l-4 2.5v-5Z" fill="currentColor"/>',
+    repeat: '<path d="M17 5H8.5A4.5 4.5 0 0 0 4 9.5V10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M7 19h8.5a4.5 4.5 0 0 0 4.5-4.5V14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M14.6 2.6 18 5l-3.4 2.4V2.6Z" fill="currentColor"/><path d="M9.4 16.6 6 19l3.4 2.4v-4.8Z" fill="currentColor"/>',
+    repeatOne: '<path d="M17 5H8.5A4.5 4.5 0 0 0 4 9.5V10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M7 19h8.5a4.5 4.5 0 0 0 4.5-4.5V14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M14.6 2.6 18 5l-3.4 2.4V2.6Z" fill="currentColor"/><path d="M9.4 16.6 6 19l3.4 2.4v-4.8Z" fill="currentColor"/><path d="M11 11.6l1.4-1v4.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+    dislike: '<defs><mask id="meo-broken"><rect width="24" height="24" fill="#fff"/><path d="M13.4 5.4 11.1 10l2.4 2.6-2 3.4 2 4.2" stroke="#000" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></mask></defs><path d="M12 20.6S3.8 15.6 3.8 9.8A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8.2 2.8c0 5.8-8.2 10.8-8.2 10.8Z" fill="currentColor" mask="url(#meo-broken)"/>',
+    like: '<path d="M12 20.4S4.3 15.7 4.3 9.9A4.4 4.4 0 0 1 12 7.1a4.4 4.4 0 0 1 7.7 2.8c0 5.8-7.7 10.5-7.7 10.5Z"/>',
+    volume: '<path d="M4 10v4h3l4 3.2V6.8L7 10H4Z"/><path d="M15 9.4a3.6 3.6 0 0 1 0 5.2M17.6 6.8a7.4 7.4 0 0 1 0 10.4"/>',
+    mute: '<path d="M4 10v4h3l4 3.2V6.8L7 10H4Z"/><path d="M15.5 9.5l5 5M20.5 9.5l-5 5"/>',
+    speaker: '<path d="M4 10v4h3l4 3.2V6.8L7 10H4Z"/>',
+    eq: '<path d="M6 4v16M12 4v16M18 4v16"/><circle cx="6" cy="9" r="2" fill="currentColor" stroke="none"/><circle cx="12" cy="15" r="2" fill="currentColor" stroke="none"/><circle cx="18" cy="10" r="2" fill="currentColor" stroke="none"/>',
+    list: '<circle cx="4.6" cy="7" r="1.3" fill="currentColor" stroke="none"/><circle cx="4.6" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="4.6" cy="17" r="1.3" fill="currentColor" stroke="none"/><path d="M8.5 7H20M8.5 12H20M8.5 17h8"/>',
+    queue: '<path d="M4 6h12M4 10h12M4 14h7"/><path d="M19 7v8"/><circle cx="16.8" cy="16.5" r="2.2"/>',
+    share: '<circle cx="6" cy="12" r="2.4"/><circle cx="17.5" cy="6" r="2.4"/><circle cx="17.5" cy="18" r="2.4"/><path d="m8.2 10.8 7.1-3.6M8.2 13.2l7.1 3.6"/>',
+    bookmark: '<path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4.2L6 20V5a1 1 0 0 1 1-1Z"/>',
+    cast: '<path d="M4 7a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-6"/><path d="M4 12a6 6 0 0 1 6 6M4 16a2 2 0 0 1 2 2"/><circle cx="5" cy="19" r="1" fill="currentColor" stroke="none"/>',
+    settings: '<circle cx="12" cy="12" r="3.2"/><path d="M19.4 13.4a7.8 7.8 0 0 0 0-2.8l2-1.5-2-3.4-2.3.9a7.5 7.5 0 0 0-2.4-1.4L14.3 3h-4.6l-.4 2.2a7.5 7.5 0 0 0-2.4 1.4l-2.3-.9-2 3.4 2 1.5a7.8 7.8 0 0 0 0 2.8l-2 1.5 2 3.4 2.3-.9a7.5 7.5 0 0 0 2.4 1.4l.4 2.2h4.6l.4-2.2a7.5 7.5 0 0 0 2.4-1.4l2.3.9 2-3.4-2-1.5Z"/>',
+    close: '<path d="M6 6l12 12M18 6 6 18"/>',
+    minimize: '<path d="M5 12h14"/>',
+    maximize: '<rect x="5" y="5" width="14" height="14" rx="2.4"/>',
+    chevronRight: '<path d="m9.5 5.5 6.5 6.5-6.5 6.5"/>',
+    chevronLeft: '<path d="M14.5 5.5 8 12l6.5 6.5"/>',
+    home: '<path d="M4 11.2 12 4l8 7.2V20a1 1 0 0 1-1 1h-4.4v-5.6H9.4V21H5a1 1 0 0 1-1-1v-8.8Z"/>',
+    together: '<circle cx="12" cy="12" r="2.2"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2"/>',
+    library: '<path d="M5 4.5h3v15H5zM10.2 4.5h3v15h-3zM16.4 7.6l2.6 11-2.9.7-2.6-11z"/>',
+    bell: '<path d="M6 9.5a6 6 0 0 1 12 0c0 5 1.8 5.8 1.8 5.8H4.2S6 14.5 6 9.5Z"/><path d="M10 19a2 2 0 0 0 4 0"/>',
+    history: '<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4 4.5V8h3.5"/><path d="M12 8v4.3l3 1.8"/>',
+    trash: '<path d="M4.5 7h15M9.5 7V4.8h5V7M7 7l.9 13h8.2L17 7M10.2 10.5v6M13.8 10.5v6"/>',
+    mic: '<path d="M12 4a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V7a3 3 0 0 1 3-3Z"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    expand: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+    thumbsUp: '<path d="M8 10.6V20h6.9a2 2 0 0 0 2-1.7l1.1-6A2 2 0 0 0 16 10h-3.2l.9-4.1A1.8 1.8 0 0 0 12 3.9l-4 6.7Z" fill="currentColor" stroke="none"/><rect x="4.1" y="10.6" width="3" height="9.4" rx="1.4" fill="currentColor" stroke="none"/>',
+    thumbsDown: '<path d="M8 13.4V4h6.9a2 2 0 0 1 2 1.7l1.1 6a2 2 0 0 1-2 2.3h-3.2l.9 4.1a1.8 1.8 0 0 1-1.7 2l-4-6.7Z" fill="currentColor" stroke="none"/><rect x="4.1" y="4" width="3" height="9.4" rx="1.4" fill="currentColor" stroke="none"/>',
+  };
+
   function icon(name) {
-    const icons = {
-      play: '<svg viewBox="0 0 24 24"><path d="m9 5 11 7-11 7V5Z" fill="currentColor"/></svg>',
-      pause: '<svg viewBox="0 0 24 24"><path d="M8 5h3v14H8zM14 5h3v14h-3z" fill="currentColor"/></svg>',
-      download: '<svg viewBox="0 0 24 24"><path d="M12 4v10m0 0 3.6-3.6M12 14l-3.6-3.6M5 19h14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-      heart: '<svg viewBox="0 0 24 24"><path d="M12 20s-7.4-4.6-7.4-10.2A4.2 4.2 0 0 1 12 7.2a4.2 4.2 0 0 1 7.4 2.6C19.4 15.4 12 20 12 20Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>',
-      heartFill: '<svg viewBox="0 0 24 24"><path d="M12 20s-7.4-4.6-7.4-10.2A4.2 4.2 0 0 1 12 7.2a4.2 4.2 0 0 1 7.4 2.6C19.4 15.4 12 20 12 20Z" fill="currentColor"/></svg>',
-      folder: '<svg viewBox="0 0 24 24"><path d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>',
-      more: '<svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="18" cy="12" r="1.4" fill="currentColor"/></svg>',
-      search: '<svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
-      note: '<svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="7" cy="18" r="2.2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="17" cy="16" r="2.2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>',
-      logout: '<svg viewBox="0 0 24 24"><path d="M10 5H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h4M14 8l4 4-4 4M18 12H9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    };
-    return icons[name] || '';
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      (ICON_PATHS[name] || ICON_PATHS.note) + '</svg>';
+  }
+
+  function hydrateIcons(root) {
+    $$('svg[data-icon]', root || document).forEach((node) => {
+      const name = node.getAttribute('data-icon');
+      if (!ICON_PATHS[name]) return;
+      node.setAttribute('viewBox', '0 0 24 24');
+      node.setAttribute('fill', 'none');
+      node.setAttribute('stroke', 'currentColor');
+      node.setAttribute('stroke-width', node.getAttribute('data-stroke') || '2');
+      node.setAttribute('stroke-linecap', 'round');
+      node.setAttribute('stroke-linejoin', 'round');
+      node.innerHTML = ICON_PATHS[name];
+    });
   }
 
   function initials(name) {
@@ -358,6 +409,21 @@
   function isFavorite(track) {
     const id = track && String(track.id);
     return Boolean(id && (state.favorites.has(id) || state.favorites.has(id + ':likes')));
+  }
+
+  function syncServerLikes(tracks) {
+    const list = Array.isArray(tracks) ? tracks : [];
+    let changed = false;
+    for (const track of list) {
+      const id = track && String(track.id || track.trackId || '');
+      if (!id) continue;
+      if (!state.favorites.has(id) && !state.favorites.has(id + ':likes')) {
+        state.favorites.add(id + ':likes');
+        changed = true;
+      }
+    }
+    if (changed) saveFavorites();
+    return changed;
   }
 
   function isDisliked(track) {
@@ -504,7 +570,7 @@
   function applyAppearance() {
     const root = document.documentElement;
     const s = state.settings;
-    const opacity = Math.min(1, Math.max(0.15, Number(s.glassOpacity) || 0.52));
+    const opacity = Math.min(1, Math.max(0, Number.isFinite(Number(s.glassOpacity)) ? Number(s.glassOpacity) : 0.9));
     const blur = Math.min(48, Math.max(0, Number(s.glassBlur) || 0));
     const tint = colorToRgb(s.glassTint, '20, 18, 28');
     const colors = Object.assign({}, DEFAULT_THEME_COLORS, s.themeColors || {});
@@ -521,6 +587,8 @@
 
     root.style.setProperty('--glass-opacity', String(opacity));
     root.style.setProperty('--glass-blur', blur + 'px');
+    const sidebarBlur = Math.min(48, Math.max(0, Number(s.sidebarBlur == null ? 24 : s.sidebarBlur) || 0));
+    root.style.setProperty('--sidebar-blur', sidebarBlur + 'px');
     root.style.setProperty('--glass-tint', tint);
     root.style.setProperty('--accent', accent);
     root.style.setProperty('--accent-rgb', accentRgb);
@@ -546,25 +614,38 @@
     const muted = contrastRatio(mutedRgb, bgRgb) >= 2.6 ? requestedMuted : 'rgba(' + safeTextRgb + ', 0.68)';
     const faint = 'rgba(' + safeTextRgb + ', 0.48)';
     const isDarkInk = safeTextRgb === '11, 9, 17';
-    const materialRgb = colorToRgb(colors.surfaceAlt || colors.player || colors.backgroundAlt || colors.surface || tint, tint);
-    const lightMaterial = relativeLuminance(materialRgb) > 0.58;
-    const chromeAlpha = Math.min(0.78, Math.max(0.30, opacity * 0.82));
-    const panelAlpha = Math.min(0.88, Math.max(0.44, opacity * 0.92 + 0.08));
-    const playerAlpha = Math.min(0.90, Math.max(0.52, opacity + 0.10));
-    const fieldAlpha = Math.min(0.62, Math.max(0.22, opacity * 0.60 + 0.06));
-    const modalAlpha = Math.min(0.96, Math.max(0.78, opacity + 0.28));
+    const shellTopRgb = colorToRgb(colors.backgroundAlt || colors.background || tint, tint);
+    const shellBaseRgb = colorToRgb(colors.background || colors.backgroundAlt || tint, tint);
+    const panelRgb = colorToRgb(colors.surface || colors.surfaceAlt || tint, tint);
+    const strongRgb = colorToRgb(colors.surfaceAlt || colors.surface || tint, tint);
+    const playerRgb = colorToRgb(colors.player || colors.surfaceAlt || tint, tint);
+    const materialRgb = strongRgb;
+    const lightMaterial = relativeLuminance(panelRgb) > 0.58;
+    /* Плотность поверхностей масштабируется ползунком 0–100 %.
+       Нижняя граница оставляет текст на читаемой подложке даже
+       при максимальной прозрачности. */
+    const shellAlpha = Math.min(0.995, 0.46 + opacity * 0.53);
+    const chromeAlpha = Math.min(0.98, 0.38 + opacity * 0.60);
+    const panelAlpha = Math.min(0.985, 0.52 + opacity * 0.46);
+    const strongAlpha = Math.min(0.99, 0.60 + opacity * 0.39);
+    const playerAlpha = Math.min(0.99, 0.58 + opacity * 0.41);
+    const fieldAlpha = Math.min(0.42, 0.14 + opacity * 0.24);
+    const modalAlpha = Math.min(0.995, 0.86 + opacity * 0.13);
     root.style.setProperty('--material-tint', materialRgb);
-    root.style.setProperty('--material-chrome', 'rgba(' + materialRgb + ', ' + chromeAlpha.toFixed(3) + ')');
-    root.style.setProperty('--material-panel', 'rgba(' + materialRgb + ', ' + panelAlpha.toFixed(3) + ')');
-    root.style.setProperty('--material-player', 'rgba(' + materialRgb + ', ' + playerAlpha.toFixed(3) + ')');
-    root.style.setProperty('--material-field', 'rgba(' + materialRgb + ', ' + fieldAlpha.toFixed(3) + ')');
-    root.style.setProperty('--material-modal', 'rgba(' + materialRgb + ', ' + modalAlpha.toFixed(3) + ')');
+    root.style.setProperty('--material-shell', 'rgba(' + shellBaseRgb + ', ' + shellAlpha.toFixed(3) + ')');
+    root.style.setProperty('--material-shell-top', 'rgba(' + shellTopRgb + ', ' + Math.min(1, shellAlpha + 0.01).toFixed(3) + ')');
+    root.style.setProperty('--material-chrome', 'rgba(' + shellTopRgb + ', ' + chromeAlpha.toFixed(3) + ')');
+    root.style.setProperty('--material-panel', 'rgba(' + panelRgb + ', ' + panelAlpha.toFixed(3) + ')');
+    root.style.setProperty('--material-panel-strong', 'rgba(' + strongRgb + ', ' + strongAlpha.toFixed(3) + ')');
+    root.style.setProperty('--material-player', 'rgba(' + playerRgb + ', ' + playerAlpha.toFixed(3) + ')');
+    root.style.setProperty('--material-field', 'rgba(' + panelRgb + ', ' + fieldAlpha.toFixed(3) + ')');
+    root.style.setProperty('--material-modal', 'rgba(' + strongRgb + ', ' + modalAlpha.toFixed(3) + ')');
     root.style.setProperty('--material-hairline', 'rgba(' + safeTextRgb + ', ' + (lightMaterial ? 0.12 : 0.14) + ')');
     root.style.setProperty('--material-highlight', 'rgba(255, 255, 255, ' + (lightMaterial ? 0.62 : 0.09) + ')');
     root.style.setProperty('--material-shadow', '0 16px 44px rgba(0, 0, 0, ' + (lightMaterial ? 0.14 : 0.30) + ')');
     root.style.setProperty('--control-hover', 'rgba(' + safeTextRgb + ', 0.08)');
     root.style.setProperty('--control-pressed', 'rgba(' + safeTextRgb + ', 0.14)');
-    root.style.setProperty('--control-border', 'rgba(' + safeTextRgb + ', 0.11)');
+    root.style.setProperty('--control-border', 'rgba(' + safeTextRgb + ', 0.19)');
     root.style.setProperty('--color-text', safeTextColor);
     root.style.setProperty('--color-text-muted', muted);
     root.style.setProperty('--color-bg', colors.background || '#0b0911');
@@ -637,21 +718,8 @@
         $$(selector).forEach((node) => { node.style.display = visible ? '' : 'none'; });
       });
 
-    const actionHosts = {
-      track: $('#player-actions-track'),
-      controls: $('#player-actions-controls'),
-      right: $('#player-actions-right'),
-      left: $('#player-actions-left'),
-    };
-    const actions = $$('[data-player-action]');
-    // Старый режим «по краям» больше не используется: лайк всегда в центре.
-    const placement = s.actionPlacement === 'split' ? 'controls' : s.actionPlacement;
-    const target = actionHosts[placement] || actionHosts.controls;
-    if (target) {
-      const order = ['dislike', 'like'];
-      actions.sort((a, b) => order.indexOf(a.dataset.playerAction) - order.indexOf(b.dataset.playerAction));
-      actions.forEach((button) => target.appendChild(button));
-    }
+    // Лайк живёт в центральных кнопках рядом с повтором.
+    $('#dislike-button').style.display = (layout.dislike !== false) ? '' : 'none';
 
     const fit = ['cover', 'contain', 'stretch', 'tile', 'custom'].includes(s.wallpaperFit) ? s.wallpaperFit : 'cover';
     const wallpaperSize = fit === 'stretch' ? '100% 100%'
@@ -672,7 +740,10 @@
     root.style.setProperty('--wallpaper-opacity', String(Math.min(1, Math.max(0.1, Number(s.wallpaperOpacity) / 100 || 1))));
 
     const shade = $('#wallpaper-shade');
-    if (shade) shade.style.opacity = String(Math.min(1, Math.max(0, Number(s.wallpaperDim) / 100 || 0.38)));
+    if (shade) shade.style.opacity = '0';
+    const dimRaw = s.wallpaperDim == null ? 38 : Number(s.wallpaperDim);
+    const dim = Number.isFinite(dimRaw) ? Math.min(100, Math.max(0, dimRaw)) : 38;
+    root.style.setProperty('--wallpaper-dim', String(dim / 100));
 
     paintRanges(document);
     if (state.hooks.appearance) state.hooks.appearance(s);
@@ -690,9 +761,14 @@
     state.settings.themePreset = id;
     state.settings.themeColors = colors;
     state.settings.accent = colors.accent;
+    state.settings.coverTheme = false;
     applyAppearance();
     scheduleSettingsSave();
-    if (state.view === 'settings') renderSettings();
+    if (state.view === 'settings') {
+      const top = view.scrollTop;
+      renderSettings();
+      view.scrollTop = top;
+    }
     return true;
   }
 
@@ -902,6 +978,7 @@
     state.current = state.queue[state.queueIndex] || saved.current;
     updatePlayer(state.current);
     syncCurrentRow(false);
+    if (state.settings.coverTheme && state.hooks.coverPalette) state.hooks.coverPalette(state.current);
     const position = Math.max(0, Number(saved.position) || 0);
     try {
       const source = await resolveAudioSource(state.current);
@@ -1009,15 +1086,33 @@
     if (state.hooks.setEqualizer) state.hooks.setEqualizer(Boolean(state.settings.equalizerEnabled), bands);
   }
 
+  function equalizerScope() {
+    const host = $('#overlay-host');
+    if (host && host.querySelector('.sound-modal')) return host;
+    return view;
+  }
+
   function syncEqualizerSliders() {
+    const scope = equalizerScope();
     const bands = Array.isArray(state.settings.equalizerBands) ? state.settings.equalizerBands : EQ_PRESETS.flat;
     bands.forEach((value, index) => {
-      const slider = view.querySelector('[data-eq-band="' + index + '"]');
-      if (slider) slider.value = String(value);
-      const label = view.querySelector('[data-eq-value="' + index + '"]');
+      const slider = scope.querySelector('[data-eq-band="' + index + '"]');
+      if (slider) {
+        slider.value = String(value);
+        const min = Number(slider.min || -12);
+        const max = Number(slider.max || 12);
+        const percent = max === min ? 0 : ((Number(value) - min) / (max - min)) * 100;
+        slider.style.setProperty('--fill', Math.max(0, Math.min(100, percent)) + '%');
+      }
+      const label = scope.querySelector('[data-eq-value="' + index + '"]');
       if (label) label.textContent = (value > 0 ? '+' : '') + value + ' dB';
     });
+    if (state.hooks.syncEqPresetUI) state.hooks.syncEqPresetUI();
   }
+
+  state.hooks.applyEqualizerSettings = applyEqualizerSettings;
+  state.hooks.syncEqualizerSliders = syncEqualizerSliders;
+  state.hooks.saveSettingsSoon = scheduleSettingsSave;
 
   function notifyTrack(playing) {
     if (state.hooks.trackChange) state.hooks.trackChange(state.current, playing);
@@ -1212,7 +1307,8 @@
 
   function startCrossfade() {
     if (state.crossfading || !audio.duration) return;
-    const duration = Math.min(Number(state.settings.crossfade) || 0, audio.duration / 2);
+    if (state.settings.repeat === 'one') return;
+    const duration = Math.min(Number(state.settings.crossfade) || 0, audio.duration / 2, audio.duration - audio.currentTime);
     if (duration <= 0 || duration <= 0.4) return;
     const index = nextTrackIndex(1, 'ended');
     if (index < 0) return;
@@ -1267,6 +1363,7 @@
           audio.play().then(() => {
             audioNext.pause();
             audioNext.removeAttribute('src');
+            audioNext.volume = 0;
             state.audioNextReadyId = null;
             setOutputVolume(from);
 
@@ -1289,7 +1386,7 @@
         else {
           audio.addEventListener('canplay', finish, { once: true });
           audio.addEventListener('loadedmetadata', finish, { once: true });
-          setTimeout(() => { if (state.crossfading) finish(); }, 4000);
+          setTimeout(() => { if (state.crossfading && !swapped) abort(); }, 4000);
         }
       }, 60);
     };
@@ -1444,6 +1541,71 @@
     return state.myWave;
   }
 
+  function trackSourceLabel() {
+    const current = state.current;
+    if (!current) return '';
+    const id = String(current.id);
+    if (state.myWave.some((track) => String(track.id) === id)) return 'из вашей волны';
+    if (state.likes.some((track) => String(track.id) === id)) return 'из любимого';
+    if (state.searchResults.some((track) => String(track.id) === id)) return 'из поиска';
+    if (state.downloads.some((file) => id.indexOf(String(file.id || '')) >= 0)) return 'скачанный трек';
+    return 'из вашей волны';
+  }
+
+  function renderNowPlayingBlock() {
+    const current = state.current;
+    if (!current) return '';
+    const sourceLabel = trackSourceLabel();
+    return '<div class="wave-now-playing">' +
+      '<div class="wave-now-cover" style="' + coverStyle(current.cover) + '"><span class="wave-now-equalizer">' +
+      Array.from({ length: 5 }).map((_, index) => '<i style="animation-delay:' + (index * 90) + 'ms"></i>').join('') +
+      '</span></div>' +
+      '<div class="wave-now-copy">' +
+      '<div class="wave-now-label">Сейчас играет</div>' +
+      '<div class="wave-now-title">' + escapeHtml(current.title) + '</div>' +
+      '<div class="wave-now-artist">' + escapeHtml(current.artist || '') + ' · ' + sourceLabel + '</div>' +
+      '</div>' +
+      '<div class="wave-now-actions">' +
+      '<button type="button" class="icon-button" data-action="play" data-track-id="' + escapeAttr(current.id) + '" data-list="wave" aria-label="Пауза">' + icon(!audio.paused ? 'pause' : 'play') + '</button>' +
+      '<button type="button" class="icon-button' + (isFavorite(current) ? ' is-active' : '') + '" data-action="like" data-track-id="' + escapeAttr(current.id) + '" data-list="wave" aria-label="В любимое">' + (isFavorite(current) ? icon('heartFill') : icon('heart')) + '</button>' +
+      '</div></div>';
+  }
+
+  function renderWaveMenu() {
+    return '<div class="wave-menu-wrap">' +
+      '<button type="button" class="ghost-button wave-menu-button" data-action="wave-menu" aria-haspopup="true" aria-expanded="false">' + icon('more') + '<span>Моя волна</span>' + icon('chevronRight') + '</button>' +
+      '<div class="wave-menu" hidden>' +
+      '<button type="button" class="wave-menu-item" data-action="refresh-wave">' + icon('history') + ' Обновить волну</button>' +
+      '<button type="button" class="wave-menu-item" data-action="more-wave">' + icon('plus') + ' Продолжить волну</button>' +
+      '<button type="button" class="wave-menu-item" data-action="wave-shuffle">' + icon('shuffle') + (state.settings.shuffle ? ' Перемешивание вкл.' : ' Перемешать волну') + '</button>' +
+      '</div></div>';
+  }
+
+  function toggleWaveMenu() {
+    const wrap = $('.wave-menu-wrap');
+    if (!wrap) return;
+    const menu = wrap.querySelector('.wave-menu');
+    if (!menu) return;
+    const open = menu.hidden;
+    closeWaveMenu();
+    if (open) {
+      menu.hidden = false;
+      wrap.classList.add('is-open');
+      const button = wrap.querySelector('.wave-menu-button');
+      if (button) button.setAttribute('aria-expanded', 'true');
+    }
+  }
+
+  function closeWaveMenu() {
+    const wrap = $('.wave-menu-wrap');
+    if (!wrap) return;
+    const menu = wrap.querySelector('.wave-menu');
+    if (menu) menu.hidden = true;
+    wrap.classList.remove('is-open');
+    const button = wrap.querySelector('.wave-menu-button');
+    if (button) button.setAttribute('aria-expanded', 'false');
+  }
+
   function findTrack(id, listName) {
     const list = listName ? listForName(listName) : [].concat(
       state.myWave, state.likes, state.searchResults, state.queue,
@@ -1469,7 +1631,9 @@
       (state.loadingHome ? 'Подбираю треки…' : tracks.length + ' треков · ' + (state.guest ? 'гостевой режим, превью треков' : 'рекомендации и вся ваша музыка')) + '</p></div>' +
       '<div class="action-row" style="margin-top:0">' +
       (tracks.length ? '<button type="button" class="primary-button" data-action="play" data-track-id="' + escapeAttr(tracks[0].id) + '" data-list="wave">' + icon('play') + ' Слушать волну</button>' : '') +
+      renderWaveMenu() +
       '</div></div>' +
+      (state.current ? renderNowPlayingBlock() : '') +
       (visible.length ? '<div class="track-list">' + visible.map((track, index) => trackRow(track, index, 'wave')).join('') + '</div>' :
         emptyState({ icon: icon('note'), title: 'meoWWave пока пуст', text: 'Попробуйте обновить приложение или поискать музыку вручную.' })) +
       (remaining > 0 ? '<div class="list-more"><button type="button" class="small-button" data-action="show-more-wave">Показать ещё ' + Math.min(100, remaining) + ' из ' + remaining + '</button></div>' : '') +
@@ -1583,42 +1747,15 @@
       (hint ? '<div class="setting-hint">' + hint + '</div>' : '') + '</div>' +
       '<input type="checkbox" class="switch" data-setting="' + key + '"' + (s[key] !== false ? ' checked' : '') + '></div>';
 
-    view.innerHTML = '<div class="section-head"><div><div class="eyebrow">Настройки</div><h1 class="page-title">Сделай по-своему</h1><p class="page-subtitle">Стекло, обои, звук и аккаунт — всё в одном месте.</p></div></div>' +
+    view.innerHTML = '<div class="section-head"><div><div class="eyebrow">Настройки</div><h1 class="page-title">Сделай по-своему</h1><p class="page-subtitle">Стекло, обои и звук — всё в одном месте.</p></div></div>' +
       listNote + '<div class="settings-layout"><div class="settings-content"><div class="settings-grid">' +
 
-      panel('account', 'Аккаунт', (state.authed && user
-        ? '<div class="account-card" style="margin-top:14px"><div class="account-avatar" style="' + (user.avatar ? 'background-image:url(\'' + escapeAttr(user.avatar) + '\')' : '') + '">' + (user.avatar ? '' : escapeHtml(initials(user.name))) + '</div><div><div class="account-name">' + escapeHtml(user.name) + (user.plus ? '<span class="plus-badge">PLUS</span>' : '') + '</div><div class="account-login">@' + escapeHtml(user.login || 'yandex') + '</div></div><div style="margin-left:auto"><button type="button" class="small-button danger" data-action="logout">' + icon('logout') + ' Выйти</button></div></div>'
-        : '<p class="panel-text">' + (state.guest
-          ? 'Вы слушаете как гость: доступны поиск, радио и превью треков. Введите код, чтобы получить полные композиции и библиотеку.'
-          : 'Введите код — как на другом устройстве — или включите гостевой режим.') + '</p>' +
-          '<div class="action-row"><button type="button" class="small-button" data-action="login">Код</button>' +
-          '<button type="button" class="small-button" data-action="guest">' + (state.guest ? 'Выйти из гостя' : 'Слушать как гость') + '</button></div>' +
-          '<div class="token-row"><input id="token-input" type="password" placeholder="Или вставьте OAuth-токен" autocomplete="off"><button type="button" class="small-button" data-action="set-token">Применить</button></div>'), true) +
-
-      panel('appearance', 'Обои', '<p class="panel-text">Своя картинка за стеклянными панелями. Настройте растяжение, положение и масштаб прямо здесь.</p>' +
+      panel('appearance', 'Обои и стекло', '<p class="panel-text">Своя картинка за панелями и плотность стекла.</p>' +
         '<div class="wallpaper-preview" id="wallpaper-preview" style="' + wallpaperStyle + '"><span>' + (s.wallpaperPath ? escapeHtml(s.wallpaperPath.split(/[\\/]/).pop()) : 'Стандартный градиент') + '</span></div>' +
         '<div class="action-row"><button type="button" class="small-button" data-action="pick-wallpaper">Выбрать</button><button type="button" class="small-button danger" data-action="clear-wallpaper">Убрать</button></div>' +
-        selectRow('Заполнение', 'wallpaperFit', [
-          ['cover', 'Заполнить'], ['custom', 'Свой масштаб'], ['contain', 'Вписать'],
-          ['stretch', 'Растянуть'], ['tile', 'Плиткой'],
-        ].map(([value, label]) => '<option value="' + value + '"' + ((s.wallpaperFit || 'cover') === value ? ' selected' : '') + '>' + label + '</option>').join('')) +
-        selectRow('Положение', 'wallpaperPosition', [
-          ['center', 'Центр'], ['top', 'Сверху'], ['bottom', 'Снизу'], ['left', 'Слева'], ['right', 'Справа'], ['custom', 'Произвольно'],
-        ].map(([value, label]) => '<option value="' + value + '"' + ((s.wallpaperPosition || 'center') === value ? ' selected' : '') + '>' + label + '</option>').join('')) +
-        textSlider('Положение X', 'wallpaperPositionX', 0, 100, Number(s.wallpaperPositionX) || 0, '%') +
-        textSlider('Положение Y', 'wallpaperPositionY', 0, 100, Number(s.wallpaperPositionY) || 0, '%') +
-        textSlider('Масштаб', 'wallpaperScale', 20, 400, Number(s.wallpaperScale) || 100, '%') +
-        textSlider('Масштаб X', 'wallpaperScaleX', 20, 400, Number(s.wallpaperScaleX == null ? s.wallpaperScale : s.wallpaperScaleX) || 100, '%') +
-        textSlider('Масштаб Y', 'wallpaperScaleY', 20, 400, Number(s.wallpaperScaleY == null ? s.wallpaperScale : s.wallpaperScaleY) || 100, '%') +
-        textSlider('Размытие', 'wallpaperBlur', 0, 40, Number(s.wallpaperBlur) || 0, 'px') +
-        textSlider('Прозрачность', 'wallpaperOpacity', 10, 100, Number(s.wallpaperOpacity) || 100, '%') +
-        toggleRow('Плитка', 'wallpaperRepeat')) +
-
-      panel('appearance', 'Стекло', '<p class="panel-text">Мягкие панели, размытие и оттенок.</p>' +
-        settingSlider('Прозрачность', 'glassOpacity', 20, 92, Math.round(Number(s.glassOpacity) * 100), '%') +
-        settingSlider('Размытие', 'glassBlur', 0, 48, Number(s.glassBlur), 'px') +
-        colorRow('Оттенок стекла', 'Цвет подложки панелей', 'glassTint', s.glassTint || '#14121c') +
-        colorRow('Акцент', 'Кнопки и активные элементы', 'accent', s.accent || '#a9a4ff')) +
+        textSlider('Прозрачность', 'glassOpacity', 0, 100, Math.round((1 - Math.min(1, Math.max(0, s.glassOpacity == null || !Number.isFinite(Number(s.glassOpacity)) ? 0.9 : Number(s.glassOpacity)))) * 100), '%') +
+        textSlider('Размытие', 'glassBlur', 0, 48, Math.min(48, Math.max(0, s.glassBlur == null || !Number.isFinite(Number(s.glassBlur)) ? 24 : Number(s.glassBlur))), 'px') +
+        textSlider('Размытие сайдбара', 'sidebarBlur', 0, 48, Number(s.sidebarBlur == null ? 24 : s.sidebarBlur) || 0, 'px')) +
 
       panel('text', 'Текст приложения', '<p class="panel-text">Цвет, шрифт, градиент и свечение всех надписей.</p>' +
         colorRow('Цвет текста', 'Основной цвет надписей', 'textColor', s.textColor || '#f8f4f7') +
@@ -1632,11 +1769,6 @@
         textSlider('Жирность', 'textWeight', 300, 900, Number(s.textWeight) || 600, '') +
         textSlider('Межбуквенный интервал', 'textLetterSpacing', -2, 8, Number(s.textLetterSpacing) || 0, 'px') +
         textSlider('Интервал строк', 'textLineHeight', 80, 180, Number(s.textLineHeight) || 100, '%') +
-        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Градиент текста</div><div class="setting-hint">Для заголовков и текста песни</div></div>' +
-        '<input type="checkbox" class="switch" data-setting="textGradient"' + (s.textGradient ? ' checked' : '') + '></div>' +
-        colorRow('Градиент: начало', 'Первый цвет', 'textGradientFrom', s.textGradientFrom || '#ffffff') +
-        colorRow('Градиент: конец', 'Второй цвет', 'textGradientTo', s.textGradientTo || '#a9a4ff') +
-        textSlider('Угол градиента', 'textGradientAngle', 0, 360, Number(s.textGradientAngle) || 120, '°') +
         textSlider('Тень', 'textShadow', 0, 24, Number(s.textShadow) || 0, 'px') +
         textSlider('Свечение', 'textGlow', 0, 40, Number(s.textGlow) || 0, 'px') +
         '<div class="action-row"><button type="button" class="small-button" data-extra-action="text-reset">Сбросить текст</button></div>') +
@@ -1646,21 +1778,12 @@
         '<div class="action-row"><button type="button" class="small-button" data-extra-action="language-pick">Выбрать файл</button>' +
         '<button type="button" class="small-button danger" data-extra-action="language-clear">Вернуть русский</button></div>', true) +
 
-      panel('player', 'Кнопки плеера', '<p class="panel-text">Лайк и дизлайк можно переместить в любую часть плеера.</p>' +
-        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Расположение</div></div>' +
-        '<select class="select" data-setting="actionPlacement">' +
-        '<option value="split"' + (!s.actionPlacement || s.actionPlacement === 'split' ? ' selected' : '') + '>По краям кнопок</option>' +
-        '<option value="track"' + (s.actionPlacement === 'track' ? ' selected' : '') + '>У обложки</option>' +
-        '<option value="controls"' + (s.actionPlacement === 'controls' ? ' selected' : '') + '>Среди кнопок</option>' +
-        '<option value="right"' + (s.actionPlacement === 'right' ? ' selected' : '') + '>Справа</option></select></div>') +
-
-      panel('library', 'Загрузки', '<p class="panel-text">Куда сохранять треки и в каком качестве.</p>' +
-        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Качество</div><div class="setting-hint">Для скачивания и воспроизведения</div></div><select class="select" data-setting="quality"><option value="lossless"' + ((s.quality || 'hq') === 'lossless' ? ' selected' : '') + '>Максимальное</option><option value="hq"' + ((s.quality || 'hq') === 'hq' ? ' selected' : '') + '>Высокое</option><option value="nq"' + (s.quality === 'nq' ? ' selected' : '') + '>Обычное</option></select></div>' +
+      panel('library', 'Загрузки', '<p class="panel-text">Куда сохранять треки. Качество и обработка звука — в окне «Звук и эквалайзер» на плеере.</p>' +
         '<div class="setting-row" style="align-items:flex-start"><div class="setting-copy"><div class="setting-name">Папка</div><div class="setting-hint" style="word-break:break-all">' + escapeHtml(s.downloadFolder || state.downloadsFolder || 'meoWWave в Загрузках') + '</div></div><div class="action-row" style="margin-top:0"><button type="button" class="small-button" data-action="pick-folder">Изменить</button><button type="button" class="small-button" data-action="open-folder">Открыть</button></div></div>') +
 
       panel('system', 'О приложении', '<p class="panel-text">meoWWave — отдельный десктопный плеер. Он не изменяет и не запускает установленную Яндекс Музыку. Для доступа к каталогу используется ваш аккаунт Яндекса.</p>' +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Разработчик</div><div class="setting-hint">weeexzzz</div></div><span class="setting-value">standalone</span></div>' +
-        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Версия</div><div class="setting-hint">meoWWave ' + escapeHtml(state.version || '1.0.1') + '</div></div><span class="setting-value">v' + escapeHtml(state.version || '1.0.1') + '</span></div>' +
+        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Версия</div><div class="setting-hint">meoWWave ' + escapeHtml(state.version || '1.2.1') + '</div></div><span class="setting-value">v' + escapeHtml(state.version || '1.2.1') + '</span></div>' +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Обновления</div><div class="setting-hint">Проверить GitHub Release</div></div><div class="action-row" style="margin-top:0"><button type="button" class="small-button" data-extra-action="check-updates">Проверить</button></div></div>' +
         '<div id="update-status" class="update-status"></div>', true) +
       (state.hooks.settingsExtra ? state.hooks.settingsExtra() : '') + '</div></div>' +
@@ -1669,6 +1792,42 @@
         '" data-extra-action="settings-jump" data-category="' + key + '">' + label + '</button>').join('') +
       '</aside></div>';
     applySettingsCategory();
+    state.settingsSpyCategory = '';
+    queueSettingsSpy(true);
+  }
+
+  function measureSettingsSpy() {
+    const headings = $$('.settings-group-title[data-settings-group]', view);
+    const viewTop = view.getBoundingClientRect().top - view.scrollTop;
+    state.settingsSpyOffsets = headings.map((heading) => ({
+      key: heading.dataset.settingsGroup,
+      top: heading.getBoundingClientRect().top - viewTop,
+    }));
+  }
+
+  function updateSettingsIndexFromScroll() {
+    if (state.view !== 'settings') return;
+    const buttons = $$('.settings-index-button', view);
+    const offsets = state.settingsSpyOffsets;
+    if (!buttons.length || !offsets || !offsets.length) return;
+    const line = view.scrollTop + 96;
+    let active = offsets[0].key;
+    offsets.forEach((item) => {
+      if (item.top <= line) active = item.key;
+    });
+    if (state.settingsSpyCategory === active) return;
+    state.settingsSpyCategory = active;
+    buttons.forEach((button) => button.classList.toggle('is-active', button.dataset.category === active));
+  }
+
+  function queueSettingsSpy(remeasure) {
+    if (remeasure) state.settingsSpyOffsets = null;
+    if (state.settingsSpyFrame) return;
+    state.settingsSpyFrame = requestAnimationFrame(() => {
+      state.settingsSpyFrame = 0;
+      if (!state.settingsSpyOffsets) measureSettingsSpy();
+      updateSettingsIndexFromScroll();
+    });
   }
 
   function applySettingsCategory() {
@@ -1697,7 +1856,9 @@
   }
 
   function settingSlider(name, key, min, max, value, suffix) {
-    const hint = suffix === '%' ? 'Насыщенность подложки' : 'Сила размытия фона';
+    const hint = key === 'glassOpacity'
+      ? '0% — плотнее, 100% — прозрачнее'
+      : suffix === '%' ? 'Насыщенность подложки' : 'Сила размытия фона';
     return '<div class="setting-row"><div class="setting-copy"><div class="setting-name">' + escapeHtml(name) + '</div><div class="setting-hint">' + escapeHtml(hint) + '</div></div>' +
       '<div class="setting-control"><input class="slider" type="range" min="' + min + '" max="' + max + '" value="' + escapeAttr(value) + '" data-setting="' + key + '"><span class="setting-value" data-value-for="' + key + '">' + escapeHtml(value) + suffix + '</span></div></div>';
   }
@@ -1838,9 +1999,11 @@
       const result = await api.getLikes();
       state.likes = result.ok ? result.tracks : [];
       if (!result.ok && result.error) toast(result.error, true);
+      if (result.ok) syncServerLikes(result.tracks);
     } catch (_) {}
     state.loadingLikes = false;
-    if (state.view === 'likes') renderLikes();
+    renderCurrentView();
+    if (state.current) updatePlayer(state.current);
   }
 
   async function performSearch(query) {
@@ -1880,7 +2043,17 @@
 
   function closeDeviceModal(dismiss) {
     const host = $('#overlay-host');
-    if (host) host.innerHTML = '';
+    if (host) {
+      const backdrop = host.querySelector('.modal-backdrop');
+      if (backdrop && !backdrop.classList.contains('is-closing')) {
+        backdrop.classList.add('is-closing');
+        setTimeout(() => {
+          if (host.contains(backdrop)) host.innerHTML = '';
+        }, 180);
+      } else if (!backdrop) {
+        host.innerHTML = '';
+      }
+    }
     state.deviceLoginInfo = null;
     state.deviceLoginActive = false;
     if (dismiss !== false) state.deviceLoginDismissed = true;
@@ -2037,8 +2210,40 @@
     if (action === 'likes') { switchView('likes'); return; }
     if (action === 'show-more-wave') { state.waveVisible += 100; renderHome(); return; }
     if (action === 'show-more-likes') { state.likesVisible += 100; renderLikes(); return; }
-    if (action === 'refresh-wave') { loadHome(); return; }
-    if (action === 'more-wave') { loadMoreWave(); return; }
+    if (action === 'refresh-wave') { closeWaveMenu(); loadHome(); return; }
+    if (action === 'more-wave') { closeWaveMenu(); loadMoreWave(); return; }
+    if (action === 'wave-shuffle') {
+      closeWaveMenu();
+      const enabled = !state.settings.shuffle;
+      state.settings.shuffle = enabled;
+      updatePlaybackButtons();
+      scheduleSettingsSave();
+      if (enabled && state.queue.length > 1) {
+        const current = state.current;
+        const rest = state.queue.filter((track) => String(track.id) !== String(current && current.id));
+        for (let i = rest.length - 1; i > 0; i -= 1) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const temp = rest[i]; rest[i] = rest[j]; rest[j] = temp;
+        }
+        state.queue = current ? [current].concat(rest) : rest;
+        state.queueIndex = current ? 0 : 0;
+        syncCurrentRow(false);
+      } else if (!enabled) {
+        const current = state.current;
+        const original = state.queueSource.length ? state.queueSource : state.queue;
+        const index = original.findIndex((track) => String(track.id) === String(current && current.id));
+        state.queue = original;
+        state.queueIndex = index >= 0 ? index : 0;
+        syncCurrentRow(false);
+      }
+      if (state.view === 'home') renderHome();
+      toast(enabled ? 'Перемешивание включено' : 'Перемешивание выключено');
+      return;
+    }
+    if (action === 'wave-menu') {
+      toggleWaveMenu();
+      return;
+    }
     if (action === 'focus-search') { searchInput.focus(); return; }
     if (action === 'play') {
       const track = findTrack(element.dataset.trackId, element.dataset.list);
@@ -2165,12 +2370,32 @@
     }, 180);
   }
 
+  /* Сброс темы после перезапуска случался, когда окно закрывали раньше,
+     чем срабатывал таймер сохранения. Пишем настройки синхронно на выходе. */
+  function flushSettings() {
+    clearTimeout(state.saveTimer);
+    state.saveTimer = 0;
+    try {
+      if (api.setSettingsSync) api.setSettingsSync(state.settings);
+      else api.setSettings(state.settings).catch(() => {});
+    } catch (_) {}
+  }
+
   function bindEvents() {
     window.addEventListener('beforeunload', flushStats);
-    document.addEventListener('visibilitychange', () => { if (document.hidden) flushStats(); });
+    window.addEventListener('beforeunload', flushSettings);
+    window.addEventListener('pagehide', flushSettings);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { flushStats(); flushSettings(); } });
+    document.addEventListener('click', (event) => {
+      if (event.target.closest && !event.target.closest('.wave-menu-wrap')) closeWaveMenu();
+    });
     $$('.nav-item').forEach((item) => item.addEventListener('click', () => switchView(item.dataset.view)));
-    $('#top-settings').addEventListener('click', () => switchView('settings'));
-    $('#profile-card').addEventListener('click', () => switchView('settings'));
+    const topSettings = $('#top-settings');
+    if (topSettings) topSettings.addEventListener('click', () => switchView('settings'));
+    $('#profile-card').addEventListener('click', () => {
+      if (state.hooks.openAccountModal) state.hooks.openAccountModal();
+      else switchView('settings');
+    });
     $('#login-button').addEventListener('click', login);
     const guestButton = $('#guest-button');
     if (guestButton) guestButton.addEventListener('click', enterGuest);
@@ -2220,11 +2445,10 @@
     });
     $('#next-button').addEventListener('click', () => playNext(1));
     $('#prev-button').addEventListener('click', () => playNext(-1));
-    $$('[data-player-action]').forEach((button) => button.addEventListener('click', () => {
-      if (!state.current) return;
-      if (button.dataset.playerAction === 'like') toggleFavorite(state.current);
-      else toggleDislike(state.current);
-    }));
+    var likeBtn = document.querySelector('[data-player-action="like"]');
+    if (likeBtn) likeBtn.addEventListener('click', () => { if (state.current) toggleFavorite(state.current); });
+    var dislikeBtn = $('#dislike-button');
+    if (dislikeBtn) dislikeBtn.addEventListener('click', () => { if (state.current) toggleDislike(state.current); });
     $('#download-current').addEventListener('click', () => downloadTrack(state.current));
     if ($('#shuffle-button')) $('#shuffle-button').addEventListener('click', () => {
       const enabled = !state.settings.shuffle;
@@ -2247,7 +2471,6 @@
       state.settings.shuffle = enabled;
       updatePlaybackButtons();
       scheduleSettingsSave();
-      toast(enabled ? 'Перемешивание включено' : 'Перемешивание выключено');
     });
     if ($('#repeat-button')) $('#repeat-button').addEventListener('click', () => {
       const modes = ['off', 'all', 'one'];
@@ -2255,8 +2478,9 @@
       state.settings.repeat = modes[(index + 1) % modes.length];
       updatePlaybackButtons();
       scheduleSettingsSave();
-      toast({ off: 'Повтор выключен', all: 'Повтор очереди', one: 'Повтор трека' }[state.settings.repeat]);
     });
+    var playerEqBtn = $('#player-eq');
+    if (playerEqBtn) playerEqBtn.addEventListener('click', () => { if (state.hooks.openSoundModal) state.hooks.openSoundModal(); });
     if ($('#player-cover')) $('#player-cover').addEventListener('click', () => {
       if (state.hooks.openFullscreen) state.hooks.openFullscreen();
     });
@@ -2298,7 +2522,7 @@
         const remaining = audio.duration - audio.currentTime;
         const trim = Math.min(Number(state.settings.trimSilence) || 0, audio.duration / 4);
         const fade = Math.min(Number(state.settings.crossfade) || 0, audio.duration / 2);
-        if (fade > 0.4 && remaining <= fade) startCrossfade();
+        if (fade > 0.4 && remaining <= fade + 0.25) startCrossfade();
         else if (trim > 0 && remaining <= trim && state.settings.repeat !== 'one') playNext(1, 'ended');
       }
       if (state.hooks.timeupdate) state.hooks.timeupdate(audio.currentTime * 1000);
@@ -2351,9 +2575,13 @@
       event.preventDefault();
       onAction(target.dataset.action, target);
     });
+    view.addEventListener('scroll', () => queueSettingsSpy(false), { passive: true });
+    window.addEventListener('resize', () => {
+      if (state.view === 'settings') queueSettingsSpy(true);
+    });
 
     function settingValue(key, value, input) {
-      if (key === 'glassOpacity') return value / 100;
+      if (key === 'glassOpacity') return 1 - Number(value) / 100;
       if (input && input.type === 'checkbox') return Boolean(input.checked);
       if (key === 'speed') return value / 100;
       return value;
@@ -2373,19 +2601,62 @@
       return String(value);
     }
 
-    view.addEventListener('input', (event) => {
+    /* Значения по умолчанию: к ним ползунок притягивается рядом с ними. */
+    const SLIDER_DEFAULTS = {
+      uiScale: 100, cornerRadius: 28, textFontSize: 100, textWeight: 600,
+      textLetterSpacing: 0, textLineHeight: 100, textGradientAngle: 120,
+      textShadow: 0, textGlow: 0,
+      wallpaperScale: 100, wallpaperScaleX: 100, wallpaperScaleY: 100,
+      wallpaperPositionX: 50, wallpaperPositionY: 50,
+      wallpaperBlur: 0, wallpaperOpacity: 100, wallpaperDim: 38,
+      glassOpacity: 10, glassBlur: 24,
+      speed: 100, crossfade: 0, trimSilence: 0, sleepMinutes: 0,
+    };
+
+    function magneticRangeValue(key, input, value) {
+      const min = Number(input.min || 0);
+      const max = Number(input.max || 100);
+      const step = Number(input.step) || 1;
+      let next = Math.round(value / step) * step;
+      const fallback = SLIDER_DEFAULTS[key];
+      if (fallback != null) {
+        const zone = -1;
+        if (Math.abs(next - fallback) <= zone) next = fallback;
+      }
+      return Math.max(min, Math.min(max, next));
+    }
+
+    function markMagnet(input) {
+      input.classList.add('is-magnet');
+      clearTimeout(input._magnetTimer);
+      input._magnetTimer = setTimeout(() => input.classList.remove('is-magnet'), 180);
+    }
+
+    let appearanceFrame = 0;
+    function applyAppearanceSoon() {
+      if (appearanceFrame) return;
+      appearanceFrame = requestAnimationFrame(() => {
+        appearanceFrame = 0;
+        applyAppearance();
+      });
+    }
+
+    function settingsInputHandler(event, container) {
       const target = event.target;
       const colorGroup = target.dataset.colorGroup;
       if (colorGroup && target.dataset.colorKey) {
         const colorKey = target.dataset.colorKey;
-        const alphaInput = view.querySelector('[data-color-alpha="' + colorKey + '"]');
+        const alphaInput = container.querySelector('[data-color-alpha="' + colorKey + '"]');
         const alpha = alphaInput ? Number(alphaInput.value) / 100 : 1;
         const value = target.type === 'color' ? hexToRgba(target.value, alpha) : target.value;
         state.settings[colorGroup] = Object.assign({}, state.settings[colorGroup] || {}, {
           [colorKey]: value,
         });
+        state.settings.coverTheme = false;
+        const coverToggle = container.querySelector('[data-setting="coverTheme"]');
+        if (coverToggle) coverToggle.checked = false;
         if (alphaInput) {
-          const label = view.querySelector('[data-color-hex="' + colorKey + '"]');
+          const label = container.querySelector('[data-color-hex="' + colorKey + '"]');
           if (label) label.textContent = value;
         }
         applyAppearance();
@@ -2394,12 +2665,12 @@
       }
       if (target.dataset.colorAlpha) {
         const colorKey = target.dataset.colorAlpha;
-        const picker = view.querySelector('[data-color-group="themeColors"][data-color-key="' + colorKey + '"]');
+        const picker = container.querySelector('[data-color-group="themeColors"][data-color-key="' + colorKey + '"]');
         const hex = picker ? picker.value : '#ffffff';
         state.settings.themeColors = Object.assign({}, state.settings.themeColors || {}, {
           [colorKey]: hexToRgba(hex, Number(target.value) / 100),
         });
-        const label = view.querySelector('[data-color-hex="' + colorKey + '"]');
+        const label = container.querySelector('[data-color-hex="' + colorKey + '"]');
         if (label) label.textContent = state.settings.themeColors[colorKey];
         applyAppearance();
         scheduleSettingsSave();
@@ -2408,10 +2679,22 @@
       if (target.dataset.eqBand != null) {
         const index = Number(target.dataset.eqBand);
         const bands = Array.isArray(state.settings.equalizerBands) ? state.settings.equalizerBands.slice() : EQ_PRESETS.flat.slice();
-        bands[index] = Number(target.value) || 0;
+        let bandValue = Number(target.value) || 0;
+        if (Math.abs(bandValue) <= 1) {
+          bandValue = 0;
+          if (String(target.value) !== '0') markMagnet(target);
+          target.value = '0';
+        }
+        bands[index] = bandValue;
         state.settings.equalizerBands = bands;
-        const label = view.querySelector('[data-eq-value="' + index + '"]');
+        state.settings.equalizerPreset = 'custom';
+        const label = container.querySelector('[data-eq-value="' + index + '"]');
         if (label) label.textContent = (bands[index] > 0 ? '+' : '') + bands[index] + ' dB';
+        const min = Number(target.min || -12);
+        const max = Number(target.max || 12);
+        const percent = max === min ? 0 : ((bands[index] - min) / (max - min)) * 100;
+        target.style.setProperty('--fill', Math.max(0, Math.min(100, percent)) + '%');
+        if (state.hooks.syncEqPresetUI) state.hooks.syncEqPresetUI();
         applyEqualizerSettings();
         scheduleSettingsSave();
         return;
@@ -2419,23 +2702,44 @@
       const key = target.dataset.setting;
       if (!key) return;
       if (target.type === 'range') {
-        const value = Number(target.value);
+        const raw = Number(target.value);
+        const value = magneticRangeValue(key, target, raw);
+        if (value !== raw) {
+          target.value = String(value);
+          markMagnet(target);
+        }
         state.settings[key] = settingValue(key, value, target);
-        const output = $('[data-value-for="' + key + '"]');
+        const output = container.querySelector('[data-value-for="' + key + '"]');
         if (output) output.textContent = settingLabel(key, value);
+        const min = Number(target.min || 0);
+        const max = Number(target.max || 100);
+        const percent = max === min ? 0 : ((value - min) / (max - min)) * 100;
+        target.style.setProperty('--fill', Math.max(0, Math.min(100, percent)) + '%');
       } else if (target.type === 'color' || target.type === 'checkbox') {
         state.settings[key] = settingValue(key, target.value, target);
       } else {
         state.settings[key] = target.value;
       }
+      if (key === 'accent') {
+        state.settings.themeColors = Object.assign({}, state.settings.themeColors || {}, { accent: target.value });
+        state.settings.coverTheme = false;
+      }
+      if (key === 'textColor') {
+        state.settings.themeColors = Object.assign({}, state.settings.themeColors || {}, { text: target.value });
+        state.settings.coverTheme = false;
+      }
       if (key === 'volume') applyAudioSettings();
       if (key === 'speed') applyAudioSettings();
-      if (key === 'equalizerEnabled') applyEqualizerSettings();
-      applyAppearance();
+      if (key === 'equalizerEnabled') {
+        applyEqualizerSettings();
+        if (state.hooks.syncEqPresetUI) state.hooks.syncEqPresetUI();
+      }
+      if (target.type === 'range') applyAppearanceSoon();
+      else applyAppearance();
       scheduleSettingsSave();
-    });
+    }
 
-    view.addEventListener('change', (event) => {
+    function settingsChangeHandler(event) {
       const target = event.target;
       if (!target.dataset.setting) return;
       state.settings[target.dataset.setting] = settingValue(target.dataset.setting, target.value, target);
@@ -2448,10 +2752,19 @@
       if (target.dataset.setting === 'coverTheme' && state.hooks.coverPaletteToggle) {
         state.hooks.coverPaletteToggle();
       }
-      if (target.dataset.setting === 'theme' || target.dataset.setting === 'lyricsSource' ||
-        target.dataset.setting === 'coverTheme') applyAppearance();
+      if (target.dataset.setting !== 'themePreset' && target.dataset.setting !== 'equalizerPreset') {
+        applyAppearance();
+      }
       scheduleSettingsSave();
-    });
+    }
+
+    view.addEventListener('input', (event) => settingsInputHandler(event, view));
+    view.addEventListener('change', settingsChangeHandler);
+    const overlayInputHost = $('#overlay-host');
+    if (overlayInputHost) {
+      overlayInputHost.addEventListener('input', (event) => settingsInputHandler(event, overlayInputHost));
+      overlayInputHost.addEventListener('change', settingsChangeHandler);
+    }
 
     if (window.MutationObserver) {
       const observer = new MutationObserver((records) => {
@@ -2518,6 +2831,8 @@
         state.likes = [];
         state.searchResults = [];
         if (state.booted) renderCurrentView();
+      } else if (state.authed) {
+        loadLikes();
       }
     });
     if (api.onDeviceCode) api.onDeviceCode((payload) => {
@@ -2531,25 +2846,152 @@
   /* Boot                                                                */
   /* ------------------------------------------------------------------ */
 
+  const startupGeom = { cx: 0, cy: 0, radius: 0 };
+
+  function positionStartupLogo() {
+    const splash = $('#startup-splash');
+    const target = $('.side-logo');
+    if (!splash || !target) return;
+    const logo = splash.querySelector('.startup-logo');
+    const sourceSize = (logo && logo.offsetWidth) || 148;
+    const rect = target.getBoundingClientRect();
+    if (!rect.width || !sourceSize) return;
+    const dx = rect.left + rect.width / 2 - window.innerWidth / 2;
+    const dy = rect.top + rect.height / 2 - window.innerHeight / 2;
+    const length = Math.hypot(dx, dy) || 1;
+    const arc = 78;
+    const midX = dx * 0.46 + (-dy / length) * arc;
+    const midY = dy * 0.46 + (dx / length) * arc;
+    splash.style.setProperty('--fly-dx', dx.toFixed(1) + 'px');
+    splash.style.setProperty('--fly-dy', dy.toFixed(1) + 'px');
+    splash.style.setProperty('--fly-mx', midX.toFixed(1) + 'px');
+    splash.style.setProperty('--fly-my', midY.toFixed(1) + 'px');
+    splash.style.setProperty('--fly-scale', (rect.width / sourceSize).toFixed(4));
+    splash.style.setProperty('--fly-size', rect.width + 'px');
+    startupGeom.cx = Math.round(rect.left + rect.width / 2);
+    startupGeom.cy = Math.round(rect.top + rect.height / 2);
+    startupGeom.radius = Math.ceil(Math.hypot(Math.max(startupGeom.cx, window.innerWidth - startupGeom.cx), Math.max(startupGeom.cy, window.innerHeight - startupGeom.cy))) + 24;
+    splash.style.setProperty('--open-x', startupGeom.cx + 'px');
+    splash.style.setProperty('--open-y', startupGeom.cy + 'px');
+    splash.style.setProperty('--open-r', startupGeom.radius + 'px');
+  }
+
+  function playStartupSound() {
+    if (state.settings.startupSound === false) return;
+    if (window.__startupSoundPlayed) return;
+    window.__startupSoundPlayed = true;
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      const ctx = new Ctx();
+      const now = ctx.currentTime + 0.02;
+      const blip = (start, from, to, duration, peak, type) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(from, start);
+        osc.frequency.exponentialRampToValueAtTime(to, start + duration);
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.exponentialRampToValueAtTime(peak, start + 0.014);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + duration + 0.03);
+      };
+      blip(now, 660, 175, 0.22, 0.2, 'sine');
+      blip(now + 0.09, 330, 110, 0.18, 0.09, 'triangle');
+      setTimeout(() => { try { ctx.close(); } catch (_) {} }, 900);
+    } catch (_) {}
+  }
+
+  let startupFinished = false;
+  let bootStartedAt = 0;
+
+  function hideStartupSplash() {
+    const splash = $('#startup-splash');
+    if (!splash) return;
+    splash.classList.add('is-done');
+    window.removeEventListener('resize', positionStartupLogo);
+    setTimeout(() => { if (splash.parentNode) splash.parentNode.removeChild(splash); }, 950);
+  }
+
+  function finishStartup() {
+    if (startupFinished) return;
+    startupFinished = true;
+    const splash = $('#startup-splash');
+    if (!splash) return;
+    const bar = splash.querySelector('.startup-progress i');
+    if (bar) {
+      bar.style.animation = 'none';
+      bar.style.width = '84%';
+      requestAnimationFrame(() => { bar.style.width = '100%'; });
+    }
+    const animations = state.settings.startupAnimation !== false;
+    const elapsed = bootStartedAt ? performance.now() - bootStartedAt : 0;
+    const wait = Math.max(animations ? 650 : 450, 1100 - elapsed);
+    setTimeout(() => {
+      splash.classList.add('is-playing');
+      if (!animations) { hideStartupSplash(); return; }
+      positionStartupLogo();
+      setTimeout(playStartupSound, 2460);
+      const openX = startupGeom.cx;
+      const openY = startupGeom.cy;
+      const openRadius = startupGeom.radius || Math.round(Math.hypot(window.innerWidth, window.innerHeight));
+      setTimeout(() => {
+        splash.classList.add('is-opening');
+        const wave = document.createElement('div');
+        wave.className = 'startup-wave-ring';
+        wave.style.width = (openRadius * 2) + 'px';
+        wave.style.height = (openRadius * 2) + 'px';
+        wave.style.marginLeft = (-openRadius) + 'px';
+        wave.style.marginTop = (-openRadius) + 'px';
+        wave.style.left = openX + 'px';
+        wave.style.top = openY + 'px';
+        document.body.appendChild(wave);
+        const start = performance.now();
+        const step = (now) => {
+          const k = Math.min(1, (now - start) / 850);
+          const pHole = k * k;
+          if (wave) {
+            wave.style.transform = 'scale(' + pHole.toFixed(4) + ')';
+            wave.style.opacity = (pHole < 0.78 ? 0.9 : Math.max(0, 0.9 - (pHole - 0.78) / 0.22 * 0.9)).toFixed(3);
+          }
+          if (!splash.parentNode) return;
+          if (k < 1) {
+            const hole = Math.round(openRadius * pHole);
+            splash.style.setProperty('--hole-r', hole + 'px');
+            requestAnimationFrame(step);
+            return;
+          }
+          splash.classList.add('is-done');
+          if (wave.parentNode) wave.parentNode.removeChild(wave);
+          window.removeEventListener('resize', positionStartupLogo);
+          setTimeout(() => { if (splash.parentNode) splash.parentNode.removeChild(splash); }, 450);
+        };
+        requestAnimationFrame(step);
+      }, 2520);
+    }, wait);
+  }
+
   async function boot() {
+    bootStartedAt = performance.now();
     if (!api) {
       document.body.innerHTML = '<div style="padding:40px;color:#fff;font:16px Segoe UI">Не удалось загрузить bridge приложения.</div>';
       return;
     }
     loadFavorites();
     bindEvents();
+    hydrateIcons(document);
+    positionStartupLogo();
+    requestAnimationFrame(positionStartupLogo);
+    window.addEventListener('resize', positionStartupLogo, { passive: true });
     if (api.cancelDeviceLogin) api.cancelDeviceLogin().catch(() => {});
-    setTimeout(() => {
-      const splash = $('#startup-splash');
-      if (!splash) return;
-      splash.classList.add('is-done');
-      setTimeout(() => { if (splash.parentNode) splash.parentNode.removeChild(splash); }, 700);
-    }, state.settings.startupAnimation === false ? 0 : 3200);
-
+    setTimeout(finishStartup, 15000);
     try {
       const bootstrap = await api.getBootstrap();
       state.settings = Object.assign({}, state.settings, bootstrap.settings || {});
-      state.version = bootstrap.version || state.version || '1.0.1';
+      state.version = bootstrap.version || state.version || '1.2.1';
       state.settings.themeColors = Object.assign({}, DEFAULT_THEME_COLORS, state.settings.themeColors || {});
       state.settings.themePresets = state.settings.themePresets && typeof state.settings.themePresets === 'object'
         ? state.settings.themePresets : {};
@@ -2571,6 +3013,7 @@
         if (font) applyUserFont(font);
       }
       if (state.authed || state.guest) await loadHome();
+      if (state.authed) loadLikes();
       applyAudioSettings();
       applyEqualizerSettings();
       updatePlaybackButtons();
@@ -2582,15 +3025,17 @@
         }
       }).catch(() => {});
       if (state.settings.sleepMinutes > 0) state.sleepUntil = Date.now() + state.settings.sleepMinutes * 60000;
-      if (state.settings.autoCheckUpdates && Date.now() - Number(state.settings.lastUpdateCheckAt || 0) > 86400000) {
+      if (state.settings.autoCheckUpdates) {
         setTimeout(() => {
           const check = (window.__volnaApp && window.__volnaApp.checkUpdatesAuto) || state.hooks.checkUpdatesAuto;
           if (check) check(true);
         }, 4000);
       }
+      finishStartup();
     } catch (error) {
       toast('Ошибка запуска: ' + (error.message || error), true);
       renderHome();
+      finishStartup();
     }
   }
 
@@ -2604,7 +3049,7 @@
     listForName, findTrack, savePlayback, restorePlayback, notifyTrack,
     renderCurrentView, renderHome, renderSearch, renderLikes, renderDownloads, renderSettings,
     switchView, setActiveNav, loadHome, loadLikes, loadMoreWave, autoAppendWaveMoreIfNeeded, refreshDownloads,
-    login, logout, enterGuest, closeDeviceModal, downloadTrack, toggleFavorite, toggleDislike, scheduleSettingsSave,
+    login, logout, enterGuest, closeDeviceModal, downloadTrack, toggleFavorite, toggleDislike, scheduleSettingsSave, flushSettings,
     allThemePresets, applyThemePreset, saveThemePreset, deleteThemePreset, applyUserFont,
     paintRanges, onAction, bindEvents, boot,
     syncCurrentRow, readableInk, contrastRatio, relativeLuminance,

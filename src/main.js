@@ -72,8 +72,10 @@ const DEFAULT_SETTINGS = {
   wallpaperBlur: 0,
   wallpaperOpacity: 100,
   startupAnimation: true,
-  glassOpacity: 0.40,
-  glassBlur: 10,
+  startupSound: true,
+  glassOpacity: 0.9,
+  glassBlur: 12,
+  sidebarBlur: 24,
   glassTint: '#0d0d0d',
   accent: '#ffffff',
   themeMode: 'custom',
@@ -88,7 +90,7 @@ const DEFAULT_SETTINGS = {
     playerText: '#f5f5f5', lyricsBg: 'rgba(255, 255, 255, 0.04)',
     lyricsText: 'rgba(245, 245, 245, 0.38)', lyricsActive: '#ffffff',
   },
-  coverTheme: true,
+  coverTheme: false,
   compact: false,
   showWave: true,
 
@@ -128,6 +130,7 @@ const DEFAULT_SETTINGS = {
   actionOrder: 'dislike-first',
   splitMigrationDone: false,
   appleMaterialsMigrationDone: false,
+  glassRangeV104Done: false,
   visualizerMode: 'bars',
   playerLayout: {
     cover: true, title: true, artist: true, progress: true,
@@ -246,6 +249,27 @@ function getSettings() {
     if (Number(result.glassOpacity) > 0.45) result.glassOpacity = 0.40;
     if (Number(result.glassBlur) > 12) result.glassBlur = 10;
     result.blurCleanupV2Done = true;
+    writeJson(SETTINGS_PATH, result);
+  }
+  if (!result.crispSurfacesV3Done) {
+    if (Number(result.glassOpacity) < 0.55) result.glassOpacity = 0.55;
+    if (Number(result.glassBlur) > 14) result.glassBlur = 12;
+    const tintHex = String(result.glassTint || '').replace('#', '');
+    if (/^[0-9a-f]{6}$/i.test(tintHex)) {
+      const red = parseInt(tintHex.slice(0, 2), 16);
+      const green = parseInt(tintHex.slice(2, 4), 16);
+      const blue = parseInt(tintHex.slice(4, 6), 16);
+      if (red > 140 && green < 90 && blue < 90) result.glassTint = '#0d0d0d';
+    }
+    result.crispSurfacesV3Done = true;
+    writeJson(SETTINGS_PATH, result);
+  }
+  if (!result.glassRangeV104Done) {
+    /* Старая шкала 0–1 не совпадала с ползунком 20–92 %. Переводим
+       плотность на новую шкалу и возвращаем темам главный приоритет. */
+    result.glassOpacity = 0.9;
+    result.coverTheme = false;
+    result.glassRangeV104Done = true;
     writeJson(SETTINGS_PATH, result);
   }
   return result;
@@ -1316,6 +1340,15 @@ ipcMain.handle('volna:set-settings', async (_event, patch) => {
   const settings = saveSettings(patch);
   if (settingsHook) settingsHook(settings);
   return { ok: true, settings };
+});
+ipcMain.on('volna:set-settings-sync', (event, patch) => {
+  try {
+    const settings = saveSettings(patch);
+    if (settingsHook) settingsHook(settings);
+    event.returnValue = true;
+  } catch (_) {
+    event.returnValue = false;
+  }
 });
 ipcMain.handle('volna:pick-folder', async () => {
   const result = await dialog.showOpenDialog(mainWindow, {
