@@ -179,7 +179,7 @@
       autoCheckUpdates: true,
       lastUpdateCheckAt: 0,
       skipVersion: '',
-      version: '1.1.6',
+      version: '1.1.7',
       volume: 82,
       shuffle: false,
       repeat: 'off',
@@ -1701,7 +1701,7 @@
 
       panel('system', 'О приложении', '<p class="panel-text">meoWWave — отдельный десктопный плеер. Он не изменяет и не запускает установленную Яндекс Музыку. Для доступа к каталогу используется ваш аккаунт Яндекса.</p>' +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Разработчик</div><div class="setting-hint">weeexzzz</div></div><span class="setting-value">standalone</span></div>' +
-        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Версия</div><div class="setting-hint">meoWWave ' + escapeHtml(state.version || '1.1.6') + '</div></div><span class="setting-value">v' + escapeHtml(state.version || '1.1.6') + '</span></div>' +
+        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Версия</div><div class="setting-hint">meoWWave ' + escapeHtml(state.version || '1.1.7') + '</div></div><span class="setting-value">v' + escapeHtml(state.version || '1.1.7') + '</span></div>' +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Обновления</div><div class="setting-hint">Проверить GitHub Release</div></div><div class="action-row" style="margin-top:0"><button type="button" class="small-button" data-extra-action="check-updates">Проверить</button></div></div>' +
         '<div id="update-status" class="update-status"></div>', true) +
       (state.hooks.settingsExtra ? state.hooks.settingsExtra() : '') + '</div></div>' +
@@ -2725,6 +2725,8 @@
   /* Boot                                                                */
   /* ------------------------------------------------------------------ */
 
+  const startupGeom = { cx: 0, cy: 0, radius: 0 };
+
   function positionStartupLogo() {
     const splash = $('#startup-splash');
     const target = $('.side-logo');
@@ -2745,6 +2747,12 @@
     splash.style.setProperty('--fly-my', midY.toFixed(1) + 'px');
     splash.style.setProperty('--fly-scale', (rect.width / sourceSize).toFixed(4));
     splash.style.setProperty('--fly-size', rect.width + 'px');
+    startupGeom.cx = Math.round(rect.left + rect.width / 2);
+    startupGeom.cy = Math.round(rect.top + rect.height / 2);
+    startupGeom.radius = Math.ceil(Math.hypot(Math.max(startupGeom.cx, window.innerWidth - startupGeom.cx), Math.max(startupGeom.cy, window.innerHeight - startupGeom.cy))) + 24;
+    splash.style.setProperty('--open-x', startupGeom.cx + 'px');
+    splash.style.setProperty('--open-y', startupGeom.cy + 'px');
+    splash.style.setProperty('--open-r', startupGeom.radius + 'px');
   }
 
   function playStartupSound() {
@@ -2806,7 +2814,42 @@
       if (!animations) { hideStartupSplash(); return; }
       positionStartupLogo();
       setTimeout(playStartupSound, 2500);
-      setTimeout(hideStartupSplash, 3300);
+      const openX = startupGeom.cx;
+      const openY = startupGeom.cy;
+      const openRadius = startupGeom.radius || Math.round(Math.hypot(window.innerWidth, window.innerHeight));
+      setTimeout(() => {
+        splash.classList.add('is-opening');
+        const wave = document.createElement('div');
+        wave.className = 'startup-wave-ring';
+        wave.style.width = (openRadius * 2) + 'px';
+        wave.style.height = (openRadius * 2) + 'px';
+        wave.style.marginLeft = (-openRadius) + 'px';
+        wave.style.marginTop = (-openRadius) + 'px';
+        wave.style.left = openX + 'px';
+        wave.style.top = openY + 'px';
+        document.body.appendChild(wave);
+        const start = performance.now();
+        const step = (now) => {
+          const k = Math.min(1, (now - start) / 1200);
+          const pHole = 1 - Math.pow(1 - k, 2.2);
+          if (wave) {
+            wave.style.transform = 'scale(' + pHole.toFixed(4) + ')';
+            wave.style.opacity = (pHole < 0.78 ? 0.9 : Math.max(0, 0.9 - (pHole - 0.78) / 0.22 * 0.9)).toFixed(3);
+          }
+          if (!splash.parentNode) return;
+          if (k < 1) {
+            const hole = Math.round(openRadius * pHole);
+            splash.style.setProperty('--hole-r', hole + 'px');
+            requestAnimationFrame(step);
+            return;
+          }
+          splash.classList.add('is-done');
+          if (wave.parentNode) wave.parentNode.removeChild(wave);
+          window.removeEventListener('resize', positionStartupLogo);
+          setTimeout(() => { if (splash.parentNode) splash.parentNode.removeChild(splash); }, 450);
+        };
+        requestAnimationFrame(step);
+      }, 2550);
     }, wait);
   }
 
@@ -2827,7 +2870,7 @@
     try {
       const bootstrap = await api.getBootstrap();
       state.settings = Object.assign({}, state.settings, bootstrap.settings || {});
-      state.version = bootstrap.version || state.version || '1.1.6';
+      state.version = bootstrap.version || state.version || '1.1.7';
       state.settings.themeColors = Object.assign({}, DEFAULT_THEME_COLORS, state.settings.themeColors || {});
       state.settings.themePresets = state.settings.themePresets && typeof state.settings.themePresets === 'object'
         ? state.settings.themePresets : {};
