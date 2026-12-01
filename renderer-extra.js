@@ -196,12 +196,13 @@
   function setCoverColors(main, second, third, textColor) {
     const root = document.documentElement;
     const rgb = (value) => value.join(', ');
-    const soften = (value) => value.map((channel) => Math.round(channel * 0.82 + 255 * 0.18));
+    const soften = (value) => value.map((channel) => Math.round(channel * 0.62 + 255 * 0.38));
+    const mute = (value) => value.map((channel) => Math.round(channel * 0.34 + 255 * 0.10));
     const accentRgb = soften(main);
     const accent = 'rgb(' + rgb(accentRgb) + ')';
-    root.style.setProperty('--cover-rgb', rgb(main));
-    root.style.setProperty('--cover-2-rgb', rgb(second));
-    root.style.setProperty('--cover-3-rgb', rgb(third));
+    root.style.setProperty('--cover-rgb', rgb(accentRgb));
+    root.style.setProperty('--cover-2-rgb', rgb(soften(second)));
+    root.style.setProperty('--cover-3-rgb', rgb(soften(third)));
     const derivedTextRgb = rgb(rgbChannels(textColor || '#f5f5f5'));
     const readable = typeof app.readableInk === 'function'
       ? app.readableInk(rgb(main), derivedTextRgb)
@@ -210,19 +211,23 @@
       : (relativeLuminance(main) > 0.42 ? [11, 11, 17] : [245, 245, 245]);
     const safeTextRgb = rgb(safeRgb);
     const safeText = 'rgb(' + safeTextRgb + ')';
+    const surfaceRgb = mute(main);
+    const surfaceAltRgb = mute(second);
+    const playerRgb = mute(second);
+    const textMutedRgb = mute(main);
     state.coverThemeColors = {
       accent,
       text: safeText,
-      sidebarButtonActive: accent,
-      backgroundAlt: 'rgba(' + rgb(second) + ', 0.12)',
-      surface: 'rgba(' + rgb(main) + ', 0.12)',
-      surfaceAlt: 'rgba(' + rgb(second) + ', 0.18)',
-      player: 'rgba(' + rgb(second) + ', 0.16)',
+      sidebarButtonActive: accentRgb.length ? 'rgb(' + rgb(accentRgb) + ')' : accent,
+      backgroundAlt: 'rgba(' + rgb(surfaceRgb) + ', 0.10)',
+      surface: 'rgba(' + rgb(surfaceRgb) + ', 0.10)',
+      surfaceAlt: 'rgba(' + rgb(surfaceAltRgb) + ', 0.14)',
+      player: 'rgba(' + rgb(playerRgb) + ', 0.13)',
       playerText: safeText,
-      textMuted: 'rgba(' + safeTextRgb + ', 0.62)',
-      border: 'rgba(' + safeTextRgb + ', 0.16)',
-      lyricsBg: 'rgba(' + rgb(third) + ', 0.14)',
-      lyricsText: 'rgba(' + safeTextRgb + ', 0.44)',
+      textMuted: 'rgba(' + rgb(textMutedRgb) + ', 0.55)',
+      border: 'rgba(' + safeTextRgb + ', 0.12)',
+      lyricsBg: 'rgba(' + rgb(mute(third)) + ', 0.10)',
+      lyricsText: 'rgba(' + safeTextRgb + ', 0.40)',
       lyricsActive: accent,
     };
     paletteAppearanceGuard = true;

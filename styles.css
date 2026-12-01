@@ -3286,8 +3286,8 @@ body.fullscreen-player-open #wallpaper {
   padding: 10px 24px 14px;
 }
 .sidebar {
-  background: linear-gradient(180deg, rgba(var(--text-rgb), 0.042), rgba(var(--text-rgb), 0.014));
-  border-right: 1px solid rgba(var(--text-rgb), 0.075);
+  background: linear-gradient(180deg, rgba(var(--text-rgb), 0.055), rgba(var(--text-rgb), 0.02));
+  border-right: 1px solid rgba(var(--text-rgb), 0.085);
   box-shadow: none;
 }
 .main { background: transparent; }
@@ -3979,8 +3979,8 @@ input[type="range"].is-magnet::-moz-range-thumb {
 /* Затемнение применяется к самой картинке обоев, а не ко всему окну. */
 #wallpaper {
   filter: blur(calc(var(--wallpaper-blur, 0px) + var(--glass-blur, 0px) * 0.65))
-    saturate(1.04)
-    brightness(calc(1 - var(--wallpaper-dim, 0.38)));
+    saturate(1.18)
+    brightness(calc(1 - var(--wallpaper-dim, 0.30)));
   transform: scale(1.06);
 }
 body.fullscreen-player-open #wallpaper {
