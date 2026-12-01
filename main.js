@@ -403,11 +403,14 @@ function normalizeTrack(raw) {
   const albums = Array.isArray(raw.albums) ? raw.albums : [];
   const album = albums[0] || {};
   const artists = (raw.artists || []).map((item) => item && item.name).filter(Boolean);
+  const artistsIds = (raw.artists || []).map((item) => item && item.id ? String(item.id) : '').filter(Boolean);
   return {
     id: String(raw.id),
     title: raw.title || 'Без названия',
     artists,
     artist: artists.join(', ') || 'Неизвестный исполнитель',
+    artistsIds,
+    artistId: artistsIds[0] || null,
     album: album.title || '',
     albumId: album.id ? String(album.id) : null,
     year: album.year || null,
@@ -1523,6 +1526,14 @@ ipcMain.handle('volna:get-my-wave', async () => {
   } catch (error) {
     return { ok: false, error: error.message || String(error), tracks: [], likes: [] };
   }
+});
+ipcMain.handle('volna:reset-wave-session', async () => {
+  waveSessionId = null;
+  waveBatchId = null;
+  waveSessionQueue = [];
+  waveMoreCache = null;
+  guestWaveSession = { batchId: null, radioSessionId: null, seen: new Set() };
+  return { ok: true };
 });
 ipcMain.handle('volna:get-wave-more', async () => {
   const now = Date.now();

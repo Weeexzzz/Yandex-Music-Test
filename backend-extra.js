@@ -274,6 +274,12 @@ module.exports.register = function register(ctx) {
       likesCount: stats.likesCount,
     };
 
+    let playlists = [];
+    try {
+      const playlistsData = result(await apiFetch('/artists/' + encodeURIComponent(id) + '/playlists')) || {};
+      playlists = arr(playlistsData.playlists || playlistsData).map((item) => normalizePlaylist(item && item.playlist ? item.playlist : item)).filter(Boolean).slice(0, 12);
+    } catch (_) {}
+
     return {
       artist: Object.assign(artist, {
         genres: arr(info.genres || sourceArtist.genres),
@@ -289,6 +295,7 @@ module.exports.register = function register(ctx) {
       tracks,
       topTracks: topTracks.length ? topTracks : tracks,
       albums,
+      playlists,
       chartTracks,
       collabs: Array.from(collabMap.values()).slice(0, 40),
       similar: arr(info.similarArtists || info.similar).map((item) => normalizeArtist(item && item.artist ? item.artist : item)).filter(Boolean),

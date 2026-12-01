@@ -3981,9 +3981,11 @@ input[type="range"].is-magnet::-moz-range-thumb {
   filter: blur(calc(var(--wallpaper-blur, 0px) + var(--glass-blur, 0px) * 0.65))
     saturate(1.04)
     brightness(calc(1 - var(--wallpaper-dim, 0.38)));
+  transform: scale(1.06);
 }
 body.fullscreen-player-open #wallpaper {
   filter: blur(48px) saturate(145%) brightness(calc(1 - var(--wallpaper-dim, 0.38)));
+  transform: scale(1.12);
 }
 #wallpaper-shade { display: none !important; }
 
@@ -4503,3 +4505,433 @@ body.cover-rounded .fs-cover { border-radius: 10px !important; }
 .startup-splash:not(.is-playing) .startup-logo-glow { opacity: 0; }
 .startup-splash.is-opening .startup-logo,
 .startup-splash.is-opening .startup-logo-glow { opacity: 0; transition: opacity .12s ease; }
+
+
+/* ================================================================== */
+/* v1.2.2 — единый контраст сайдбара, обои без чёрных краёв            */
+/* ================================================================== */
+
+.sidebar {
+  background: var(--color-surface, rgba(18, 18, 18, 0.62));
+}
+
+/* ------------------------------------------------------------------ */
+/* v1.2.2 — «Моя волна»: сейчас играет + меню                          */
+/* ------------------------------------------------------------------ */
+
+.wave-now-playing {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 0 0 14px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.03));
+}
+.wave-now-cover {
+  position: relative;
+  flex: 0 0 auto;
+  width: 64px;
+  height: 64px;
+  border-radius: 12px;
+  background: linear-gradient(145deg, rgba(var(--accent-rgb), 0.35), rgba(var(--accent-3-rgb), 0.25));
+  background-size: cover;
+  background-position: center;
+  overflow: hidden;
+}
+.wave-now-equalizer {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 18px;
+  padding: 4px 5px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.45);
+}
+.wave-now-equalizer i {
+  display: block;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--accent, #fff);
+  animation: wave-eq 0.9s ease-in-out infinite;
+}
+.wave-now-equalizer i:nth-child(1) { height: 8px; }
+.wave-now-equalizer i:nth-child(2) { height: 14px; }
+.wave-now-equalizer i:nth-child(3) { height: 10px; }
+.wave-now-equalizer i:nth-child(4) { height: 15px; }
+.wave-now-equalizer i:nth-child(5) { height: 9px; }
+@keyframes wave-eq {
+  0%, 100% { transform: scaleY(0.5); }
+  50% { transform: scaleY(1); }
+}
+.wave-now-copy { flex: 1 1 auto; min-width: 0; }
+.wave-now-label { color: var(--muted); font-size: 10.5px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; }
+.wave-now-title {
+  margin-top: 3px;
+  font-size: 15px;
+  font-weight: 750;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wave-now-artist {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wave-now-actions { display: flex; gap: 6px; flex: 0 0 auto; }
+
+.wave-menu-wrap { position: relative; }
+.wave-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 80;
+  min-width: 220px;
+  padding: 6px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: var(--color-surface, rgba(18, 18, 18, 0.92));
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(18px);
+}
+.wave-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.wave-menu-item:hover { background: rgba(255, 255, 255, 0.10); }
+.wave-menu-item svg { width: 16px; height: 16px; flex: 0 0 16px; }
+.wave-menu-button[aria-expanded="true"] { background: rgba(255, 255, 255, 0.14); }
+/* ------------------------------------------------------------------ */
+/* v1.2.3 — главный пункт meoWWave, плавное скрытие плеера на главной  */
+/* ------------------------------------------------------------------ */
+
+.app-shell { transition: padding 0.35s ease; }
+
+.player {
+  transition:
+    flex-basis 0.4s cubic-bezier(.22,.8,.24,1),
+    margin 0.4s cubic-bezier(.22,.8,.24,1),
+    padding 0.4s cubic-bezier(.22,.8,.24,1),
+    border-color 0.3s ease,
+    opacity 0.28s ease 0.22s;
+}
+
+body.is-home-view .player {
+  flex-basis: 0;
+  margin-top: 0;
+  margin-bottom: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  border-width: 0;
+  opacity: 0;
+  pointer-events: none;
+  overflow: hidden;
+  transition:
+    flex-basis 0.4s cubic-bezier(.22,.8,.24,1),
+    margin 0.4s cubic-bezier(.22,.8,.24,1),
+    padding 0.4s cubic-bezier(.22,.8,.24,1),
+    border-color 0.3s ease,
+    opacity 0.24s ease 0s;
+}
+
+body.is-home-view .app-body {
+  flex: 1 1 auto;
+}
+body.is-home-view .sidebar .side-card,
+body.is-home-view .sidebar .profile-card {
+  margin-top: auto;
+}
+.sidebar .side-card,
+.sidebar .profile-card {
+  transition: margin-top 0.35s ease, transform 0.35s ease;
+}
+/* ------------------------------------------------------------------ */
+/* v1.2.4 — главная в стиле мобильной Яндекс Музыки                    */
+/* ------------------------------------------------------------------ */
+
+.mobile-player {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  margin: 0 0 18px;
+  padding: 22px 20px 18px;
+  border-radius: 26px;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  background: linear-gradient(170deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.02));
+}
+
+.mobile-cover-wrap {
+  width: min(320px, 78%);
+  max-width: 340px;
+  aspect-ratio: 1 / 1;
+  border-radius: 22px;
+  overflow: hidden;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  cursor: grab;
+  user-select: none;
+  touch-action: pan-y;
+}
+
+.mobile-cover {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(145deg, rgba(var(--accent-rgb), 0.35), rgba(var(--accent-3-rgb), 0.28));
+  background-size: cover;
+  background-position: center;
+}
+
+.mobile-track-meta {
+  width: 100%;
+  max-width: 340px;
+  text-align: center;
+}
+
+.mobile-kicker {
+  color: var(--muted-2);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.mobile-title {
+  margin-top: 7px;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mobile-artist {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mobile-progress-row {
+  width: 100%;
+  max-width: 420px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mobile-progress-row input[type="range"] {
+  flex: 1;
+  min-width: 0;
+}
+
+.mobile-controls {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.mobile-controls .mini-button { width: 38px; height: 38px; }
+.mobile-controls .mini-button svg { width: 21px; height: 21px; }
+.mobile-controls .play-button { width: 62px; height: 62px; }
+.mobile-controls .play-button svg { width: 26px; height: 26px; }
+
+.mobile-volume {
+  width: 100%;
+  max-width: 320px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+}
+
+.mobile-volume svg { width: 18px; height: 18px; flex: 0 0 18px; }
+.mobile-volume input[type="range"] { flex: 1; min-width: 0; }
+
+.home-wave-label {
+  margin: 6px 0 10px;
+  color: var(--muted-2);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+/* ------------------------------------------------------------------ */
+/* v1.2.6 — мобильный плеер: все кнопки, текст справа                   */
+/* ------------------------------------------------------------------ */
+
+.mobile-player {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  margin: 0 0 18px;
+  padding: 22px 20px 18px;
+  border-radius: 26px;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  background: linear-gradient(170deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.02));
+  transition: transform 0.5s cubic-bezier(.22,.8,.24,1), opacity 0.36s ease;
+}
+
+.mobile-player.is-lyrics-open { transform: translateX(-6%) scale(0.98); opacity: 0.94; }
+
+.mobile-controls .mini-button.is-active,
+.mobile-actions .mini-button.is-active { color: var(--accent); border-color: rgba(var(--accent-rgb), 0.5); }
+
+.mobile-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.mobile-lyrics-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(480px, 100%);
+  max-height: 46vh;
+  margin: 0 0 18px;
+  padding: 16px;
+  border-radius: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(var(--glass-tint), 0.6);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  transform: translateX(24px);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.42s cubic-bezier(.22,.8,.24,1), opacity 0.3s ease;
+}
+
+.mobile-lyrics-panel[aria-hidden="false"] {
+  transform: translateX(0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.mobile-lyrics-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+}
+
+.mobile-lyrics-lines {
+  overflow-y: auto;
+  height: 100%;
+  max-height: 40vh;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-right: 4px;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.mobile-lyrics-lines .fs-lyric-line {
+  display: block;
+  width: 100%;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  text-align: left;
+  font-size: 13.5px;
+  line-height: 1.5;
+  cursor: pointer;
+  transition: color 0.2s ease, opacity 0.2s ease;
+  opacity: 1;
+  animation: fs-lyric-in 0.35s both;
+  animation-delay: calc(var(--i, 0) * 28ms);
+}
+
+.mobile-lyrics-lines .fs-lyric-line.is-active { color: var(--accent); font-weight: 700; }
+
+@keyframes fs-lyric-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.mobile-player-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 0fr;
+  gap: 0;
+  align-items: center;
+  margin: 0 0 18px;
+  transition: grid-template-columns 0.5s cubic-bezier(.22,.8,.24,1), gap 0.5s cubic-bezier(.22,.8,.24,1);
+}
+
+.mobile-player-shell.is-lyrics-open {
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: clamp(20px, 4vw, 56px);
+}
+
+.mobile-player-shell .mobile-player {
+  min-width: 0;
+  margin: 0;
+  transition: transform 0.5s cubic-bezier(.22,.8,.24,1), opacity 0.36s ease;
+}
+
+.mobile-player-shell.is-lyrics-open .mobile-player {
+  transform: translateX(-4%) scale(0.985);
+  opacity: 0.95;
+}
+
+.mobile-player-shell .mobile-lyrics-panel {
+  min-width: 0;
+  align-self: center;
+}
+/* ------------------------------------------------------------------ */
+/* v1.2.7 — профили исполнителей: кликабельные имена                    */
+/* ------------------------------------------------------------------ */
+
+.artist-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  text-align: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 3px;
+  transition: color 0.15s ease;
+}
+
+.artist-link:hover { color: var(--accent); text-decoration-style: solid; }
+
+.artist-link-mobile { text-decoration: underline dotted; }

@@ -270,7 +270,9 @@
       if (!AudioContextClass) return null;
       const context = new AudioContextClass();
       const source = context.createMediaElementSource(audio);
+      const nextSource = context.createMediaElementSource(audioNext);
       const gain = context.createGain();
+      const nextGain = context.createGain();
       const filters = EQ_FREQUENCIES.map((frequency) => {
         const filter = context.createBiquadFilter();
         filter.type = 'peaking';
@@ -283,11 +285,14 @@
       analyser.fftSize = 1024;
       analyser.smoothingTimeConstant = 0.8;
       source.connect(gain);
+      nextSource.connect(nextGain);
       let tail = gain;
       filters.forEach((filter) => { tail.connect(filter); tail = filter; });
+      nextGain.connect(tail);
       tail.connect(analyser);
       analyser.connect(context.destination);
-      state.audioGraph = { context, source, gain, filters, analyser };
+      nextGain.gain.value = 0;
+      state.audioGraph = { context, source, gain, filters, analyser, nextSource, nextGain };
       state.visualizer.analyser = analyser;
       if (context.state === 'suspended') context.resume().catch(() => {});
       setEqualizer(state.settings.equalizerEnabled, state.settings.equalizerBands);
@@ -309,6 +314,14 @@
     }
   }
 
+  function setNextGraphVolume(value) {
+    const level = clampNumber(value, 0, 0, 1);
+    const graph = applyAudioGraph();
+    if (!graph) { audioNext.volume = level; return; }
+    if (graph.context.state === 'suspended') graph.context.resume().catch(() => {});
+    graphParam(graph.nextGain.gain, level, graph.context);
+  }
+
   function setEqualizer(enabled, bands) {
     const graph = applyAudioGraph();
     if (!graph) return;
@@ -321,7 +334,16 @@
   }
 
   app.setGraphVolume = setGraphVolume;
+  app.setNextGraphVolume = setNextGraphVolume;
   app.setEqualizer = setEqualizer;
+  app.loadLyrics = loadLyrics;
+  app.syncLyrics = syncLyrics;
+  app.armLyricsAutoScroll = armLyricsAutoScroll;
+  app.openSoundModal = openSoundModal;
+  app.closeSoundModal = closeSoundModal;
+  app.openFullscreen = openFullscreen;
+  app.closeFullscreen = closeFullscreen;
+  app.toggleFullscreenLyrics = toggleFullscreenLyrics;
 
   /* ------------------------------------------------------------------ */
   /* Страница: Коллекция                                                 */
@@ -482,10 +504,15 @@
   }
 
   function artistCards(items, action) {
-    return '<div class="artist-section-grid">' + items.slice(0, 12).map((item) =>
-      '<button type="button" class="mood-card" data-extra-action="' + escapeAttr(action) + '" data-id="' + escapeAttr(item.id || item.artistId || '') + '" style="' + coverStyle(item.cover || item.image) + '">' +
-      '<span class="mood-title">' + escapeHtml(item.title || item.name || '') + '</span>' +
-      '<span class="mood-sub">' + escapeHtml(action === 'open-album' ? (item.artist || 'Альбом') : 'Исполнитель') + '</span></button>').join('') + '</div>';
+    return '<div class="artist-section-grid">' + items.slice(0, 12).map((item) => {
+      const id = item.id || item.artistId || item.kind || '';
+      const extra = action === 'open-playlist'
+        ? ' data-kind="' + escapeAttr(item.kind || id) + '"'
+        : ' data-id="' + escapeAttr(id) + '"';
+      return '<button type="button" class="mood-card" data-extra-action="' + escapeAttr(action) + '"' + extra + ' style="' + coverStyle(item.cover || item.image) + '">' +
+        '<span class="mood-title">' + escapeHtml(item.title || item.name || '') + '</span>' +
+        '<span class="mood-sub">' + escapeHtml(action === 'open-album' ? (item.artist || 'Альбом') : action === 'open-playlist' ? 'Плейлист' : 'Исполнитель') + '</span></button>';
+    }).join('') + '</div>';
   }
 
   function renderArtistPage() {
@@ -496,6 +523,7 @@
     const tracks = Array.isArray(page.tracks) ? page.tracks : [];
     const top = Array.isArray(page.topTracks) && page.topTracks.length ? page.topTracks : tracks.slice(0, 10);
     const albums = Array.isArray(page.albums) ? page.albums : [];
+    const playlists = Array.isArray(page.playlists) ? page.playlists : [];
     const chart = Array.isArray(page.chartTracks) ? page.chartTracks : [];
     const collabs = Array.isArray(page.collabs) ? page.collabs : [];
     const similar = Array.isArray(page.similar) ? page.similar : [];
@@ -543,6 +571,7 @@
       smallButton('back-home', 'Назад')) + hero +
       artistSection('Популярные треки', top.length ? rows(top, 'artist') : empty, true) +
       artistSection('Альбомы', albums.length ? artistCards(albums, 'open-album') : '') +
+      artistSection('Плейлисты', playlists.length ? artistCards(playlists, 'open-playlist') : '') +
       artistSection('Чарт месяца', chartHtml) +
       artistSection('Профиль', profileHtml) +
       artistSection('Коллаборации', collabs.length ? artistCards(collabs, 'open-artist') : '') +
@@ -705,7 +734,7 @@
       if (time > seconds + 0.15) break;
       active = index;
     }
-    [$('#lyrics-lines'), $('#fs-lyrics-lines')].forEach((host) => {
+    [$('#lyrics-lines'), $('#fs-lyrics-lines'), $('#mobile-lyrics-lines')].forEach((host) => {
       if (!host) return;
       const buttons = Array.from(host.querySelectorAll('.lyric-line, .fs-lyric-line'));
       buttons.forEach((button, index) => button.classList.toggle('is-active', index === active));
@@ -1090,10 +1119,10 @@
         '<option value="lossless"' + ((s.quality || 'hq') === 'lossless' ? ' selected' : '') + '>Максимальное</option>' +
         '<option value="hq"' + ((s.quality || 'hq') === 'hq' ? ' selected' : '') + '>Высокое</option>' +
         '<option value="nq"' + (s.quality === 'nq' ? ' selected' : '') + '>Обычное</option></select>') +
-      sliderRow('Скорость', '', 'speed', 50, 200, speedValue, (speedValue / 100).toFixed(2).replace('.', ',') + '×') +
-      sliderRow('Кроссфейд', 'Плавный переход между треками', 'crossfade', 0, 12, crossfadeValue, crossfadeValue + ' с') +
-      sliderRow('Обрезка тишины', '', 'trimSilence', 0, 15, trimValue, trimValue + ' с') +
-      sliderRow('Таймер сна', '', 'sleepMinutes', 0, 180, sleepValue, sleepValue + ' мин') +
+      sliderRow('Скорость', '', 'speed', 50, 200, speedValue, speedValue + '%') +
+      sliderRow('Кроссфейд', 'Плавный переход между треками', 'crossfade', 0, 12, crossfadeValue, (crossfadeValue / 12 * 100).toFixed(0) + '%') +
+      sliderRow('Обрезка тишины', '', 'trimSilence', 0, 15, trimValue, (trimValue / 15 * 100).toFixed(0) + '%') +
+      sliderRow('Таймер сна', '', 'sleepMinutes', 0, 180, sleepValue, (sleepValue / 180 * 100).toFixed(0) + '%') +
       '</section>' +
       '<section class="sound-section"><div class="sound-section-title">Эквалайзер</div>' +
       '<div class="eq-toolbar">' +
@@ -1480,6 +1509,7 @@
     });
     armLyricsAutoScroll($('#lyrics-lines'));
     armLyricsAutoScroll($('#fs-lyrics-lines'));
+    armLyricsAutoScroll($('#mobile-lyrics-lines'));
     if (typeof app.syncCurrentRow === 'function') app.syncCurrentRow();
   }
 
@@ -2188,6 +2218,9 @@
   state.hooks.openFullscreen = openFullscreen;
   state.hooks.closeFullscreen = closeFullscreen;
   state.hooks.toggleFullscreenLyrics = toggleFullscreenLyrics;
+  state.hooks.loadLyrics = loadLyrics;
+  state.hooks.syncLyrics = syncLyrics;
+  state.hooks.armLyricsAutoScroll = armLyricsAutoScroll;
   state.hooks.coverPalette = applyCoverPalette;
   state.hooks.coverPaletteToggle = () => {
     lastPaletteCover = '';
