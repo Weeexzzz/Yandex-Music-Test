@@ -1524,6 +1524,35 @@
   /* Обновления                                                           */
   /* ------------------------------------------------------------------ */
 
+  function openUpdateModal(info) {
+    const host = $('#overlay-host');
+    if (!host || !info) return;
+    if (host.firstElementChild) {
+      setTimeout(() => openUpdateModal(info), 1500);
+      return;
+    }
+    state.updateInfo = info;
+    const notes = info.notes
+      ? '<p class="account-modal-hint">' + escapeHtml(info.notes.slice(0, 420)) + '</p>'
+      : '';
+    const download = info.installerUrl
+      ? '<button type="button" class="small-button" data-extra-action="update-download">Скачать обновление</button>'
+      : '';
+    const release = info.url
+      ? '<button type="button" class="small-button" data-extra-action="update-release">Открыть релиз</button>'
+      : '';
+    host.innerHTML = '<div class="modal-backdrop" data-extra-action="close-update-modal">' +
+      '<div class="modal account-modal update-modal" role="dialog" aria-modal="true" aria-label="Обновление">' +
+      '<div class="modal-head"><div><h2>Доступно обновление</h2>' +
+      '<p class="sound-head-sub">Новая версия ' + escapeHtml(info.version || '') + '</p></div>' +
+      '<button type="button" class="mini-button" data-extra-action="close-update-modal" aria-label="Закрыть">' +
+      icon('close') + '</button></div>' + notes +
+      '<div class="account-modal-actions">' + download + release +
+      '<button type="button" class="small-button" data-extra-action="close-update-modal">Позже</button>' +
+      '<button type="button" class="small-button danger" data-extra-action="update-skip">Пропустить версию</button>' +
+      '</div></div></div>';
+  }
+
   function updateStatusNode() {
     return $('#update-status');
   }
@@ -1585,13 +1614,11 @@
 
   async function checkUpdatesAuto() {
     if (!state.settings.autoCheckUpdates) return null;
-    const last = Number(state.settings.lastUpdateCheckAt) || 0;
-    if (Date.now() - last < 24 * 60 * 60 * 1000) return null;
     state.settings.lastUpdateCheckAt = Date.now();
     scheduleSettingsSave();
     const info = await checkUpdates({ silent: true });
     if (info.available && info.version && state.settings.skipVersion !== info.version) {
-      toast('Доступна версия ' + info.version);
+      openUpdateModal(info);
     }
     return info;
   }
@@ -1605,6 +1632,25 @@
   function handleAction(action, element) {
     if (action === 'open-sound') {
       openSoundModal();
+      return true;
+    }
+    if (action === 'update-download') {
+      const url = state.updateInfo && state.updateInfo.installerUrl;
+      if (url && api.openExternal) api.openExternal(url);
+      return true;
+    }
+    if (action === 'update-release') {
+      const url = state.updateInfo && state.updateInfo.url;
+      if (url && api.openExternal) api.openExternal(url);
+      return true;
+    }
+    if (action === 'update-skip') {
+      if (state.updateInfo && state.updateInfo.version) {
+        state.settings.skipVersion = state.updateInfo.version;
+        scheduleSettingsSave();
+        toast('Версия ' + state.updateInfo.version + ' пропущена');
+      }
+      fadeOutOverlay();
       return true;
     }
     if (action === 'account-login') {
@@ -2225,6 +2271,11 @@
       return;
     }
     if (target.dataset.extraAction === 'close-account-modal') {
+      if (target.classList.contains('modal-backdrop') && event.target !== target) return;
+      fadeOutOverlay();
+      return;
+    }
+    if (target.dataset.extraAction === 'close-update-modal') {
       if (target.classList.contains('modal-backdrop') && event.target !== target) return;
       fadeOutOverlay();
       return;

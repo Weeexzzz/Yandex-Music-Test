@@ -4240,3 +4240,7 @@ body.cover-rounded .fs-cover { border-radius: 10px !important; }
 .player-right { gap: 10px; }
 .player-right .mini-button { width: 34px; height: 34px; }
 .volume-wrap { gap: 8px; }
+
+/* Окно обновления */
+.update-modal { width: min(520px, 92vw); }
+.update-modal .account-modal-actions { margin-top: 18px; }
