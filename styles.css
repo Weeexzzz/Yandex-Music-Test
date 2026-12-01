@@ -5033,3 +5033,125 @@ body.is-home-view .sidebar .profile-card {
   color: var(--muted);
   margin: 18px 0 6px;
 }
+
+/* ------------------------------------------------------------------ */
+/* v1.3.3 — единый стиль плеера: главная = полноэкранный               */
+/* ------------------------------------------------------------------ */
+
+.mobile-player {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  width: min(520px, 100%);
+  margin: 0 auto 22px;
+  padding: clamp(20px, 4vw, 34px) clamp(18px, 4vw, 40px);
+  border-radius: var(--r-xl, 28px);
+  border: 1px solid rgba(var(--accent-rgb), 0.16);
+  background:
+    radial-gradient(circle at 18% 14%, rgba(var(--accent-rgb), 0.18), transparent 44%),
+    radial-gradient(circle at 86% 86%, rgba(var(--accent-3-rgb), 0.16), transparent 48%),
+    linear-gradient(145deg, rgba(var(--glass-tint), 0.82), rgba(8, 7, 13, 0.66));
+  box-shadow: 0 26px 64px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+  overflow: hidden;
+}
+
+.mobile-player::before {
+  content: "";
+  position: absolute;
+  inset: -12%;
+  background-size: cover;
+  background-position: center;
+  filter: blur(64px) saturate(1.18) brightness(0.52);
+  transform: scale(1.12);
+  opacity: 0.95;
+  pointer-events: none;
+  background-image: var(--mobile-cover-bg, none);
+}
+
+.mobile-player > * { position: relative; }
+
+.mobile-cover-wrap {
+  width: min(300px, 72%);
+  max-width: 320px;
+  aspect-ratio: 1 / 1;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 26px 64px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.mobile-track-meta { text-align: center; }
+.mobile-kicker { display: none; }
+.mobile-title { font-size: clamp(20px, 2.6vw, 26px); font-weight: 800; letter-spacing: 0; }
+.mobile-artist { font-size: 13px; }
+
+.mobile-progress-row {
+  width: 100%;
+  max-width: 420px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.mobile-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+.mobile-controls .mini-button {
+  width: 36px; height: 36px;
+  border-radius: 50% !important;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--ink);
+}
+.mobile-controls .mini-button svg { width: 20px; height: 20px; }
+.mobile-controls .mini-button.is-active { border-color: var(--accent); color: var(--accent); }
+.mobile-controls .play-button {
+  width: 48px; height: 48px;
+  border-radius: 50% !important;
+  background: var(--accent);
+  color: var(--accent-ink);
+  border: none;
+}
+.mobile-controls .play-button svg { width: 24px; height: 24px; }
+
+.mobile-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.mobile-actions .mini-button {
+  width: auto; height: 34px;
+  padding: 0 14px;
+  border-radius: 999px !important;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink);
+}
+.mobile-actions .mini-button svg { width: 17px; height: 17px; }
+.mobile-actions .mini-button.is-active { color: var(--accent); border-color: rgba(var(--accent-rgb), 0.5); }
+
+.mobile-volume {
+  width: 100%;
+  max-width: 320px;
+  color: var(--muted);
+}
+
+.mobile-lyrics-panel {
+  border-radius: var(--r-lg, 22px);
+  border: 1px solid rgba(var(--accent-rgb), 0.18);
+  background: rgba(10, 8, 14, 0.55);
+  backdrop-filter: blur(28px);
+  -webkit-backdrop-filter: blur(28px);
+}
+
+body.cover-circle .mobile-cover-wrap,
+body.cover-circle .mobile-cover { border-radius: 50% !important; }
+body.cover-square .mobile-cover-wrap,
+body.cover-square .mobile-cover { border-radius: 6px !important; }
+}

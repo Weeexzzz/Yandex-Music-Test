@@ -1626,7 +1626,8 @@ function findTrack(id, listName) {
     const shuffleOn = !!state.settings.shuffle;
     const repeatMode = state.settings.repeat || 'off';
     const coverStyleText = coverStyle(current.cover);
-    return '<div class="mobile-player-shell">' +
+    return '<div class="mobile-player-shell" style="--mobile-cover-bg:' +
+      (current.cover ? 'url(&quot;' + escapeAttr(current.cover) + '&quot;)' : 'none') + '">' +
       '<div class="mobile-player">' +
       '<div class="mobile-cover-wrap">' +
       '<div class="mobile-cover" style="' + coverStyleText + '"></div>' +
@@ -2460,6 +2461,8 @@ function findTrack(id, listName) {
     const like = $('#mobile-like');
     if (!track) return;
     if (cover) cover.style.backgroundImage = track.cover ? 'url("' + track.cover + '")' : '';
+    const shell = $('.mobile-player-shell');
+    if (shell) shell.style.setProperty('--mobile-cover-bg', track.cover ? 'url("' + track.cover + '")' : 'none');
     if (title) title.textContent = track.title;
     if (artist) artist.textContent = (track.artist || '') + ' · ' + trackSourceLabel();
     if (like) {
