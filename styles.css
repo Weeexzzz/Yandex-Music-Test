@@ -1,4 +1,4 @@
-﻿:root {
+:root {
   --accent: #ffffff;
   --accent-rgb: 255, 255, 255;
   --accent-2: #e8e8e8;
@@ -4036,3 +4036,132 @@ body.fullscreen-player-open #wallpaper {
 .account-modal-token { display: flex; gap: 8px; margin-top: 14px; }
 .account-modal-token input { flex: 1 1 auto; min-width: 0; }
 .account-modal-hint { margin: 10px 2px 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
+/* ================================================================== */
+/* v1.0.8 — полноэкранный плеер и текст в стиле референса              */
+/* ================================================================== */
+
+.fullscreen-player {
+  background: rgba(10, 8, 14, 0.42);
+}
+.fs-backdrop {
+  position: absolute;
+  inset: -12%;
+  background-size: cover;
+  background-position: center;
+  filter: blur(64px) saturate(1.18) brightness(0.52);
+  transform: scale(1.12);
+  opacity: 0.95;
+  transition: background-image 0.5s ease, opacity 0.4s ease;
+  pointer-events: none;
+}
+.fullscreen-player::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(120% 90% at 50% 0%, rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.58));
+}
+.fs-body { position: relative; z-index: 1; }
+
+/* Левая колонка: волна, обложка, подписи, прогресс, компактные кнопки. */
+.fs-stage {
+  align-items: flex-start;
+  text-align: left;
+  gap: 14px;
+  max-width: 420px;
+  justify-self: center;
+}
+.fullscreen-player.show-lyrics .fs-stage { transform: none; opacity: 1; }
+.fs-wave {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  width: 220px;
+  height: 42px;
+  opacity: 0.9;
+}
+.fs-wave i {
+  flex: 1 1 auto;
+  height: calc(16% + var(--h, 40) * 1%);
+  border-radius: 2px;
+  background: rgba(var(--text-rgb), 0.52);
+  animation: fs-wave-bar 1.15s ease-in-out infinite alternate;
+  animation-delay: calc(var(--d, 0) * -60ms);
+}
+@keyframes fs-wave-bar {
+  from { transform: scaleY(0.5); opacity: 0.5; }
+  to { transform: scaleY(1); opacity: 0.95; }
+}
+body.is-paused .fs-wave i { animation-play-state: paused; }
+.fs-cover {
+  width: min(38vh, 340px);
+  max-width: 100%;
+  justify-self: start;
+  border-radius: 10px;
+  box-shadow: 0 26px 64px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.fs-trackinfo { width: 100%; text-align: left; }
+.fs-eyebrow { display: none; }
+.fs-trackinfo .fs-title { margin-top: 2px; font-size: clamp(20px, 2.2vw, 26px); font-weight: 800; }
+.fs-artist { margin-top: 5px; font-size: 12.5px; color: var(--muted); }
+.fs-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  color: var(--muted);
+  font-size: 11px;
+}
+.fs-progress-row input { flex: 1 1 auto; min-width: 0; }
+.fs-progress-row span { flex: 0 0 34px; font-variant-numeric: tabular-nums; }
+.fs-progress-row span:last-child { text-align: right; }
+.fs-controls { gap: 16px; margin-top: 2px; }
+.fs-controls button { width: 36px; height: 36px; }
+.fs-controls .fs-play { width: 44px; height: 44px; }
+.fs-controls svg { width: 20px; height: 20px; display: block; margin: 0; }
+.fs-actions { justify-content: flex-start; margin-top: 4px; }
+.fs-actions button { font-size: 11px; padding: 6px 12px; }
+
+/* Текст: крупные строки без плашек, активная — яркая. */
+.fs-lyrics {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  padding: 0 10px 0 0;
+}
+.fs-lyrics-head {
+  opacity: 0.45;
+  border-bottom: 0;
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  padding-bottom: 16px;
+}
+.fs-lyrics-lines { gap: clamp(12px, 2vh, 22px); padding: 30px 0 54px 0; }
+.fs-lyric-line {
+  background: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  border-radius: 0;
+  padding: 0;
+  font-size: clamp(24px, 3.4vw, 42px);
+  font-weight: 800;
+  line-height: 1.14;
+  letter-spacing: -0.02em;
+  color: rgba(var(--text-rgb), 0.24);
+}
+.fs-lyric-line:hover { color: rgba(var(--text-rgb), 0.55); background: none; }
+.fs-lyric-line.is-active {
+  color: var(--ink);
+  transform: none;
+  text-shadow: 0 6px 34px rgba(0, 0, 0, 0.4);
+}
+.fs-lyric-line.is-active::before { display: none; }
+/* Догоняющие правки для экрана текста. */
+.fs-lyrics { padding: 6px 10px 0 8px; }
+.fs-lyrics-head { padding-left: 2px; }
+.fullscreen-player .fs-cover { border-radius: 10px !important; }
+/* Угол панели не должен срезать первую букву заголовка. */
+.fs-lyrics { padding: 20px 14px 0 20px; }
+.fs-lyrics-head { padding-left: 0; }

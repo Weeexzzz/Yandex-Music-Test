@@ -177,7 +177,7 @@
       autoCheckUpdates: true,
       lastUpdateCheckAt: 0,
       skipVersion: '',
-      version: '1.0.7',
+      version: '1.0.8',
       volume: 82,
       shuffle: false,
       repeat: 'off',
@@ -319,20 +319,69 @@
     return;
   }
 
+  const ICON_PATHS = {
+    play: '<path d="M8 5.3c0-1 1.1-1.6 1.9-1.1l10 6.7c.8.5.8 1.7 0 2.2l-10 6.7c-.8.5-1.9-.1-1.9-1.1V5.3Z" fill="currentColor" stroke="none"/>',
+    pause: '<rect x="7.3" y="5" width="3.4" height="14" rx="1.7" fill="currentColor" stroke="none"/><rect x="13.3" y="5" width="3.4" height="14" rx="1.7" fill="currentColor" stroke="none"/>',
+    prev: '<path d="M6 5v14"/><path d="M18 6.4 9.8 12 18 17.6V6.4Z" fill="currentColor" stroke="none"/>',
+    next: '<path d="M18 5v14"/><path d="M6 6.4 14.2 12 6 17.6V6.4Z" fill="currentColor" stroke="none"/>',
+    download: '<path d="M12 4v11m0 0 4-4m-4 4-4-4M4 19h16"/>',
+    heart: '<path d="M12 20.4S4.3 15.7 4.3 9.9A4.4 4.4 0 0 1 12 7.1a4.4 4.4 0 0 1 7.7 2.8c0 5.8-7.7 10.5-7.7 10.5Z"/>',
+    heartFill: '<path d="M12 20.4S4.3 15.7 4.3 9.9A4.4 4.4 0 0 1 12 7.1a4.4 4.4 0 0 1 7.7 2.8c0 5.8-7.7 10.5-7.7 10.5Z" fill="currentColor"/>',
+    folder: '<path d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7Z"/>',
+    more: '<circle cx="5.5" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.7" fill="currentColor" stroke="none"/>',
+    search: '<circle cx="11" cy="11" r="6.2"/><path d="m15.6 15.6 4.4 4.4"/>',
+    note: '<path d="M9 17.5V6.4l10-2v11.2"/><circle cx="6.8" cy="17.6" r="2.2"/><circle cx="16.8" cy="15.6" r="2.2"/>',
+    logout: '<path d="M10 5H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h4M14 8l4 4-4 4M18 12H9"/>',
+    shuffle: '<path d="M16 4h4v4M20 4l-5.6 5.6M4 7h3.2c1.5 0 2.9.8 3.7 2l2.2 3.4c.8 1.2 2.2 2 3.7 2H20M16 20h4v-4M20 20l-5-5"/>',
+    repeat: '<path d="M17 4l3 3-3 3M20 7H8a4 4 0 0 0-4 4v1M7 20l-3-3 3-3M4 17h12a4 4 0 0 0 4-4v-1"/>',
+    repeatOne: '<path d="M17 4l3 3-3 3M20 7H8a4 4 0 0 0-4 4v1M7 20l-3-3 3-3M4 17h12a4 4 0 0 0 4-4v-1M11.2 11.2l1.4-1v4.6"/>',
+    dislike: '<path d="M12 20.4S4.3 15.7 4.3 9.9A4.4 4.4 0 0 1 12 7.1c1 0 1.9.3 2.7.9M19.7 9.9c-.2 5.8-7.7 10.5-7.7 10.5M4 20 20 4"/>',
+    like: '<path d="M12 20.4S4.3 15.7 4.3 9.9A4.4 4.4 0 0 1 12 7.1a4.4 4.4 0 0 1 7.7 2.8c0 5.8-7.7 10.5-7.7 10.5Z"/>',
+    volume: '<path d="M4 10v4h3l4 3.2V6.8L7 10H4Z"/><path d="M15 9.4a3.6 3.6 0 0 1 0 5.2M17.6 6.8a7.4 7.4 0 0 1 0 10.4"/>',
+    mute: '<path d="M4 10v4h3l4 3.2V6.8L7 10H4Z"/><path d="M15.5 9.5l5 5M20.5 9.5l-5 5"/>',
+    speaker: '<path d="M4 10v4h3l4 3.2V6.8L7 10H4Z"/>',
+    eq: '<path d="M6 4v16M12 4v16M18 4v16"/><circle cx="6" cy="9" r="2" fill="currentColor" stroke="none"/><circle cx="12" cy="15" r="2" fill="currentColor" stroke="none"/><circle cx="18" cy="10" r="2" fill="currentColor" stroke="none"/>',
+    list: '<circle cx="4.6" cy="7" r="1.3" fill="currentColor" stroke="none"/><circle cx="4.6" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="4.6" cy="17" r="1.3" fill="currentColor" stroke="none"/><path d="M8.5 7H20M8.5 12H20M8.5 17h8"/>',
+    queue: '<path d="M4 6h12M4 10h12M4 14h7"/><path d="M19 7v8"/><circle cx="16.8" cy="16.5" r="2.2"/>',
+    share: '<circle cx="6" cy="12" r="2.4"/><circle cx="17.5" cy="6" r="2.4"/><circle cx="17.5" cy="18" r="2.4"/><path d="m8.2 10.8 7.1-3.6M8.2 13.2l7.1 3.6"/>',
+    bookmark: '<path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4.2L6 20V5a1 1 0 0 1 1-1Z"/>',
+    cast: '<path d="M4 7a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-6"/><path d="M4 12a6 6 0 0 1 6 6M4 16a2 2 0 0 1 2 2"/><circle cx="5" cy="19" r="1" fill="currentColor" stroke="none"/>',
+    settings: '<circle cx="12" cy="12" r="3.2"/><path d="M19.4 13.4a7.8 7.8 0 0 0 0-2.8l2-1.5-2-3.4-2.3.9a7.5 7.5 0 0 0-2.4-1.4L14.3 3h-4.6l-.4 2.2a7.5 7.5 0 0 0-2.4 1.4l-2.3-.9-2 3.4 2 1.5a7.8 7.8 0 0 0 0 2.8l-2 1.5 2 3.4 2.3-.9a7.5 7.5 0 0 0 2.4 1.4l.4 2.2h4.6l.4-2.2a7.5 7.5 0 0 0 2.4-1.4l2.3.9 2-3.4-2-1.5Z"/>',
+    close: '<path d="M6 6l12 12M18 6 6 18"/>',
+    minimize: '<path d="M5 12h14"/>',
+    maximize: '<rect x="5" y="5" width="14" height="14" rx="2.4"/>',
+    chevronRight: '<path d="m9.5 5.5 6.5 6.5-6.5 6.5"/>',
+    chevronLeft: '<path d="M14.5 5.5 8 12l6.5 6.5"/>',
+    home: '<path d="M4 11.2 12 4l8 7.2V20a1 1 0 0 1-1 1h-4.4v-5.6H9.4V21H5a1 1 0 0 1-1-1v-8.8Z"/>',
+    together: '<circle cx="12" cy="12" r="2.2"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2"/>',
+    library: '<path d="M5 4.5h3v15H5zM10.2 4.5h3v15h-3zM16.4 7.6l2.6 11-2.9.7-2.6-11z"/>',
+    bell: '<path d="M6 9.5a6 6 0 0 1 12 0c0 5 1.8 5.8 1.8 5.8H4.2S6 14.5 6 9.5Z"/><path d="M10 19a2 2 0 0 0 4 0"/>',
+    history: '<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4 4.5V8h3.5"/><path d="M12 8v4.3l3 1.8"/>',
+    trash: '<path d="M4.5 7h15M9.5 7V4.8h5V7M7 7l.9 13h8.2L17 7M10.2 10.5v6M13.8 10.5v6"/>',
+    mic: '<path d="M12 4a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V7a3 3 0 0 1 3-3Z"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    expand: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+    thumbsUp: '<path d="M7 20V10l3.2-5.5A1.7 1.7 0 0 1 13.4 5l-.8 4.4H18a2 2 0 0 1 2 2.3l-1.1 6A2 2 0 0 1 17 19.5H7Z"/><path d="M7 10H4v10h3"/>',
+    thumbsDown: '<path d="M7 4v10l3.2 5.5A1.7 1.7 0 0 0 13.4 19l-.8-4.4H18a2 2 0 0 0 2-2.3l-1.1-6A2 2 0 0 0 17 4.5H7Z"/><path d="M7 14H4V4h3"/>',
+  };
+
   function icon(name) {
-    const icons = {
-      play: '<svg viewBox="0 0 24 24"><path d="m9 5 11 7-11 7V5Z" fill="currentColor"/></svg>',
-      pause: '<svg viewBox="0 0 24 24"><path d="M8 5h3v14H8zM14 5h3v14h-3z" fill="currentColor"/></svg>',
-      download: '<svg viewBox="0 0 24 24"><path d="M12 4v10m0 0 3.6-3.6M12 14l-3.6-3.6M5 19h14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-      heart: '<svg viewBox="0 0 24 24"><path d="M12 20s-7.4-4.6-7.4-10.2A4.2 4.2 0 0 1 12 7.2a4.2 4.2 0 0 1 7.4 2.6C19.4 15.4 12 20 12 20Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>',
-      heartFill: '<svg viewBox="0 0 24 24"><path d="M12 20s-7.4-4.6-7.4-10.2A4.2 4.2 0 0 1 12 7.2a4.2 4.2 0 0 1 7.4 2.6C19.4 15.4 12 20 12 20Z" fill="currentColor"/></svg>',
-      folder: '<svg viewBox="0 0 24 24"><path d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>',
-      more: '<svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="18" cy="12" r="1.4" fill="currentColor"/></svg>',
-      search: '<svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
-      note: '<svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="7" cy="18" r="2.2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="17" cy="16" r="2.2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>',
-      logout: '<svg viewBox="0 0 24 24"><path d="M10 5H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h4M14 8l4 4-4 4M18 12H9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    };
-    return icons[name] || '';
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      (ICON_PATHS[name] || ICON_PATHS.note) + '</svg>';
+  }
+
+  function hydrateIcons(root) {
+    $$('svg[data-icon]', root || document).forEach((node) => {
+      const name = node.getAttribute('data-icon');
+      if (!ICON_PATHS[name]) return;
+      node.setAttribute('viewBox', '0 0 24 24');
+      node.setAttribute('fill', 'none');
+      node.setAttribute('stroke', 'currentColor');
+      node.setAttribute('stroke-width', node.getAttribute('data-stroke') || '2');
+      node.setAttribute('stroke-linecap', 'round');
+      node.setAttribute('stroke-linejoin', 'round');
+      node.innerHTML = ICON_PATHS[name];
+    });
   }
 
   function initials(name) {
@@ -1669,7 +1718,7 @@
 
       panel('system', 'О приложении', '<p class="panel-text">meoWWave — отдельный десктопный плеер. Он не изменяет и не запускает установленную Яндекс Музыку. Для доступа к каталогу используется ваш аккаунт Яндекса.</p>' +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Разработчик</div><div class="setting-hint">weeexzzz</div></div><span class="setting-value">standalone</span></div>' +
-        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Версия</div><div class="setting-hint">meoWWave ' + escapeHtml(state.version || '1.0.7') + '</div></div><span class="setting-value">v' + escapeHtml(state.version || '1.0.7') + '</span></div>' +
+        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Версия</div><div class="setting-hint">meoWWave ' + escapeHtml(state.version || '1.0.8') + '</div></div><span class="setting-value">v' + escapeHtml(state.version || '1.0.8') + '</span></div>' +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Обновления</div><div class="setting-hint">Проверить GitHub Release</div></div><div class="action-row" style="margin-top:0"><button type="button" class="small-button" data-extra-action="check-updates">Проверить</button></div></div>' +
         '<div id="update-status" class="update-status"></div>', true) +
       (state.hooks.settingsExtra ? state.hooks.settingsExtra() : '') + '</div></div>' +
@@ -2715,6 +2764,7 @@
     }
     loadFavorites();
     bindEvents();
+    hydrateIcons(document);
     positionStartupLogo();
     requestAnimationFrame(positionStartupLogo);
     window.addEventListener('resize', positionStartupLogo, { passive: true });
@@ -2730,7 +2780,7 @@
     try {
       const bootstrap = await api.getBootstrap();
       state.settings = Object.assign({}, state.settings, bootstrap.settings || {});
-      state.version = bootstrap.version || state.version || '1.0.7';
+      state.version = bootstrap.version || state.version || '1.0.8';
       state.settings.themeColors = Object.assign({}, DEFAULT_THEME_COLORS, state.settings.themeColors || {});
       state.settings.themePresets = state.settings.themePresets && typeof state.settings.themePresets === 'object'
         ? state.settings.themePresets : {};

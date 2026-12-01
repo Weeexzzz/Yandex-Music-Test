@@ -3,8 +3,25 @@
 (function () {
   const bridge = window.mini;
   const $ = (selector) => document.querySelector(selector);
-  const playIcon = '<svg viewBox="0 0 24 24"><path d="m9 5 11 7-11 7V5Z" fill="currentColor"/></svg>';
-  const pauseIcon = '<svg viewBox="0 0 24 24"><path d="M8 5h3v14H8zM14 5h3v14h-3z" fill="currentColor"/></svg>';
+  const MINI_ICONS = {
+    prev: '<path d="M6 5v14"/><path d="M18 6.4 9.8 12 18 17.6V6.4Z" fill="currentColor" stroke="none"/>',
+    next: '<path d="M18 5v14"/><path d="M6 6.4 14.2 12 6 17.6V6.4Z" fill="currentColor" stroke="none"/>',
+    play: '<path d="M8 5.3c0-1 1.1-1.6 1.9-1.1l10 6.7c.8.5.8 1.7 0 2.2l-10 6.7c-.8.5-1.9-.1-1.9-1.1V5.3Z" fill="currentColor" stroke="none"/>',
+    pause: '<rect x="7.3" y="5" width="3.4" height="14" rx="1.7" fill="currentColor" stroke="none"/><rect x="13.3" y="5" width="3.4" height="14" rx="1.7" fill="currentColor" stroke="none"/>',
+  };
+  const playIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + MINI_ICONS.play + '</svg>';
+  const pauseIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + MINI_ICONS.pause + '</svg>';
+  document.querySelectorAll('svg[data-icon]').forEach((node) => {
+    const name = node.getAttribute('data-icon');
+    if (!MINI_ICONS[name]) return;
+    node.setAttribute('viewBox', '0 0 24 24');
+    node.setAttribute('fill', 'none');
+    node.setAttribute('stroke', 'currentColor');
+    node.setAttribute('stroke-width', '2');
+    node.setAttribute('stroke-linecap', 'round');
+    node.setAttribute('stroke-linejoin', 'round');
+    node.innerHTML = MINI_ICONS[name];
+  });
 
   document.querySelectorAll('[data-action]').forEach((button) => {
     button.addEventListener('click', () => bridge && bridge.command(button.dataset.action));

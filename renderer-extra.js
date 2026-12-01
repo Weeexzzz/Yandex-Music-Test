@@ -1016,7 +1016,7 @@
       '<div class="modal-head"><div><h2>Аккаунт</h2>' +
       '<p class="sound-head-sub">Вход, гостевой режим и токен</p></div>' +
       '<button type="button" class="mini-button" data-extra-action="close-account-modal" aria-label="Закрыть">' +
-      '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6l-12 12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button></div>' +
+      icon('close') + '</button></div>' +
       '<div class="account-card-modal">' + avatar +
       '<div><div class="account-name">' + name + '</div><div class="account-login">' + status + '</div></div></div>' +
       '<div class="account-modal-actions">' + actions + '</div>' +
@@ -1080,7 +1080,7 @@
       '<div class="modal-head sound-head"><div><h2>Звук и эквалайзер</h2>' +
       '<p class="sound-head-sub">Качество, скорость и обработка звука</p></div>' +
       '<button type="button" class="mini-button" data-extra-action="close-sound-modal" aria-label="Закрыть">' +
-      '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6l-12 12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button></div>' +
+      icon('close') + '</button></div>' +
       '<div class="sound-modal-body">' +
       '<section class="sound-section"><div class="sound-section-title">Воспроизведение</div>' +
       soundRow('Качество', 'Для загрузки и воспроизведения',
@@ -1923,25 +1923,47 @@
   /* Полноэкранный плеер: обложка слева, синхронный текст справа        */
   /* ------------------------------------------------------------------ */
 
+  function ensureFsWave() {
+    const host = $('#fs-wave');
+    if (!host || host.childElementCount) return;
+    let html = '';
+    for (let index = 0; index < 44; index += 1) {
+      const height = 18 + Math.round(Math.abs(Math.sin(index * 1.7)) * 72);
+      html += '<i style="--h:' + height + ';--d:' + (index % 12) + '"></i>';
+    }
+    host.innerHTML = html;
+  }
+
+  function updateFullscreenProgress() {
+    const bar = $('#fs-progress');
+    const current = $('#fs-time-current');
+    const total = $('#fs-time-total');
+    const duration = Number(audio.duration) || 0;
+    if (current) current.textContent = formatTime(audio.currentTime * 1000);
+    if (total) total.textContent = formatTime(duration * 1000);
+    if (bar && duration) bar.value = String(Math.round((audio.currentTime / duration) * 1000));
+  }
+
   function renderFullscreen() {
     const host = $('#fullscreen-player');
     if (!host || !state.fullscreenOpen) return;
     const track = state.current;
     const cover = $('#fs-cover');
     if (cover) cover.style.cssText = track ? coverStyle(track.cover) : '';
+    const backdrop = $('#fs-backdrop');
+    if (backdrop) backdrop.style.backgroundImage = track && track.cover ? 'url("' + track.cover + '")' : 'none';
+    ensureFsWave();
     const title = $('#fs-title');
     const artist = $('#fs-artist');
     if (title) title.textContent = track ? track.title : 'Ничего не играет';
     if (artist) artist.textContent = track ? (track.artist || 'Неизвестный исполнитель') : 'Включите трек';
     const play = $('#fs-play');
-    if (play) play.textContent = audio.paused ? '▶' : '❚❚';
+    if (play) play.innerHTML = icon(audio.paused ? 'play' : 'pause');
     const like = $('#fs-like');
     if (like) {
       const liked = track && (state.favorites.has(String(track.id) + ':likes') || state.favorites.has(String(track.id)));
       const label = like.querySelector('span');
       if (label) label.textContent = liked ? 'В любимом' : 'В любимое';
-      const path = like.querySelector('svg path');
-      if (path) path.setAttribute('fill', liked ? 'currentColor' : 'none');
       like.classList.toggle('is-on', Boolean(liked));
     }
     const dislike = $('#fs-dislike');
@@ -1957,8 +1979,9 @@
     const repeat = $('#fs-repeat');
     if (repeat) {
       repeat.classList.toggle('is-on', state.settings.repeat !== 'off');
-      repeat.textContent = state.settings.repeat === 'one' ? '↻¹' : '↻';
+      repeat.innerHTML = icon(state.settings.repeat === 'one' ? 'repeatOne' : 'repeat');
     }
+    updateFullscreenProgress();
   }
 
   function renderLyricsOverlay() {
@@ -2043,6 +2066,12 @@
     if (fsPrev) fsPrev.addEventListener('click', () => playNext(-1));
     const fsNext = $('#fs-next');
     if (fsNext) fsNext.addEventListener('click', () => playNext(1));
+    const fsProgress = $('#fs-progress');
+    if (fsProgress) fsProgress.addEventListener('input', (event) => {
+      if (!audio.duration) return;
+      audio.currentTime = (Number(event.target.value) / 1000) * audio.duration;
+      updateFullscreenProgress();
+    });
     const fsLike = $('#fs-like');
     if (fsLike) fsLike.addEventListener('click', () => { if (state.current) toggleFavorite(state.current); renderFullscreen(); });
     const fsDislike = $('#fs-dislike');
@@ -2150,6 +2179,7 @@
   state.hooks.timeupdate = (position) => {
     syncLyrics(position);
     updateWaveBars();
+    if (state.fullscreenOpen) updateFullscreenProgress();
     const now = Date.now();
     if (now - state.lastTogetherSync > 2500) {
       state.lastTogetherSync = now;
