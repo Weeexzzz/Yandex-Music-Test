@@ -1288,7 +1288,7 @@
       toggle('Плавные анимации', 'animations', 'Отключите для максимальной отзывчивости') +
       toggle('Звук запуска', 'startupSound', 'Короткий аккорд при старте приложения') +
       toggle('Тонкие полосы прокрутки', 'thinScrollbars', 'Компактный вид скроллбаров') +
-      slider('Скругление панелей', 'cornerRadius', 8, 44, clampNumber(s.cornerRadius, 28, 8, 44), clampNumber(s.cornerRadius, 28, 8, 44) + 'px') +
+      slider('Скругление интерфейса', 'cornerRadius', 8, 44, clampNumber(s.cornerRadius, 28, 8, 44), clampNumber(s.cornerRadius, 28, 8, 44) + 'px') +
       select('Форма обложек', 'coverShape', options(['square', 'rounded', 'circle'],
         { square: 'Квадрат', rounded: 'Скруглённые', circle: 'Круг' }, s.coverShape || 'rounded')) +
       select('Плотность списков', 'listDensity', options(['comfortable', 'compact'],

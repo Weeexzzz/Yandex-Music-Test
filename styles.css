@@ -4935,3 +4935,61 @@ body.is-home-view .sidebar .profile-card {
 .artist-link:hover { color: var(--accent); text-decoration-style: solid; }
 
 .artist-link-mobile { text-decoration: underline dotted; }
+
+/* ------------------------------------------------------------------ */
+/* v1.3.0 — глобальное скругление интерфейса                            */
+/* Кружки и таблетки (50%, 999px) остаются прежними, все остальные      */
+/* прямоугольные элементы получают радиус из токенов --r-*. Слой в конце */
+/* файла перекрывает более ранние правила той же специфичности.         */
+/* ------------------------------------------------------------------ */
+
+:where(.app-shell, .sidebar, .panel, .modal, .library-menu,
+  .track-card, .track-row, .mobile-player-shell, .mobile-artist-card,
+  .search-input, .setting-control, .select-input, .button, .primary-button,
+  .ghost-button, .icon-button, .action-chip, .chip-toggle, .tab-button,
+  .settings-tab, .library-menu-chip, .catalog-cover, .lyrics-cover,
+  .empty-state, .sound-modal, .account-modal, .lyrics-panel, .update-card,
+  .toast, .mini-player, .wave-page, .section-head, .row-cover,
+  .track-card-play, .row-play, .cover-art, .now-playing, .photo-box,
+  .stat-grid div, .annotation, .artist-genres, .artist-links, .chart-row,
+  .chart-cover, .badge, .tag, .tooltip, .dropdown, .menu, .popover,
+  .eq-panel, .eq-slider, .volume-popover, .playlist-card, .album-card,
+  .recommend-card, .queue-panel, .lyrics-line, .line, .progress, .slider-track,
+  .slider-fill, .slider-thumb, .range-input, .toggle-button, .repeat-button,
+  .control-button, .action-button, .album-cover, .artist-cover, .playlist-cover,
+  .mobile-cover, .cover, .avatar, .badge-dot,
+  input, select, textarea, button, .nav-item, .topbar, .window-control) {
+  border-radius: var(--r-md) !important;
+}
+
+:where(.track-card, .panel, .modal, .library-menu, .mobile-player-shell,
+  .mobile-artist-card, .search-input, .setting-control, .sound-modal,
+  .account-modal, .lyrics-panel, .update-card, .toast, .mini-player,
+  .wave-page, .section-head, .row-cover, .cover-art, .now-playing, .photo-box,
+  .stat-grid div, .annotation, .playlist-card, .album-card, .recommend-card,
+  .queue-panel, .lyrics-panel, .progress, .slider-track, .album-cover,
+  .artist-cover, .playlist-cover, .mobile-cover, .cover, .avatar) {
+  border-radius: var(--r-lg) !important;
+}
+
+:where(.catalog-cover, .eq-panel, .eq-slider, .volume-popover, .badge,
+  .tag, .chart-row, .chart-cover, .row-play, .track-card-play, .icon-button,
+  .control-button, .action-button, .button, .primary-button, .ghost-button,
+  .action-chip, .chip-toggle, .tab-button, .settings-tab, .library-menu-chip) {
+  border-radius: var(--r-sm) !important;
+}
+
+:where(.lyrics-cover, .lyrics-line, .line, .slider-fill, .slider-thumb,
+  .range-input, .badge-dot, .avatar, .highlight) {
+  border-radius: var(--r-sm) !important;
+}
+
+/* Круглые и таблеточные элементы: вернуть им родную форму. */
+:where(.play-button, .fs-play, .round-button, .circle-button, .avatar-circle,
+  .badge-dot, .slider-thumb, .row-play.is-circle, .player-play, .mobile-play,
+  .cover-circle, .track-card-play.is-round) {
+  border-radius: 50% !important;
+}
+:where(.chip-toggle, .tab-button, .action-chip, .badge, .tag, .library-menu-chip) {
+  border-radius: 999px !important;
+}
