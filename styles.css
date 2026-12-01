@@ -3267,7 +3267,7 @@ body.no-animations .primary-button { transition: none !important; }
 }
 
 #wallpaper {
-  filter: blur(calc(var(--wallpaper-blur, 0px) + var(--glass-blur, 0px) * 0.65)) saturate(1.04);
+  filter: blur(calc(var(--wallpaper-blur, 0px) + var(--glass-blur, 0px) * 0.65)) saturate(var(--wallpaper-saturate, 1.04));
 }
 body.fullscreen-player-open #wallpaper {
   filter: blur(28px) saturate(1.08);
@@ -3979,7 +3979,7 @@ input[type="range"].is-magnet::-moz-range-thumb {
 /* Затемнение применяется к самой картинке обоев, а не ко всему окну. */
 #wallpaper {
   filter: blur(calc(var(--wallpaper-blur, 0px) + var(--glass-blur, 0px) * 0.65))
-    saturate(1.18)
+    saturate(var(--wallpaper-saturate, 1.18))
     brightness(calc(1 - var(--wallpaper-dim, 0.30)));
   transform: scale(1.06);
 }

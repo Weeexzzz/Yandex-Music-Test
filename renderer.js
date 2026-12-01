@@ -125,6 +125,7 @@
       wallpaperRepeat: false,
       wallpaperBlur: 0,
       wallpaperOpacity: 100,
+      wallpaperSaturate: 118,
       startupAnimation: true,
       startupSound: true,
       glassOpacity: 0.9,
@@ -741,6 +742,9 @@
     root.style.setProperty('--wallpaper-repeat', s.wallpaperRepeat ? 'repeat' : 'no-repeat');
     root.style.setProperty('--wallpaper-blur', Math.min(40, Math.max(0, Number(s.wallpaperBlur) || 0)) + 'px');
     root.style.setProperty('--wallpaper-opacity', String(Math.min(1, Math.max(0.1, Number(s.wallpaperOpacity) / 100 || 1))));
+    const satRaw = s.wallpaperSaturate == null ? 118 : Number(s.wallpaperSaturate);
+    const sat = Number.isFinite(satRaw) ? Math.min(240, Math.max(40, satRaw)) : 118;
+    root.style.setProperty('--wallpaper-saturate', String(sat / 100));
 
     const shade = $('#wallpaper-shade');
     if (shade) shade.style.opacity = '0';
@@ -1785,7 +1789,8 @@ function findTrack(id, listName) {
         '<div class="action-row"><button type="button" class="small-button" data-action="pick-wallpaper">Выбрать</button><button type="button" class="small-button danger" data-action="clear-wallpaper">Убрать</button></div>' +
         textSlider('Прозрачность', 'glassOpacity', 0, 100, Math.round((1 - Math.min(1, Math.max(0, s.glassOpacity == null || !Number.isFinite(Number(s.glassOpacity)) ? 0.9 : Number(s.glassOpacity)))) * 100), '%') +
         textSlider('Размытие', 'glassBlur', 0, 48, Math.min(48, Math.max(0, s.glassBlur == null || !Number.isFinite(Number(s.glassBlur)) ? 24 : Number(s.glassBlur))), 'px') +
-        textSlider('Размытие сайдбара', 'sidebarBlur', 0, 48, Number(s.sidebarBlur == null ? 24 : s.sidebarBlur) || 0, 'px')) +
+        textSlider('Размытие сайдбара', 'sidebarBlur', 0, 48, Number(s.sidebarBlur == null ? 24 : s.sidebarBlur) || 0, 'px') +
+        textSlider('Насыщенность обоев', 'wallpaperSaturate', 40, 240, Number(s.wallpaperSaturate == null ? 118 : s.wallpaperSaturate) || 118, '%')) +
 
       panel('text', 'Текст приложения', '<p class="panel-text">Цвет, шрифт, градиент и свечение всех надписей.</p>' +
         colorRow('Цвет текста', 'Основной цвет надписей', 'textColor', s.textColor || '#f8f4f7') +
@@ -2897,7 +2902,7 @@ function findTrack(id, listName) {
       if (key === 'volume') return value + '%';
       if (['glassOpacity', 'uiScale', 'wallpaperDim', 'textFontSize', 'textLineHeight',
         'wallpaperPositionX', 'wallpaperPositionY', 'wallpaperScale', 'wallpaperScaleX',
-        'wallpaperScaleY', 'wallpaperOpacity'].includes(key)) return value + '%';
+        'wallpaperScaleY', 'wallpaperOpacity', 'wallpaperSaturate'].includes(key)) return value + '%';
       if (['glassBlur', 'cornerRadius', 'wallpaperBlur', 'textShadow', 'textGlow'].includes(key)) return value + 'px';
       if (key === 'textLetterSpacing') return value + 'px';
       if (key === 'textWeight') return String(value);
@@ -2914,7 +2919,7 @@ function findTrack(id, listName) {
       textShadow: 0, textGlow: 0,
       wallpaperScale: 100, wallpaperScaleX: 100, wallpaperScaleY: 100,
       wallpaperPositionX: 50, wallpaperPositionY: 50,
-      wallpaperBlur: 0, wallpaperOpacity: 100, wallpaperDim: 38,
+      wallpaperBlur: 0, wallpaperOpacity: 100, wallpaperDim: 38, wallpaperSaturate: 118,
       glassOpacity: 10, glassBlur: 24,
       speed: 100, crossfade: 0, trimSilence: 0, sleepMinutes: 0,
     };
