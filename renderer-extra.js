@@ -987,6 +987,7 @@
   function openSoundModal() {
     const host = $('#overlay-host');
     if (!host) return;
+    closeSelectMenu();
     const s = state.settings;
     const clampNumber = app.clampNumber || ((value, fallback, min, max) => Math.min(max, Math.max(min, Number(value) || fallback)));
     const EQ_FREQUENCIES = [60, 170, 310, 600, 1000, 3000, 6000, 12000, 14000, 16000];
@@ -1061,6 +1062,7 @@
       '<p class="eq-hint">Полосы от 60 Гц до 16 кГц. Значения применяются сразу и сохраняются автоматически.</p>' +
       '</section>' +
       '</div></div></div>';
+    enhanceSelects(host);
     host.querySelectorAll('input[type="range"]').forEach((input) => {
       const min = Number(input.min || 0);
       const max = Number(input.max || 100);
@@ -1071,6 +1073,7 @@
   }
 
   function closeSoundModal() {
+    closeSelectMenu();
     const host = $('#overlay-host');
     if (!host) return;
     host.innerHTML = '';
@@ -1266,8 +1269,135 @@
     (element.querySelector('.row-actions') || element).appendChild(mark);
   }
 
+  /* ------------------------------------------------------------------ */
+  /* Тематические выпадающие списки                                      */
+  /* ------------------------------------------------------------------ */
+
+  let openSelectMenu = null;
+  let openSelectTrigger = null;
+
+  function closeSelectMenu() {
+    if (openSelectMenu) openSelectMenu.remove();
+    if (openSelectTrigger) {
+      openSelectTrigger.classList.remove('is-open');
+      openSelectTrigger.setAttribute('aria-expanded', 'false');
+    }
+    openSelectMenu = null;
+    openSelectTrigger = null;
+  }
+
+  function syncThemedSelect(select) {
+    const trigger = select.__themedTrigger;
+    if (!trigger) return;
+    const label = trigger.querySelector('.themed-select-label');
+    if (!label) return;
+    const option = select.options[select.selectedIndex];
+    label.textContent = option ? option.textContent : '';
+    trigger.title = option ? option.textContent : '';
+  }
+
+  function openThemedSelect(select, trigger) {
+    if (openSelectTrigger === trigger) { closeSelectMenu(); return; }
+    closeSelectMenu();
+    const menu = document.createElement('div');
+    menu.className = 'themed-select-menu';
+    menu.setAttribute('role', 'listbox');
+    Array.from(select.options).forEach((option) => {
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'themed-select-option' + (option.selected ? ' is-selected' : '');
+      item.setAttribute('role', 'option');
+      item.setAttribute('aria-selected', option.selected ? 'true' : 'false');
+      item.textContent = option.textContent;
+      item.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        closeSelectMenu();
+        if (select.value === option.value) return;
+        select.value = option.value;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      menu.appendChild(item);
+    });
+    document.body.appendChild(menu);
+    const rect = trigger.getBoundingClientRect();
+    const width = Math.max(rect.width, 150);
+    menu.style.minWidth = width + 'px';
+    menu.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)) + 'px';
+    const height = menu.offsetHeight;
+    let top = rect.bottom + 6;
+    if (top + height > window.innerHeight - 8) top = Math.max(8, rect.top - height - 6);
+    menu.style.top = top + 'px';
+    openSelectMenu = menu;
+    openSelectTrigger = trigger;
+    trigger.classList.add('is-open');
+    trigger.setAttribute('aria-expanded', 'true');
+    const selected = menu.querySelector('.is-selected');
+    if (selected && typeof selected.scrollIntoView === 'function') selected.scrollIntoView({ block: 'nearest' });
+  }
+
+  function enhanceSelects(root) {
+    $$('select.select', root || document).forEach((select) => {
+      if (select.dataset.themedSelect === '1') return;
+      select.dataset.themedSelect = '1';
+      select.classList.add('select-native');
+      const trigger = document.createElement('button');
+      trigger.type = 'button';
+      trigger.className = 'select themed-select';
+      trigger.setAttribute('aria-haspopup', 'listbox');
+      trigger.setAttribute('aria-expanded', 'false');
+      const label = document.createElement('span');
+      label.className = 'themed-select-label';
+      trigger.appendChild(label);
+      select.insertAdjacentElement('afterend', trigger);
+      select.__themedTrigger = trigger;
+      syncThemedSelect(select);
+      select.addEventListener('change', () => syncThemedSelect(select));
+      trigger.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        openThemedSelect(select, trigger);
+      });
+    });
+  }
+
+  document.addEventListener('pointerdown', (event) => {
+    if (!openSelectMenu) return;
+    if (openSelectMenu.contains(event.target)) return;
+    if (openSelectTrigger && openSelectTrigger.contains(event.target)) return;
+    closeSelectMenu();
+  }, true);
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && openSelectMenu) {
+      event.preventDefault();
+      closeSelectMenu();
+    }
+  }, true);
+  window.addEventListener('resize', closeSelectMenu);
+  window.addEventListener('scroll', (event) => {
+    if (!openSelectMenu) return;
+    if (event.target && openSelectMenu.contains(event.target)) return;
+    closeSelectMenu();
+  }, true);
+
+  if (window.MutationObserver) {
+    const selectObserver = new MutationObserver((records) => {
+      if (openSelectTrigger && !openSelectTrigger.isConnected) closeSelectMenu();
+      records.forEach((record) => {
+        record.addedNodes.forEach((node) => {
+          if (!node || node.nodeType !== 1) return;
+          if (node.matches && node.matches('select.select')) enhanceSelects(node.parentNode || document);
+          else if (node.querySelector && node.querySelector('select.select')) enhanceSelects(node);
+        });
+      });
+    });
+    selectObserver.observe(document.body, { childList: true, subtree: true });
+  }
+
   function afterRender(name, root) {
     if (!root) return;
+    closeSelectMenu();
+    enhanceSelects(root);
     const showMarker = state.settings.showCensorshipMarker !== false;
     $$('[data-track-id]', root).forEach((element) => {
       const id = element.dataset.trackId;
@@ -2075,11 +2205,6 @@
     button.style.display = layout.eq === false ? 'none' : '';
   }
 
-  const eqButton = $('#player-eq');
-  if (eqButton) eqButton.addEventListener('click', () => {
-    switchView('settings');
-    handleAction('settings-jump', { dataset: { category: 'audio' } });
-  });
   syncEqVisibility();
 
   if (api.reportError) {

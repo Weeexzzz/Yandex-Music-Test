@@ -3607,3 +3607,133 @@ body.fullscreen-player-open #wallpaper {
   87% { opacity: 1; transform: scale(.8); }
   100% { opacity: 0; transform: scale(3.3); }
 }
+
+/* ================================================================== */
+/* v1.0.4 — списки в цвет темы, плотное размытие окон, ровный скролл   */
+/* ================================================================== */
+
+/* Нативный select остаётся для логики, но его рисует тематический контрол. */
+select.select-native { display: none !important; }
+
+.themed-select {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 132px;
+  height: 34px;
+  padding: 0 11px 0 12px;
+  border: 1px solid rgba(var(--accent-rgb), 0.28);
+  border-radius: 10px;
+  background:
+    linear-gradient(180deg, rgba(var(--accent-rgb), 0.18), rgba(var(--accent-rgb), 0.07)),
+    var(--material-field, rgba(var(--glass-tint), 0.62));
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 650;
+  text-align: left;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+.themed-select::after {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-top: -3px;
+  border-right: 1.6px solid currentColor;
+  border-bottom: 1.6px solid currentColor;
+  transform: rotate(45deg);
+  opacity: 0.7;
+}
+.themed-select:hover,
+.themed-select.is-open {
+  border-color: rgba(var(--accent-rgb), 0.5);
+  background:
+    linear-gradient(180deg, rgba(var(--accent-rgb), 0.24), rgba(var(--accent-rgb), 0.10)),
+    var(--material-field, rgba(var(--glass-tint), 0.70));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 0 0 2px rgba(var(--accent-rgb), 0.12);
+}
+.themed-select:active { transform: none; }
+.themed-select-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.themed-select-menu {
+  position: fixed;
+  z-index: 500;
+  min-width: 132px;
+  max-height: 300px;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid rgba(var(--accent-rgb), 0.38);
+  border-radius: 12px;
+  background:
+    linear-gradient(180deg, rgba(var(--accent-rgb), 0.12), rgba(var(--accent-rgb), 0.04)),
+    var(--material-modal, rgba(14, 14, 14, 0.98));
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.46), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  animation: themed-select-in 0.14s ease both;
+}
+@keyframes themed-select-in {
+  from { opacity: 0; transform: translateY(-4px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.themed-select-option {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 650;
+  line-height: 1.2;
+  text-align: left;
+}
+.themed-select-option:hover,
+.themed-select-option:focus-visible {
+  border-color: rgba(var(--accent-rgb), 0.28);
+  background: rgba(var(--accent-rgb), 0.18);
+  color: var(--ink);
+  outline: none;
+}
+.themed-select-option.is-selected {
+  border-color: rgba(var(--accent-rgb), 0.40);
+  background: rgba(var(--accent-rgb), 0.26);
+  color: var(--accent);
+}
+
+/* Модальные окна: сильнее размываем и затемняем содержимое под ними. */
+.modal-backdrop {
+  background: rgba(var(--material-tint, var(--glass-tint)), 0.64);
+  backdrop-filter: blur(30px) saturate(150%);
+  -webkit-backdrop-filter: blur(30px) saturate(150%);
+}
+body.no-glass-blur .modal-backdrop {
+  backdrop-filter: blur(30px) saturate(150%) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(150%) !important;
+}
+body.fullscreen-player-open #wallpaper {
+  filter: blur(48px) saturate(145%);
+  transform: scale(1.12);
+}
+
+/* Настройки: стабильная ширина скроллбара и спокойная подсветка разделов. */
+.view {
+  scrollbar-gutter: stable;
+  overflow-anchor: none;
+}
+.settings-index {
+  overflow-anchor: none;
+  transform: translateZ(0);
+  backface-visibility: hidden;
+}
+.settings-index-button {
+  transition: color 0.12s ease, border-color 0.12s ease;
+}
