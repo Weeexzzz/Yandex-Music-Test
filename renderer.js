@@ -1816,6 +1816,17 @@ function findTrack(id, listName) {
       panel('library', 'Загрузки', '<p class="panel-text">Куда сохранять треки. Качество и обработка звука — в окне «Звук и эквалайзер» на плеере.</p>' +
         '<div class="setting-row" style="align-items:flex-start"><div class="setting-copy"><div class="setting-name">Папка</div><div class="setting-hint" style="word-break:break-all">' + escapeHtml(s.downloadFolder || state.downloadsFolder || 'meoWWave в Загрузках') + '</div></div><div class="action-row" style="margin-top:0"><button type="button" class="small-button" data-action="pick-folder">Изменить</button><button type="button" class="small-button" data-action="open-folder">Открыть</button></div></div>') +
 
+      panel('system', 'Контакты и сотрудничество', '<p class="panel-text">Предложения, сотрудничество, идеи и любой фидбек — пишите на почту или в GitHub.</p>' +
+        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Почта для сотрудничества</div>' +
+        '<div class="setting-hint">Предложения, сотрудничество и всё такое</div></div>' +
+        '<button type="button" class="small-button" data-extra-action="open-url" data-url="mailto:weeexzzz123@gmail.com">weeexzzz123@gmail.com</button></div>' +
+        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">GitHub</div>' +
+        '<div class="setting-hint">Релизы, исходники и страница проекта</div></div>' +
+        '<button type="button" class="small-button" data-extra-action="open-url" data-url="https://github.com/Weeexzzz/Yandex-Music-Test">Открыть GitHub</button></div>' +
+        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Релизы</div>' +
+        '<div class="setting-hint">Свежие версии и история изменений</div></div>' +
+        '<button type="button" class="small-button" data-extra-action="open-url" data-url="https://github.com/Weeexzzz/Yandex-Music-Test/releases">Смотреть релизы</button></div>', true) +
+
       panel('system', 'О приложении', '<p class="panel-text">meoWWave — отдельный десктопный плеер. Он не изменяет и не запускает установленную Яндекс Музыку. Для доступа к каталогу используется ваш аккаунт Яндекса.</p>' +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Разработчик</div><div class="setting-hint">weeexzzz</div></div><span class="setting-value">standalone</span></div>' +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Версия</div><div class="setting-hint">meoWWave ' + escapeHtml(state.version || '1.2.1') + '</div></div><span class="setting-value">v' + escapeHtml(state.version || '1.2.1') + '</span></div>' +

@@ -1374,7 +1374,7 @@ ipcMain.handle('volna:open-path', async (_event, target) => {
 ipcMain.handle('volna:open-external', async (_event, target) => {
   try {
     const url = new URL(String(target || ''));
-    if (!['http:', 'https:'].includes(url.protocol)) return { ok: false, error: 'Недопустимый адрес' };
+    if (!['http:', 'https:', 'mailto:'].includes(url.protocol)) return { ok: false, error: 'Недопустимый адрес' };
     const error = await shell.openExternal(url.toString());
     return { ok: !error, error: error || null };
   } catch (error) {
