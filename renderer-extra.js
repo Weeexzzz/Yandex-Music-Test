@@ -646,16 +646,59 @@
     host.addEventListener('touchstart', markScrolling, { passive: true });
   }
 
+  function lyricTimeline() {
+    const lines = lyricsLines();
+    if (!lines.length) return { times: [] };
+    const raw = lines.map((line) => {
+      const value = line && line.time;
+      if (value == null || value === '') return null;
+      const number = Number(value);
+      return Number.isFinite(number) ? number : null;
+    });
+    const timed = raw.filter((value) => value != null);
+    const trackDuration = Number(state.current && state.current.duration) || 0;
+    const duration = Number(audio.duration) || (trackDuration > 1000 ? trackDuration / 1000 : trackDuration) || 0;
+    let scale = 1;
+    if (duration > 0 && timed.length) {
+      const maxTimed = Math.max.apply(null, timed);
+      if (maxTimed > duration * 1.6) scale = 0.001;
+    }
+    if (timed.length >= 2 && Math.max.apply(null, timed) > 0) {
+      const times = raw.map((value) => (Number.isFinite(value) ? value * scale : null));
+      for (let index = 0; index < times.length; index += 1) {
+        if (times[index] != null) continue;
+        let previous = index - 1;
+        while (previous >= 0 && times[previous] == null) previous -= 1;
+        let next = index + 1;
+        while (next < times.length && times[next] == null) next += 1;
+        if (previous >= 0 && next < times.length) {
+          times[index] = times[previous] + ((times[next] - times[previous]) * (index - previous)) / (next - previous);
+        } else if (previous >= 0) {
+          times[index] = times[previous];
+        } else if (next < times.length) {
+          times[index] = times[next];
+        } else {
+          times[index] = index;
+        }
+      }
+      return { times };
+    }
+    /* Текст без таймкодов (Яндекс/Genius): распределяем строки по
+       длительности трека, чтобы строки всё равно шли за песней. */
+    const start = 4;
+    const span = Math.max(12, (duration || 180) - start - 6);
+    return { times: lines.map((_, index) => start + (span * index) / Math.max(1, lines.length - 1)) };
+  }
+
   function syncLyrics(positionMs) {
     const lines = lyricsLines();
     if (!lines.length) return;
     const seconds = Number(positionMs) / 1000;
     if (!Number.isFinite(seconds)) return;
+    const timeline = lyricTimeline().times;
     let active = -1;
     for (let index = 0; index < lines.length; index += 1) {
-      const rawTime = lines[index] && lines[index].time;
-      if (rawTime == null || rawTime === '') continue;
-      const time = Number(rawTime);
+      const time = Number(timeline[index]);
       if (!Number.isFinite(time)) continue;
       if (time > seconds + 0.15) break;
       active = index;
@@ -671,10 +714,15 @@
       if (host.dataset.scrolledActiveIndex === String(active)) return;
       host.dataset.scrolledActiveIndex = String(active);
       if (active < 0 || !buttons[active]) return;
-      const hostBox = host.getBoundingClientRect();
-      const nodeBox = buttons[active].getBoundingClientRect();
-      const top = nodeBox.top - hostBox.top + host.scrollTop - host.clientHeight / 2 + nodeBox.height / 2;
-      host.scrollTo({ top: Math.max(0, top), behavior: state.settings.animations === false ? 'auto' : 'smooth' });
+      const behavior = state.settings.animations === false ? 'auto' : 'smooth';
+      if (host.scrollHeight > host.clientHeight + 4) {
+        const hostBox = host.getBoundingClientRect();
+        const nodeBox = buttons[active].getBoundingClientRect();
+        const top = nodeBox.top - hostBox.top + host.scrollTop - host.clientHeight / 2 + nodeBox.height / 2;
+        host.scrollTo({ top: Math.max(0, top), behavior });
+      } else {
+        buttons[active].scrollIntoView({ block: 'center', inline: 'nearest', behavior });
+      }
     });
   }
 
@@ -1703,6 +1751,7 @@
         '<button type="button" class="fs-lyric-line" data-index="' + index + '" style="--i:' + Math.min(index, 18) + '"' +
         (line.time != null ? ' data-time="' + line.time + '"' : '') + '>' + escapeHtml(line.text) + '</button>').join('')
       : '<p class="fs-lyrics-empty">' + escapeHtml(state.lyricsError || 'Текст появится для текущей песни') + '</p>';
+    delete host.dataset.scrolledActiveIndex;
     armLyricsAutoScroll(host);
     syncLyrics(audio.currentTime * 1000);
   }

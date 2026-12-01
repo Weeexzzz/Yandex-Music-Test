@@ -72,7 +72,7 @@ const DEFAULT_SETTINGS = {
   wallpaperBlur: 0,
   wallpaperOpacity: 100,
   startupAnimation: true,
-  glassOpacity: 0.55,
+  glassOpacity: 0.9,
   glassBlur: 12,
   glassTint: '#0d0d0d',
   accent: '#ffffff',
@@ -88,7 +88,7 @@ const DEFAULT_SETTINGS = {
     playerText: '#f5f5f5', lyricsBg: 'rgba(255, 255, 255, 0.04)',
     lyricsText: 'rgba(245, 245, 245, 0.38)', lyricsActive: '#ffffff',
   },
-  coverTheme: true,
+  coverTheme: false,
   compact: false,
   showWave: true,
 
@@ -128,6 +128,7 @@ const DEFAULT_SETTINGS = {
   actionOrder: 'dislike-first',
   splitMigrationDone: false,
   appleMaterialsMigrationDone: false,
+  glassRangeV104Done: false,
   visualizerMode: 'bars',
   playerLayout: {
     cover: true, title: true, artist: true, progress: true,
@@ -259,6 +260,14 @@ function getSettings() {
       if (red > 140 && green < 90 && blue < 90) result.glassTint = '#0d0d0d';
     }
     result.crispSurfacesV3Done = true;
+    writeJson(SETTINGS_PATH, result);
+  }
+  if (!result.glassRangeV104Done) {
+    /* Старая шкала 0–1 не совпадала с ползунком 20–92 %. Переводим
+       плотность на новую шкалу и возвращаем темам главный приоритет. */
+    result.glassOpacity = 0.9;
+    result.coverTheme = false;
+    result.glassRangeV104Done = true;
     writeJson(SETTINGS_PATH, result);
   }
   return result;

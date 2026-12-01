@@ -126,7 +126,7 @@
       wallpaperBlur: 0,
       wallpaperOpacity: 100,
       startupAnimation: true,
-      glassOpacity: 0.52,
+      glassOpacity: 0.9,
       glassBlur: 24,
       glassTint: '#0d0d0d',
       accent: '#ffffff',
@@ -135,7 +135,7 @@
       themePreset: 'mono',
       themePresets: {},
       themeColors: Object.assign({}, DEFAULT_THEME_COLORS),
-      coverTheme: true,
+      coverTheme: false,
       animations: true,
       thinScrollbars: false,
       uiScale: 100,
@@ -177,7 +177,7 @@
       autoCheckUpdates: true,
       lastUpdateCheckAt: 0,
       skipVersion: '',
-      version: '1.0.0',
+      version: '1.0.3',
       volume: 82,
       shuffle: false,
       repeat: 'off',
@@ -504,7 +504,7 @@
   function applyAppearance() {
     const root = document.documentElement;
     const s = state.settings;
-    const opacity = Math.min(1, Math.max(0.15, Number(s.glassOpacity) || 0.52));
+    const opacity = Math.min(1, Math.max(0, Number.isFinite(Number(s.glassOpacity)) ? Number(s.glassOpacity) : 0.9));
     const blur = Math.min(48, Math.max(0, Number(s.glassBlur) || 0));
     const tint = colorToRgb(s.glassTint, '20, 18, 28');
     const colors = Object.assign({}, DEFAULT_THEME_COLORS, s.themeColors || {});
@@ -546,24 +546,32 @@
     const muted = contrastRatio(mutedRgb, bgRgb) >= 2.6 ? requestedMuted : 'rgba(' + safeTextRgb + ', 0.68)';
     const faint = 'rgba(' + safeTextRgb + ', 0.48)';
     const isDarkInk = safeTextRgb === '11, 9, 17';
-    const materialRgb = colorToRgb(colors.surfaceAlt || colors.player || colors.backgroundAlt || colors.surface || tint, tint);
-    const lightMaterial = relativeLuminance(materialRgb) > 0.58;
-    /* Плотность поверхностей держим высокой: текст всегда лежит на
-       читаемой подложке, а «стекло» остаётся только в оттенке и рамке. */
-    const shellAlpha = Math.min(0.985, Math.max(0.90, opacity + 0.72));
-    const chromeAlpha = Math.min(0.96, Math.max(0.88, opacity + 0.62));
-    const panelAlpha = Math.min(0.97, Math.max(0.91, opacity + 0.68));
-    const playerAlpha = Math.min(0.975, Math.max(0.93, opacity + 0.70));
-    const fieldAlpha = Math.min(0.32, Math.max(0.10, opacity * 0.26 + 0.04));
-    const modalAlpha = Math.min(0.99, Math.max(0.96, opacity + 0.76));
+    const shellTopRgb = colorToRgb(colors.backgroundAlt || colors.background || tint, tint);
+    const shellBaseRgb = colorToRgb(colors.background || colors.backgroundAlt || tint, tint);
+    const panelRgb = colorToRgb(colors.surface || colors.surfaceAlt || tint, tint);
+    const strongRgb = colorToRgb(colors.surfaceAlt || colors.surface || tint, tint);
+    const playerRgb = colorToRgb(colors.player || colors.surfaceAlt || tint, tint);
+    const materialRgb = strongRgb;
+    const lightMaterial = relativeLuminance(panelRgb) > 0.58;
+    /* Плотность поверхностей масштабируется ползунком 0–100 %.
+       Нижняя граница оставляет текст на читаемой подложке даже
+       при максимальной прозрачности. */
+    const shellAlpha = Math.min(0.995, 0.46 + opacity * 0.53);
+    const chromeAlpha = Math.min(0.98, 0.38 + opacity * 0.60);
+    const panelAlpha = Math.min(0.985, 0.52 + opacity * 0.46);
+    const strongAlpha = Math.min(0.99, 0.60 + opacity * 0.39);
+    const playerAlpha = Math.min(0.99, 0.58 + opacity * 0.41);
+    const fieldAlpha = Math.min(0.42, 0.14 + opacity * 0.24);
+    const modalAlpha = Math.min(0.995, 0.86 + opacity * 0.13);
     root.style.setProperty('--material-tint', materialRgb);
-    root.style.setProperty('--material-shell', 'rgba(' + materialRgb + ', ' + shellAlpha.toFixed(3) + ')');
-    root.style.setProperty('--material-shell-top', 'rgba(' + materialRgb + ', ' + Math.min(1, shellAlpha + 0.015).toFixed(3) + ')');
-    root.style.setProperty('--material-chrome', 'rgba(' + materialRgb + ', ' + chromeAlpha.toFixed(3) + ')');
-    root.style.setProperty('--material-panel', 'rgba(' + materialRgb + ', ' + panelAlpha.toFixed(3) + ')');
-    root.style.setProperty('--material-player', 'rgba(' + materialRgb + ', ' + playerAlpha.toFixed(3) + ')');
-    root.style.setProperty('--material-field', 'rgba(' + materialRgb + ', ' + fieldAlpha.toFixed(3) + ')');
-    root.style.setProperty('--material-modal', 'rgba(' + materialRgb + ', ' + modalAlpha.toFixed(3) + ')');
+    root.style.setProperty('--material-shell', 'rgba(' + shellBaseRgb + ', ' + shellAlpha.toFixed(3) + ')');
+    root.style.setProperty('--material-shell-top', 'rgba(' + shellTopRgb + ', ' + Math.min(1, shellAlpha + 0.01).toFixed(3) + ')');
+    root.style.setProperty('--material-chrome', 'rgba(' + shellTopRgb + ', ' + chromeAlpha.toFixed(3) + ')');
+    root.style.setProperty('--material-panel', 'rgba(' + panelRgb + ', ' + panelAlpha.toFixed(3) + ')');
+    root.style.setProperty('--material-panel-strong', 'rgba(' + strongRgb + ', ' + strongAlpha.toFixed(3) + ')');
+    root.style.setProperty('--material-player', 'rgba(' + playerRgb + ', ' + playerAlpha.toFixed(3) + ')');
+    root.style.setProperty('--material-field', 'rgba(' + panelRgb + ', ' + fieldAlpha.toFixed(3) + ')');
+    root.style.setProperty('--material-modal', 'rgba(' + strongRgb + ', ' + modalAlpha.toFixed(3) + ')');
     root.style.setProperty('--material-hairline', 'rgba(' + safeTextRgb + ', ' + (lightMaterial ? 0.12 : 0.14) + ')');
     root.style.setProperty('--material-highlight', 'rgba(255, 255, 255, ' + (lightMaterial ? 0.62 : 0.09) + ')');
     root.style.setProperty('--material-shadow', '0 16px 44px rgba(0, 0, 0, ' + (lightMaterial ? 0.14 : 0.30) + ')');
@@ -686,9 +694,14 @@
     state.settings.themePreset = id;
     state.settings.themeColors = colors;
     state.settings.accent = colors.accent;
+    state.settings.coverTheme = false;
     applyAppearance();
     scheduleSettingsSave();
-    if (state.view === 'settings') renderSettings();
+    if (state.view === 'settings') {
+      const top = view.scrollTop;
+      renderSettings();
+      view.scrollTop = top;
+    }
     return true;
   }
 
@@ -1629,7 +1642,7 @@
         toggleRow('Плитка', 'wallpaperRepeat')) +
 
       panel('appearance', 'Стекло', '<p class="panel-text">Мягкие панели, размытие и оттенок.</p>' +
-        settingSlider('Прозрачность', 'glassOpacity', 20, 92, Math.round(Number(s.glassOpacity) * 100), '%') +
+        settingSlider('Прозрачность', 'glassOpacity', 0, 100, Math.round((1 - Math.min(1, Math.max(0, Number(s.glassOpacity) || 0.9))) * 100), '%') +
         settingSlider('Размытие', 'glassBlur', 0, 48, Number(s.glassBlur), 'px') +
         colorRow('Оттенок стекла', 'Цвет подложки панелей', 'glassTint', s.glassTint || '#14121c') +
         colorRow('Акцент', 'Кнопки и активные элементы', 'accent', s.accent || '#a9a4ff')) +
@@ -1665,7 +1678,7 @@
 
       panel('system', 'О приложении', '<p class="panel-text">meoWWave — отдельный десктопный плеер. Он не изменяет и не запускает установленную Яндекс Музыку. Для доступа к каталогу используется ваш аккаунт Яндекса.</p>' +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Разработчик</div><div class="setting-hint">weeexzzz</div></div><span class="setting-value">standalone</span></div>' +
-        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Версия</div><div class="setting-hint">meoWWave ' + escapeHtml(state.version || '1.0.2') + '</div></div><span class="setting-value">v' + escapeHtml(state.version || '1.0.2') + '</span></div>' +
+        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Версия</div><div class="setting-hint">meoWWave ' + escapeHtml(state.version || '1.0.3') + '</div></div><span class="setting-value">v' + escapeHtml(state.version || '1.0.3') + '</span></div>' +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Обновления</div><div class="setting-hint">Проверить GitHub Release</div></div><div class="action-row" style="margin-top:0"><button type="button" class="small-button" data-extra-action="check-updates">Проверить</button></div></div>' +
         '<div id="update-status" class="update-status"></div>', true) +
       (state.hooks.settingsExtra ? state.hooks.settingsExtra() : '') + '</div></div>' +
@@ -1674,6 +1687,29 @@
         '" data-extra-action="settings-jump" data-category="' + key + '">' + label + '</button>').join('') +
       '</aside></div>';
     applySettingsCategory();
+    queueSettingsSpy();
+  }
+
+  function updateSettingsIndexFromScroll() {
+    if (state.view !== 'settings') return;
+    const buttons = $$('.settings-index-button', view);
+    if (!buttons.length) return;
+    const headings = $$('.settings-group-title[data-settings-group]', view);
+    if (!headings.length) return;
+    const threshold = view.getBoundingClientRect().top + 72;
+    let active = headings[0].dataset.settingsGroup;
+    headings.forEach((heading) => {
+      if (heading.getBoundingClientRect().top <= threshold) active = heading.dataset.settingsGroup;
+    });
+    buttons.forEach((button) => button.classList.toggle('is-active', button.dataset.category === active));
+  }
+
+  function queueSettingsSpy() {
+    if (state.settingsSpyFrame) return;
+    state.settingsSpyFrame = requestAnimationFrame(() => {
+      state.settingsSpyFrame = 0;
+      updateSettingsIndexFromScroll();
+    });
   }
 
   function applySettingsCategory() {
@@ -1702,7 +1738,9 @@
   }
 
   function settingSlider(name, key, min, max, value, suffix) {
-    const hint = suffix === '%' ? 'Насыщенность подложки' : 'Сила размытия фона';
+    const hint = key === 'glassOpacity'
+      ? '0% — плотнее, 100% — прозрачнее'
+      : suffix === '%' ? 'Насыщенность подложки' : 'Сила размытия фона';
     return '<div class="setting-row"><div class="setting-copy"><div class="setting-name">' + escapeHtml(name) + '</div><div class="setting-hint">' + escapeHtml(hint) + '</div></div>' +
       '<div class="setting-control"><input class="slider" type="range" min="' + min + '" max="' + max + '" value="' + escapeAttr(value) + '" data-setting="' + key + '"><span class="setting-value" data-value-for="' + key + '">' + escapeHtml(value) + suffix + '</span></div></div>';
   }
@@ -2355,9 +2393,10 @@
       event.preventDefault();
       onAction(target.dataset.action, target);
     });
+    view.addEventListener('scroll', queueSettingsSpy, { passive: true });
 
     function settingValue(key, value, input) {
-      if (key === 'glassOpacity') return value / 100;
+      if (key === 'glassOpacity') return 1 - Number(value) / 100;
       if (input && input.type === 'checkbox') return Boolean(input.checked);
       if (key === 'speed') return value / 100;
       return value;
@@ -2388,6 +2427,9 @@
         state.settings[colorGroup] = Object.assign({}, state.settings[colorGroup] || {}, {
           [colorKey]: value,
         });
+        state.settings.coverTheme = false;
+        const coverToggle = container.querySelector('[data-setting="coverTheme"]');
+        if (coverToggle) coverToggle.checked = false;
         if (alphaInput) {
           const label = container.querySelector('[data-color-hex="' + colorKey + '"]');
           if (label) label.textContent = value;
@@ -2441,6 +2483,14 @@
         state.settings[key] = settingValue(key, target.value, target);
       } else {
         state.settings[key] = target.value;
+      }
+      if (key === 'accent') {
+        state.settings.themeColors = Object.assign({}, state.settings.themeColors || {}, { accent: target.value });
+        state.settings.coverTheme = false;
+      }
+      if (key === 'textColor') {
+        state.settings.themeColors = Object.assign({}, state.settings.themeColors || {}, { text: target.value });
+        state.settings.coverTheme = false;
       }
       if (key === 'volume') applyAudioSettings();
       if (key === 'speed') applyAudioSettings();
@@ -2556,6 +2606,22 @@
   /* Boot                                                                */
   /* ------------------------------------------------------------------ */
 
+  function positionStartupLogo() {
+    const splash = $('#startup-splash');
+    const target = $('.side-logo');
+    if (!splash || !target) return;
+    const logo = splash.querySelector('.startup-logo');
+    const sourceSize = (logo && logo.offsetWidth) || 148;
+    const rect = target.getBoundingClientRect();
+    if (!rect.width || !sourceSize) return;
+    const dx = rect.left + rect.width / 2 - window.innerWidth / 2;
+    const dy = rect.top + rect.height / 2 - window.innerHeight / 2;
+    splash.style.setProperty('--fly-dx', dx.toFixed(1) + 'px');
+    splash.style.setProperty('--fly-dy', dy.toFixed(1) + 'px');
+    splash.style.setProperty('--fly-scale', (rect.width / sourceSize).toFixed(4));
+    splash.style.setProperty('--fly-size', rect.width + 'px');
+  }
+
   async function boot() {
     if (!api) {
       document.body.innerHTML = '<div style="padding:40px;color:#fff;font:16px Segoe UI">Не удалось загрузить bridge приложения.</div>';
@@ -2563,18 +2629,22 @@
     }
     loadFavorites();
     bindEvents();
+    positionStartupLogo();
+    requestAnimationFrame(positionStartupLogo);
+    window.addEventListener('resize', positionStartupLogo, { passive: true });
     if (api.cancelDeviceLogin) api.cancelDeviceLogin().catch(() => {});
     setTimeout(() => {
       const splash = $('#startup-splash');
       if (!splash) return;
       splash.classList.add('is-done');
+      window.removeEventListener('resize', positionStartupLogo);
       setTimeout(() => { if (splash.parentNode) splash.parentNode.removeChild(splash); }, 700);
     }, state.settings.startupAnimation === false ? 0 : 3200);
 
     try {
       const bootstrap = await api.getBootstrap();
       state.settings = Object.assign({}, state.settings, bootstrap.settings || {});
-      state.version = bootstrap.version || state.version || '1.0.2';
+      state.version = bootstrap.version || state.version || '1.0.3';
       state.settings.themeColors = Object.assign({}, DEFAULT_THEME_COLORS, state.settings.themeColors || {});
       state.settings.themePresets = state.settings.themePresets && typeof state.settings.themePresets === 'object'
         ? state.settings.themePresets : {};
