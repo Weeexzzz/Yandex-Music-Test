@@ -4386,3 +4386,45 @@ body.cover-rounded .fs-cover { border-radius: 10px !important; }
   86% { opacity: 1; transform: scale(.85); }
   100% { opacity: 0; transform: scale(3.1); }
 }
+
+/* ================================================================== */
+/* v1.1.6 — сначала экран загрузки с полосой, потом анимация логотипа  */
+/* ================================================================== */
+
+.startup-progress {
+  width: min(420px, 62vw);
+  height: 6px;
+  bottom: 58px;
+  border-radius: 99px;
+  background: rgba(var(--text-rgb, 255, 255, 255), .14);
+}
+.startup-progress i {
+  width: 0;
+  border-radius: 99px;
+  transition: width .45s ease;
+  animation: startup-load 2.6s cubic-bezier(.22, .8, .18, 1) forwards;
+}
+@keyframes startup-load {
+  0% { width: 0; }
+  55% { width: 54%; }
+  100% { width: 84%; }
+}
+
+.startup-splash:not(.is-playing) .startup-orbit,
+.startup-splash:not(.is-playing) .startup-ww,
+.startup-splash:not(.is-playing) .startup-logo,
+.startup-splash:not(.is-playing) .startup-title,
+.startup-splash:not(.is-playing) .startup-subtitle,
+.startup-splash:not(.is-playing) .startup-bubble { opacity: 0; }
+.startup-splash.is-playing .startup-progress { opacity: 0; transition: opacity .3s ease; }
+
+.startup-orbit, .startup-ww, .startup-logo, .startup-title,
+.startup-subtitle, .startup-bubble::before, .startup-bubble i { animation: none; }
+
+.startup-splash.is-playing .startup-orbit { animation: startup-orbit-v5 3.2s cubic-bezier(.22, .8, .18, 1) both; }
+.startup-splash.is-playing .startup-ww { animation: startup-ww-v5 3.2s cubic-bezier(.22, .8, .18, 1) both; }
+.startup-splash.is-playing .startup-logo { animation: startup-logo-fly-v5 3.2s cubic-bezier(.22, .8, .18, 1) both; }
+.startup-splash.is-playing .startup-title { animation: startup-title-v5 3.2s cubic-bezier(.22, .8, .18, 1) both; }
+.startup-splash.is-playing .startup-subtitle { animation: startup-subtitle-v5 3.2s cubic-bezier(.22, .8, .18, 1) both; }
+.startup-splash.is-playing .startup-bubble::before { animation: startup-glow-v5 3.2s ease-out both; }
+.startup-splash.is-playing .startup-bubble i { animation: startup-ring-v5 3.2s cubic-bezier(.16, 1, .3, 1) both; }

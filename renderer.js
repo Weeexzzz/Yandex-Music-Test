@@ -179,7 +179,7 @@
       autoCheckUpdates: true,
       lastUpdateCheckAt: 0,
       skipVersion: '',
-      version: '1.1.5',
+      version: '1.1.6',
       volume: 82,
       shuffle: false,
       repeat: 'off',
@@ -1701,7 +1701,7 @@
 
       panel('system', 'О приложении', '<p class="panel-text">meoWWave — отдельный десктопный плеер. Он не изменяет и не запускает установленную Яндекс Музыку. Для доступа к каталогу используется ваш аккаунт Яндекса.</p>' +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Разработчик</div><div class="setting-hint">weeexzzz</div></div><span class="setting-value">standalone</span></div>' +
-        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Версия</div><div class="setting-hint">meoWWave ' + escapeHtml(state.version || '1.1.5') + '</div></div><span class="setting-value">v' + escapeHtml(state.version || '1.1.5') + '</span></div>' +
+        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Версия</div><div class="setting-hint">meoWWave ' + escapeHtml(state.version || '1.1.6') + '</div></div><span class="setting-value">v' + escapeHtml(state.version || '1.1.6') + '</span></div>' +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Обновления</div><div class="setting-hint">Проверить GitHub Release</div></div><div class="action-row" style="margin-top:0"><button type="button" class="small-button" data-extra-action="check-updates">Проверить</button></div></div>' +
         '<div id="update-status" class="update-status"></div>', true) +
       (state.hooks.settingsExtra ? state.hooks.settingsExtra() : '') + '</div></div>' +
@@ -2776,7 +2776,42 @@
     } catch (_) {}
   }
 
+  let startupFinished = false;
+  let bootStartedAt = 0;
+
+  function hideStartupSplash() {
+    const splash = $('#startup-splash');
+    if (!splash) return;
+    splash.classList.add('is-done');
+    window.removeEventListener('resize', positionStartupLogo);
+    setTimeout(() => { if (splash.parentNode) splash.parentNode.removeChild(splash); }, 950);
+  }
+
+  function finishStartup() {
+    if (startupFinished) return;
+    startupFinished = true;
+    const splash = $('#startup-splash');
+    if (!splash) return;
+    const bar = splash.querySelector('.startup-progress i');
+    if (bar) {
+      bar.style.animation = 'none';
+      bar.style.width = '84%';
+      requestAnimationFrame(() => { bar.style.width = '100%'; });
+    }
+    const animations = state.settings.startupAnimation !== false;
+    const elapsed = bootStartedAt ? performance.now() - bootStartedAt : 0;
+    const wait = Math.max(animations ? 650 : 450, 1100 - elapsed);
+    setTimeout(() => {
+      splash.classList.add('is-playing');
+      if (!animations) { hideStartupSplash(); return; }
+      positionStartupLogo();
+      setTimeout(playStartupSound, 2500);
+      setTimeout(hideStartupSplash, 3300);
+    }, wait);
+  }
+
   async function boot() {
+    bootStartedAt = performance.now();
     if (!api) {
       document.body.innerHTML = '<div style="padding:40px;color:#fff;font:16px Segoe UI">Не удалось загрузить bridge приложения.</div>';
       return;
@@ -2788,22 +2823,11 @@
     requestAnimationFrame(positionStartupLogo);
     window.addEventListener('resize', positionStartupLogo, { passive: true });
     if (api.cancelDeviceLogin) api.cancelDeviceLogin().catch(() => {});
-    setTimeout(() => {
-      const splash = $('#startup-splash');
-      if (!splash) return;
-      splash.classList.add('is-done');
-      window.removeEventListener('resize', positionStartupLogo);
-      setTimeout(() => { if (splash.parentNode) splash.parentNode.removeChild(splash); }, 700);
-    }, state.settings.startupAnimation === false ? 0 : 4100);
-    if (state.settings.startupAnimation !== false) setTimeout(playStartupSound, 3450);
-    if (state.settings.startupAnimation !== false) setTimeout(() => {
-      const splash = $('#startup-splash');
-      if (splash) splash.style.background = 'var(--color-bg, #050505)';
-    }, 3300);
+    setTimeout(finishStartup, 15000);
     try {
       const bootstrap = await api.getBootstrap();
       state.settings = Object.assign({}, state.settings, bootstrap.settings || {});
-      state.version = bootstrap.version || state.version || '1.1.5';
+      state.version = bootstrap.version || state.version || '1.1.6';
       state.settings.themeColors = Object.assign({}, DEFAULT_THEME_COLORS, state.settings.themeColors || {});
       state.settings.themePresets = state.settings.themePresets && typeof state.settings.themePresets === 'object'
         ? state.settings.themePresets : {};
@@ -2815,7 +2839,6 @@
       state.booted = true;
       state.translations = parseLanguageFile(state.settings.languageFile || '');
       applyAppearance();
-      if (!window.__startupSoundPlayed) playStartupSound();
       updateAuthUI();
       setActiveNav('home');
       renderHome();
@@ -2843,9 +2866,11 @@
           if (check) check(true);
         }, 4000);
       }
+      finishStartup();
     } catch (error) {
       toast('Ошибка запуска: ' + (error.message || error), true);
       renderHome();
+      finishStartup();
     }
   }
 
