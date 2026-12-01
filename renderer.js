@@ -179,7 +179,7 @@
       autoCheckUpdates: true,
       lastUpdateCheckAt: 0,
       skipVersion: '',
-      version: '1.1.4',
+      version: '1.1.5',
       volume: 82,
       shuffle: false,
       repeat: 'off',
@@ -1701,7 +1701,7 @@
 
       panel('system', 'О приложении', '<p class="panel-text">meoWWave — отдельный десктопный плеер. Он не изменяет и не запускает установленную Яндекс Музыку. Для доступа к каталогу используется ваш аккаунт Яндекса.</p>' +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Разработчик</div><div class="setting-hint">weeexzzz</div></div><span class="setting-value">standalone</span></div>' +
-        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Версия</div><div class="setting-hint">meoWWave ' + escapeHtml(state.version || '1.1.4') + '</div></div><span class="setting-value">v' + escapeHtml(state.version || '1.1.4') + '</span></div>' +
+        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Версия</div><div class="setting-hint">meoWWave ' + escapeHtml(state.version || '1.1.5') + '</div></div><span class="setting-value">v' + escapeHtml(state.version || '1.1.5') + '</span></div>' +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Обновления</div><div class="setting-hint">Проверить GitHub Release</div></div><div class="action-row" style="margin-top:0"><button type="button" class="small-button" data-extra-action="check-updates">Проверить</button></div></div>' +
         '<div id="update-status" class="update-status"></div>', true) +
       (state.hooks.settingsExtra ? state.hooks.settingsExtra() : '') + '</div></div>' +
@@ -2735,34 +2735,44 @@
     if (!rect.width || !sourceSize) return;
     const dx = rect.left + rect.width / 2 - window.innerWidth / 2;
     const dy = rect.top + rect.height / 2 - window.innerHeight / 2;
+    const length = Math.hypot(dx, dy) || 1;
+    const arc = 78;
+    const midX = dx * 0.46 + (-dy / length) * arc;
+    const midY = dy * 0.46 + (dx / length) * arc;
     splash.style.setProperty('--fly-dx', dx.toFixed(1) + 'px');
     splash.style.setProperty('--fly-dy', dy.toFixed(1) + 'px');
+    splash.style.setProperty('--fly-mx', midX.toFixed(1) + 'px');
+    splash.style.setProperty('--fly-my', midY.toFixed(1) + 'px');
     splash.style.setProperty('--fly-scale', (rect.width / sourceSize).toFixed(4));
     splash.style.setProperty('--fly-size', rect.width + 'px');
   }
 
   function playStartupSound() {
     if (state.settings.startupSound === false) return;
+    if (window.__startupSoundPlayed) return;
+    window.__startupSoundPlayed = true;
     try {
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (!Ctx) return;
       const ctx = new Ctx();
-      const now = ctx.currentTime + 0.05;
-      [523.25, 659.25, 783.99].forEach((frequency, index) => {
+      const now = ctx.currentTime + 0.02;
+      const blip = (start, from, to, duration, peak, type) => {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.value = frequency;
-        const start = now + index * 0.09;
+        osc.type = type;
+        osc.frequency.setValueAtTime(from, start);
+        osc.frequency.exponentialRampToValueAtTime(to, start + duration);
         gain.gain.setValueAtTime(0.0001, start);
-        gain.gain.exponentialRampToValueAtTime(0.07, start + 0.04);
-        gain.gain.exponentialRampToValueAtTime(0.0001, start + 1.1);
+        gain.gain.exponentialRampToValueAtTime(peak, start + 0.014);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
         osc.connect(gain);
         gain.connect(ctx.destination);
         osc.start(start);
-        osc.stop(start + 1.2);
-      });
-      setTimeout(() => { try { ctx.close(); } catch (_) {} }, 1800);
+        osc.stop(start + duration + 0.03);
+      };
+      blip(now, 660, 175, 0.22, 0.2, 'sine');
+      blip(now + 0.09, 330, 110, 0.18, 0.09, 'triangle');
+      setTimeout(() => { try { ctx.close(); } catch (_) {} }, 900);
     } catch (_) {}
   }
 
@@ -2784,12 +2794,16 @@
       splash.classList.add('is-done');
       window.removeEventListener('resize', positionStartupLogo);
       setTimeout(() => { if (splash.parentNode) splash.parentNode.removeChild(splash); }, 700);
-    }, state.settings.startupAnimation === false ? 0 : 3200);
-
+    }, state.settings.startupAnimation === false ? 0 : 4100);
+    if (state.settings.startupAnimation !== false) setTimeout(playStartupSound, 3450);
+    if (state.settings.startupAnimation !== false) setTimeout(() => {
+      const splash = $('#startup-splash');
+      if (splash) splash.style.background = 'var(--color-bg, #050505)';
+    }, 3300);
     try {
       const bootstrap = await api.getBootstrap();
       state.settings = Object.assign({}, state.settings, bootstrap.settings || {});
-      state.version = bootstrap.version || state.version || '1.1.4';
+      state.version = bootstrap.version || state.version || '1.1.5';
       state.settings.themeColors = Object.assign({}, DEFAULT_THEME_COLORS, state.settings.themeColors || {});
       state.settings.themePresets = state.settings.themePresets && typeof state.settings.themePresets === 'object'
         ? state.settings.themePresets : {};
@@ -2801,7 +2815,7 @@
       state.booted = true;
       state.translations = parseLanguageFile(state.settings.languageFile || '');
       applyAppearance();
-      playStartupSound();
+      if (!window.__startupSoundPlayed) playStartupSound();
       updateAuthUI();
       setActiveNav('home');
       renderHome();
