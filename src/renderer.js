@@ -2180,6 +2180,7 @@
     updateAuthUI();
     state.view = 'home';
     setActiveNav('home');
+    document.body.classList.add('is-home-view');
     renderHome();
     toast('Вы вышли из аккаунта');
   }
@@ -2195,6 +2196,7 @@
   function switchView(viewName) {
     state.view = viewName;
     setActiveNav(viewName);
+    document.body.classList.toggle('is-home-view', viewName === 'home');
     renderCurrentView();
     if (viewName === 'likes' && (state.authed || state.guest) && !state.likes.length) loadLikes();
     if (viewName === 'downloads') refreshDownloads();
@@ -3005,6 +3007,7 @@
       applyAppearance();
       updateAuthUI();
       setActiveNav('home');
+      document.body.classList.add('is-home-view');
       renderHome();
       const wallpaper = await api.getWallpaper();
       if (wallpaper) setWallpaper(wallpaper);
