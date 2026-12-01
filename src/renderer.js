@@ -1339,8 +1339,10 @@
       state.crossfadeTimer = setInterval(() => {
         if (!state.crossfading || request !== playRequest) { abort(); return; }
         const progress = Math.min(1, (performance.now() - start) / (duration * 1000));
-        setOutputVolume(from * (1 - progress));
-        audioNext.volume = from * progress;
+        const fadeOut = Math.cos(progress * 0.5 * Math.PI);
+        const fadeIn = Math.sin(progress * 0.5 * Math.PI);
+        setOutputVolume(from * fadeOut);
+        audioNext.volume = from * fadeIn;
         if (progress < 1) return;
         if (state.crossfadeTimer) {
           clearInterval(state.crossfadeTimer);
