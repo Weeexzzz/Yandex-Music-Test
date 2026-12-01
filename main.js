@@ -75,6 +75,7 @@ const DEFAULT_SETTINGS = {
   startupSound: true,
   glassOpacity: 0.9,
   glassBlur: 12,
+  sidebarBlur: 24,
   glassTint: '#0d0d0d',
   accent: '#ffffff',
   themeMode: 'custom',

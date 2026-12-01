@@ -157,7 +157,9 @@
   function setCoverColors(main, second, third, textColor) {
     const root = document.documentElement;
     const rgb = (value) => value.join(', ');
-    const accent = 'rgb(' + rgb(main) + ')';
+    const soften = (value) => value.map((channel) => Math.round(channel * 0.82 + 255 * 0.18));
+    const accentRgb = soften(main);
+    const accent = 'rgb(' + rgb(accentRgb) + ')';
     root.style.setProperty('--cover-rgb', rgb(main));
     root.style.setProperty('--cover-2-rgb', rgb(second));
     root.style.setProperty('--cover-3-rgb', rgb(third));
@@ -173,14 +175,14 @@
       accent,
       text: safeText,
       sidebarButtonActive: accent,
-      backgroundAlt: 'rgba(' + rgb(second) + ', 0.16)',
-      surface: 'rgba(' + rgb(main) + ', 0.16)',
-      surfaceAlt: 'rgba(' + rgb(second) + ', 0.22)',
-      player: 'rgba(' + rgb(second) + ', 0.2)',
+      backgroundAlt: 'rgba(' + rgb(second) + ', 0.12)',
+      surface: 'rgba(' + rgb(main) + ', 0.12)',
+      surfaceAlt: 'rgba(' + rgb(second) + ', 0.18)',
+      player: 'rgba(' + rgb(second) + ', 0.16)',
       playerText: safeText,
       textMuted: 'rgba(' + safeTextRgb + ', 0.62)',
-      border: 'rgba(' + safeTextRgb + ', 0.2)',
-      lyricsBg: 'rgba(' + rgb(third) + ', 0.2)',
+      border: 'rgba(' + safeTextRgb + ', 0.16)',
+      lyricsBg: 'rgba(' + rgb(third) + ', 0.14)',
       lyricsText: 'rgba(' + safeTextRgb + ', 0.44)',
       lyricsActive: accent,
     };
@@ -1218,7 +1220,6 @@
       toggle('Плавные анимации', 'animations', 'Отключите для максимальной отзывчивости') +
       toggle('Звук запуска', 'startupSound', 'Короткий аккорд при старте приложения') +
       toggle('Тонкие полосы прокрутки', 'thinScrollbars', 'Компактный вид скроллбаров') +
-      slider('Размер интерфейса', 'uiScale', 80, 150, clampNumber(s.uiScale, 100, 80, 150), clampNumber(s.uiScale, 100, 80, 150) + '%') +
       slider('Скругление панелей', 'cornerRadius', 8, 44, clampNumber(s.cornerRadius, 28, 8, 44), clampNumber(s.cornerRadius, 28, 8, 44) + 'px') +
       select('Форма обложек', 'coverShape', options(['square', 'rounded', 'circle'],
         { square: 'Квадрат', rounded: 'Скруглённые', circle: 'Круг' }, s.coverShape || 'rounded')) +
@@ -2189,6 +2190,7 @@
   };
 
   state.hooks.appearance = () => {
+    if (state.settings.coverTheme && state.current && !state.coverThemeColors) applyCoverPalette(state.current);
     applyTranslations(document);
     syncEqVisibility();
     if (!paletteAppearanceGuard && state.current && state.current.cover !== lastPaletteCover) {

@@ -129,6 +129,7 @@
       startupSound: true,
       glassOpacity: 0.9,
       glassBlur: 24,
+      sidebarBlur: 24,
       glassTint: '#0d0d0d',
       accent: '#ffffff',
       theme: 'dark',
@@ -178,7 +179,7 @@
       autoCheckUpdates: true,
       lastUpdateCheckAt: 0,
       skipVersion: '',
-      version: '1.0.9',
+      version: '1.1.0',
       volume: 82,
       shuffle: false,
       repeat: 'off',
@@ -571,6 +572,8 @@
 
     root.style.setProperty('--glass-opacity', String(opacity));
     root.style.setProperty('--glass-blur', blur + 'px');
+    const sidebarBlur = Math.min(48, Math.max(0, Number(s.sidebarBlur == null ? 24 : s.sidebarBlur) || 0));
+    root.style.setProperty('--sidebar-blur', sidebarBlur + 'px');
     root.style.setProperty('--glass-tint', tint);
     root.style.setProperty('--accent', accent);
     root.style.setProperty('--accent-rgb', accentRgb);
@@ -627,7 +630,7 @@
     root.style.setProperty('--material-shadow', '0 16px 44px rgba(0, 0, 0, ' + (lightMaterial ? 0.14 : 0.30) + ')');
     root.style.setProperty('--control-hover', 'rgba(' + safeTextRgb + ', 0.08)');
     root.style.setProperty('--control-pressed', 'rgba(' + safeTextRgb + ', 0.14)');
-    root.style.setProperty('--control-border', 'rgba(' + safeTextRgb + ', 0.11)');
+    root.style.setProperty('--control-border', 'rgba(' + safeTextRgb + ', 0.19)');
     root.style.setProperty('--color-text', safeTextColor);
     root.style.setProperty('--color-text-muted', muted);
     root.style.setProperty('--color-bg', colors.background || '#0b0911');
@@ -1289,7 +1292,7 @@
   function startCrossfade() {
     if (state.crossfading || !audio.duration) return;
     if (state.settings.repeat === 'one') return;
-    const duration = Math.min(Number(state.settings.crossfade) || 0, audio.duration / 2);
+    const duration = Math.min(Number(state.settings.crossfade) || 0, audio.duration / 2, audio.duration - audio.currentTime);
     if (duration <= 0 || duration <= 0.4) return;
     const index = nextTrackIndex(1, 'ended');
     if (index < 0) return;
@@ -1664,31 +1667,12 @@
     view.innerHTML = '<div class="section-head"><div><div class="eyebrow">Настройки</div><h1 class="page-title">Сделай по-своему</h1><p class="page-subtitle">Стекло, обои и звук — всё в одном месте.</p></div></div>' +
       listNote + '<div class="settings-layout"><div class="settings-content"><div class="settings-grid">' +
 
-      panel('appearance', 'Обои', '<p class="panel-text">Своя картинка за стеклянными панелями. Настройте растяжение, положение и масштаб прямо здесь.</p>' +
+      panel('appearance', 'Обои и стекло', '<p class="panel-text">Своя картинка за панелями и плотность стекла.</p>' +
         '<div class="wallpaper-preview" id="wallpaper-preview" style="' + wallpaperStyle + '"><span>' + (s.wallpaperPath ? escapeHtml(s.wallpaperPath.split(/[\\/]/).pop()) : 'Стандартный градиент') + '</span></div>' +
         '<div class="action-row"><button type="button" class="small-button" data-action="pick-wallpaper">Выбрать</button><button type="button" class="small-button danger" data-action="clear-wallpaper">Убрать</button></div>' +
-        selectRow('Заполнение', 'wallpaperFit', [
-          ['cover', 'Заполнить'], ['custom', 'Свой масштаб'], ['contain', 'Вписать'],
-          ['stretch', 'Растянуть'], ['tile', 'Плиткой'],
-        ].map(([value, label]) => '<option value="' + value + '"' + ((s.wallpaperFit || 'cover') === value ? ' selected' : '') + '>' + label + '</option>').join('')) +
-        selectRow('Положение', 'wallpaperPosition', [
-          ['center', 'Центр'], ['top', 'Сверху'], ['bottom', 'Снизу'], ['left', 'Слева'], ['right', 'Справа'], ['custom', 'Произвольно'],
-        ].map(([value, label]) => '<option value="' + value + '"' + ((s.wallpaperPosition || 'center') === value ? ' selected' : '') + '>' + label + '</option>').join('')) +
-        textSlider('Положение X', 'wallpaperPositionX', 0, 100, Number(s.wallpaperPositionX) || 0, '%') +
-        textSlider('Положение Y', 'wallpaperPositionY', 0, 100, Number(s.wallpaperPositionY) || 0, '%') +
-        textSlider('Масштаб', 'wallpaperScale', 20, 400, Number(s.wallpaperScale) || 100, '%') +
-        textSlider('Масштаб X', 'wallpaperScaleX', 20, 400, Number(s.wallpaperScaleX == null ? s.wallpaperScale : s.wallpaperScaleX) || 100, '%') +
-        textSlider('Масштаб Y', 'wallpaperScaleY', 20, 400, Number(s.wallpaperScaleY == null ? s.wallpaperScale : s.wallpaperScaleY) || 100, '%') +
-        textSlider('Размытие', 'wallpaperBlur', 0, 40, Number(s.wallpaperBlur) || 0, 'px') +
-        textSlider('Прозрачность', 'wallpaperOpacity', 10, 100, Number(s.wallpaperOpacity) || 100, '%') +
-        textSlider('Затемнение', 'wallpaperDim', 0, 100, Number(s.wallpaperDim == null ? 38 : s.wallpaperDim) || 0, '%') +
-        toggleRow('Плитка', 'wallpaperRepeat')) +
-
-      panel('appearance', 'Стекло', '<p class="panel-text">Мягкие панели, размытие и оттенок.</p>' +
-        settingSlider('Прозрачность', 'glassOpacity', 0, 100, Math.round((1 - Math.min(1, Math.max(0, s.glassOpacity == null || !Number.isFinite(Number(s.glassOpacity)) ? 0.9 : Number(s.glassOpacity)))) * 100), '%') +
-        settingSlider('Размытие', 'glassBlur', 0, 48, Math.min(48, Math.max(0, s.glassBlur == null || !Number.isFinite(Number(s.glassBlur)) ? 24 : Number(s.glassBlur))), 'px') +
-        colorRow('Оттенок стекла', 'Цвет подложки панелей', 'glassTint', s.glassTint || '#14121c') +
-        false) +
+        textSlider('Прозрачность', 'glassOpacity', 0, 100, Math.round((1 - Math.min(1, Math.max(0, s.glassOpacity == null || !Number.isFinite(Number(s.glassOpacity)) ? 0.9 : Number(s.glassOpacity)))) * 100), '%') +
+        textSlider('Размытие', 'glassBlur', 0, 48, Math.min(48, Math.max(0, s.glassBlur == null || !Number.isFinite(Number(s.glassBlur)) ? 24 : Number(s.glassBlur))), 'px') +
+        textSlider('Размытие сайдбара', 'sidebarBlur', 0, 48, Number(s.sidebarBlur == null ? 24 : s.sidebarBlur) || 0, 'px')) +
 
       panel('text', 'Текст приложения', '<p class="panel-text">Цвет, шрифт, градиент и свечение всех надписей.</p>' +
         colorRow('Цвет текста', 'Основной цвет надписей', 'textColor', s.textColor || '#f8f4f7') +
@@ -1716,7 +1700,7 @@
 
       panel('system', 'О приложении', '<p class="panel-text">meoWWave — отдельный десктопный плеер. Он не изменяет и не запускает установленную Яндекс Музыку. Для доступа к каталогу используется ваш аккаунт Яндекса.</p>' +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Разработчик</div><div class="setting-hint">weeexzzz</div></div><span class="setting-value">standalone</span></div>' +
-        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Версия</div><div class="setting-hint">meoWWave ' + escapeHtml(state.version || '1.0.9') + '</div></div><span class="setting-value">v' + escapeHtml(state.version || '1.0.9') + '</span></div>' +
+        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Версия</div><div class="setting-hint">meoWWave ' + escapeHtml(state.version || '1.1.0') + '</div></div><span class="setting-value">v' + escapeHtml(state.version || '1.1.0') + '</span></div>' +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Обновления</div><div class="setting-hint">Проверить GitHub Release</div></div><div class="action-row" style="margin-top:0"><button type="button" class="small-button" data-extra-action="check-updates">Проверить</button></div></div>' +
         '<div id="update-status" class="update-status"></div>', true) +
       (state.hooks.settingsExtra ? state.hooks.settingsExtra() : '') + '</div></div>' +
@@ -2418,7 +2402,7 @@
         const remaining = audio.duration - audio.currentTime;
         const trim = Math.min(Number(state.settings.trimSilence) || 0, audio.duration / 4);
         const fade = Math.min(Number(state.settings.crossfade) || 0, audio.duration / 2);
-        if (fade > 0.4 && remaining <= fade) startCrossfade();
+        if (fade > 0.4 && remaining <= fade + 0.25) startCrossfade();
         else if (trim > 0 && remaining <= trim && state.settings.repeat !== 'one') playNext(1, 'ended');
       }
       if (state.hooks.timeupdate) state.hooks.timeupdate(audio.currentTime * 1000);
@@ -2516,7 +2500,7 @@
       let next = Math.round(value / step) * step;
       const fallback = SLIDER_DEFAULTS[key];
       if (fallback != null) {
-        const zone = 1;
+        const zone = -1;
         if (Math.abs(next - fallback) <= zone) next = fallback;
       }
       return Math.max(min, Math.min(max, next));
@@ -2804,7 +2788,7 @@
     try {
       const bootstrap = await api.getBootstrap();
       state.settings = Object.assign({}, state.settings, bootstrap.settings || {});
-      state.version = bootstrap.version || state.version || '1.0.9';
+      state.version = bootstrap.version || state.version || '1.1.0';
       state.settings.themeColors = Object.assign({}, DEFAULT_THEME_COLORS, state.settings.themeColors || {});
       state.settings.themePresets = state.settings.themePresets && typeof state.settings.themePresets === 'object'
         ? state.settings.themePresets : {};

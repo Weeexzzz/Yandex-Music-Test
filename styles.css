@@ -4194,3 +4194,49 @@ body.no-covers .player-cover { display: none; }
 body.cover-rounded .row-cover { border-radius: 10px; }
 body.cover-square .row-cover { border-radius: 6px; }
 body.cover-circle .row-cover { border-radius: 50%; }
+/* ================================================================== */
+/* v1.1.0 — скругления, обводки, сайдбар, большой плеер               */
+/* ================================================================== */
+
+/* Скругление панелей следует настройке корnerRadius. */
+.panel,
+.settings-index,
+.modal,
+.library-menu,
+.side-card,
+.wallpaper-preview { border-radius: var(--r-xl); }
+
+/* Обводки заметнее отличаются от подложки. */
+.panel,
+.settings-index,
+.modal,
+.library-menu,
+.side-card,
+.track-row,
+.search-box { border-color: rgba(var(--text-rgb), 0.18); }
+
+/* Отдельное размытие сайдбара. */
+.sidebar {
+  backdrop-filter: blur(var(--sidebar-blur, 24px)) saturate(150%);
+  -webkit-backdrop-filter: blur(var(--sidebar-blur, 24px)) saturate(150%);
+}
+body.no-glass-blur .sidebar {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* Большой плеер: плотный фон, крестик на всю область, форма обложки. */
+.fullscreen-player { background: rgb(8, 7, 12) !important; }
+.fs-close { width: 46px; height: 46px; }
+body.cover-circle .fs-cover { border-radius: 50% !important; }
+body.cover-square .fs-cover { border-radius: 6px !important; }
+body.cover-rounded .fs-cover { border-radius: 10px !important; }
+.fs-wave { display: none !important; }
+
+/* Волна в сайдбаре: больше и тоньше столбиков. */
+.wave-bars i { width: 2px; }
+
+/* Правый блок плеера: одинаковые отступы и размеры кнопок. */
+.player-right { gap: 10px; }
+.player-right .mini-button { width: 34px; height: 34px; }
+.volume-wrap { gap: 8px; }
