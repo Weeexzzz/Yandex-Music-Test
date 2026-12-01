@@ -4421,7 +4421,6 @@ body.cover-rounded .fs-cover { border-radius: 10px !important; }
 
 .startup-splash.is-playing .startup-orbit { animation: startup-orbit-v5 3.2s cubic-bezier(.22, .8, .18, 1) both; }
 .startup-splash.is-playing .startup-ww { animation: startup-ww-v5 3.2s cubic-bezier(.22, .8, .18, 1) both; }
-.startup-splash.is-playing .startup-logo { animation: startup-logo-fly-v5 3.2s cubic-bezier(.22, .8, .18, 1) both; }
 .startup-splash.is-playing .startup-title { animation: startup-title-v5 3.2s cubic-bezier(.22, .8, .18, 1) both; }
 .startup-splash.is-playing .startup-subtitle { animation: startup-subtitle-v5 3.2s cubic-bezier(.22, .8, .18, 1) both; }
 .startup-splash.is-playing .startup-bubble::before { animation: startup-glow-v5 3.2s ease-out both; }
@@ -4488,3 +4487,26 @@ body.cover-rounded .fs-cover { border-radius: 10px !important; }
   opacity: 0;
   will-change: transform, opacity;
 }
+
+
+/* Подцветка летит вместе с котом по той же дуге. */
+.startup-logo-glow {
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 172px; height: 172px;
+  background: radial-gradient(circle, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0) 70%);
+  filter: blur(5px);
+  pointer-events: none;
+  will-change: transform, opacity;
+  z-index: 1;
+  animation: none;
+}
+.startup-splash.is-playing .startup-logo {
+  animation: startup-logo-fly-v5 4.2s cubic-bezier(.22, .8, .18, 1) both;
+}
+.startup-splash.is-playing .startup-logo-glow {
+  animation: startup-logo-fly-v5 4.2s cubic-bezier(.22, .8, .18, 1) both;
+}
+.startup-splash:not(.is-playing) .startup-logo-glow { opacity: 0; }
+.startup-splash.is-opening .startup-logo,
+.startup-splash.is-opening .startup-logo-glow { opacity: 0; transition: opacity .12s ease; }

@@ -1,0 +1,24 @@
+appId: com.meowwave.music
+productName: meoWWave
+electronVersion: 32.3.3
+electronDist: electron-dist
+icon: build/icon.ico
+directories:
+  app: standalone-src
+  output: setup-output
+asar: false
+artifactName: meoWWave-Setup-1.1.9.1.${ext}
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  signAndEditExecutable: false
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: meoWWave
+  deleteAppDataOnUninstall: false
