@@ -179,7 +179,7 @@
       autoCheckUpdates: true,
       lastUpdateCheckAt: 0,
       skipVersion: '',
-      version: '1.1.2',
+      version: '1.1.3',
       volume: 82,
       shuffle: false,
       repeat: 'off',
@@ -963,6 +963,7 @@
     state.current = state.queue[state.queueIndex] || saved.current;
     updatePlayer(state.current);
     syncCurrentRow(false);
+    if (state.settings.coverTheme && state.hooks.coverPalette) state.hooks.coverPalette(state.current);
     const position = Math.max(0, Number(saved.position) || 0);
     try {
       const source = await resolveAudioSource(state.current);
@@ -1700,7 +1701,7 @@
 
       panel('system', 'О приложении', '<p class="panel-text">meoWWave — отдельный десктопный плеер. Он не изменяет и не запускает установленную Яндекс Музыку. Для доступа к каталогу используется ваш аккаунт Яндекса.</p>' +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Разработчик</div><div class="setting-hint">weeexzzz</div></div><span class="setting-value">standalone</span></div>' +
-        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Версия</div><div class="setting-hint">meoWWave ' + escapeHtml(state.version || '1.1.2') + '</div></div><span class="setting-value">v' + escapeHtml(state.version || '1.1.2') + '</span></div>' +
+        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Версия</div><div class="setting-hint">meoWWave ' + escapeHtml(state.version || '1.1.3') + '</div></div><span class="setting-value">v' + escapeHtml(state.version || '1.1.3') + '</span></div>' +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Обновления</div><div class="setting-hint">Проверить GitHub Release</div></div><div class="action-row" style="margin-top:0"><button type="button" class="small-button" data-extra-action="check-updates">Проверить</button></div></div>' +
         '<div id="update-status" class="update-status"></div>', true) +
       (state.hooks.settingsExtra ? state.hooks.settingsExtra() : '') + '</div></div>' +
@@ -2788,7 +2789,7 @@
     try {
       const bootstrap = await api.getBootstrap();
       state.settings = Object.assign({}, state.settings, bootstrap.settings || {});
-      state.version = bootstrap.version || state.version || '1.1.2';
+      state.version = bootstrap.version || state.version || '1.1.3';
       state.settings.themeColors = Object.assign({}, DEFAULT_THEME_COLORS, state.settings.themeColors || {});
       state.settings.themePresets = state.settings.themePresets && typeof state.settings.themePresets === 'object'
         ? state.settings.themePresets : {};
