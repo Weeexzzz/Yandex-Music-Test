@@ -980,6 +980,25 @@
         '<div class="action-row">' + smallButton('together-open-log', 'Открыть файл журнала') + '</div>', true);
   }
 
+  function renderQueuePage() {
+    const queue = Array.isArray(state.queue) ? state.queue : [];
+    const current = state.current;
+    if (!queue.length) {
+      return head('Очередь', 'Очередь', 'Сюда попадают треки, которые заиграют следующими') +
+        emptyState({ icon: icon('queue'), title: 'Очередь пуста', text: 'Включите трек — и очередь появится здесь.' });
+    }
+    const currentIndex = queue.findIndex((track) => current && String(track.id) === String(current.id));
+    const currentRow = currentIndex >= 0
+      ? '<div class="queue-current"><div class="queue-current-label">Сейчас играет</div>' + trackRow(queue[currentIndex], currentIndex, 'queue') + '</div>' + (currentIndex + 1 < queue.length ? '<div class="queue-next-label">Дальше</div>' : '')
+      : '';
+    const nextRows = currentIndex >= 0
+      ? queue.slice(currentIndex + 1).map((track, index) => trackRow(track, currentIndex + 1 + index, 'queue')).join('')
+      : queue.map((track, index) => trackRow(track, index, 'queue')).join('');
+    return head('Очередь', 'Очередь', queue.length + ' треков' + (current ? ' · играет: ' + escapeHtml(current.artist || '') + ' — ' + escapeHtml(current.title) : '')) +
+      panel('Список воспроизведения',
+        '<div class="queue-page">' + currentRow + '<div class="track-list">' + nextRows + '</div></div>', true);
+  }
+
   function broadcastTogether(payload) {
     if (!state.together.status || !state.together.status.connected) return;
     api.togetherSend(payload).catch(() => {});
@@ -2231,7 +2250,7 @@
       renderSearchExtras();
       return true;
     }
-    if (['library', 'lyrics', 'together', 'stats', 'artist', 'album', 'playlist'].includes(name)) {
+    if (['library', 'lyrics', 'together', 'stats', 'artist', 'album', 'playlist', 'queue'].includes(name)) {
       if (name === 'library') {
         view.innerHTML = renderLibrary();
         if (!state.libraryLoaded) ensureLibrary().then(() => { if (state.view === 'library') renderCurrentView(); });
@@ -2243,6 +2262,8 @@
         view.innerHTML = renderStats();
       } else if (name === 'artist') {
         view.innerHTML = renderArtistPage();
+      } else if (name === 'queue') {
+        view.innerHTML = renderQueuePage();
       } else {
         view.innerHTML = renderCatalogPage(name);
       }

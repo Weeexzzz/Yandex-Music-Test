@@ -5010,3 +5010,26 @@ body.is-home-view .sidebar .profile-card {
 :where(.chip-toggle, .tab-button, .action-chip, .badge, .tag, .library-menu-chip) {
   border-radius: 999px !important;
 }
+/* ------------------------------------------------------------------ */
+/* v1.3.2 — очередь в главном меню                                      */
+/* ------------------------------------------------------------------ */
+
+.queue-page .queue-current {
+  margin-bottom: 14px;
+}
+.queue-page .queue-current-label {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 6px;
+}
+.queue-page .queue-next-label {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 18px 0 6px;
+}

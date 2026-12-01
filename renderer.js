@@ -1569,6 +1569,7 @@ audioNext.playbackRate = audio.playbackRate;
     if (name === 'wave' || name === 'home') return state.myWave;
     if (name === 'catalog' || name === 'playlist' || name === 'album' || name === 'artist' || name === 'recommend') return state.catalogTracks || [];
     if (name === 'dislikes') return state.dislikes || [];
+    if (name === 'queue') return state.queue;
     return state.myWave;
   }
 
