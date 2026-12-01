@@ -1159,6 +1159,21 @@ module.exports.register = function register(ctx) {
     } catch (_) {}
   });
 
+  async function getSimilarTracks(trackId) {
+    const id = String(trackId || '').replace(/^\d+:/, '');
+    if (!id) return [];
+    try {
+      const json = result(await apiFetch('/tracks/' + encodeURIComponent(id) + '/similar')) || {};
+      const raws = arr(json.similarTracks || json.tracks || (Array.isArray(json) ? json : []));
+      return raws.map((item) => normalizeTrack(item && item.track ? item.track : item)).filter(Boolean);
+    } catch (_) {
+      try {
+        const data = result(await apiFetch('/tracks/' + encodeURIComponent(id) + '/similar')) || {};
+        return arr(data.similarTracks || data).map((item) => normalizeTrack(item && item.track ? item.track : item)).filter(Boolean);
+      } catch (_) { return []; }
+    }
+  }
+
   /* -------------------------- IPC -------------------------- */
 
   const handle = (name, fn) => ipcMain.handle(name, async (_event, payload) => {
@@ -1169,6 +1184,7 @@ module.exports.register = function register(ctx) {
   handle('volna:search-full', async (payload) => ok(await searchFull(payload.text)));
   handle('volna:get-album', async (payload) => ok(await getAlbum(payload.albumId)));
   handle('volna:get-artist', async (payload) => ok(await getArtist(payload.artistId)));
+  handle('volna:get-similar-tracks', async (payload) => ok(await getSimilarTracks(payload.trackId)));
   handle('volna:get-library', async () => ok(await getLibrary()));
   handle('volna:set-like', async (payload) => ok(await setLike(payload.trackId, payload.bucket, Boolean(payload.remove))));
   handle('volna:set-collection-like', async (payload) => ok(await setCollectionLike(payload.kind, payload.id, Boolean(payload.remove))));

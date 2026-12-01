@@ -232,6 +232,7 @@
     current: null,
     queue: [],
     queueIndex: -1,
+    history: [],
     favorites: new Set(),
     wallpaperDataUrl: null,
     searchTimer: null,
@@ -1282,6 +1283,7 @@ audioNext.playbackRate = audio.playbackRate;
     cancelCrossfade();
     setQueue(track, list, list === state.queue || opts.keepOrder);
     state.current = track;
+    state.history = [track].concat((state.history || []).filter((item) => item && String(item.id) !== String(track.id))).slice(0, 60);
     updatePlayer(track);
     syncCurrentRow(false);
     setPlayingUi(false);
@@ -1575,6 +1577,7 @@ audioNext.playbackRate = audio.playbackRate;
     if (name === 'catalog' || name === 'playlist' || name === 'album' || name === 'artist' || name === 'recommend') return state.catalogTracks || [];
     if (name === 'dislikes') return state.dislikes || [];
     if (name === 'queue') return state.queue;
+    if (name === 'history') return state.history || [];
     return state.myWave;
   }
 

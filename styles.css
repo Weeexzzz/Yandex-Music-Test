@@ -5176,3 +5176,57 @@ body.cover-square .mobile-cover { border-radius: 6px !important; }
   margin: 0;
   flex: 0 0 auto;
 }
+/* ------------------------------------------------------------------ */
+/* v1.4.0 — дизайн-полировка: плавные hover, акцентный прогресс        */
+/* ------------------------------------------------------------------ */
+
+.track-card {
+  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.22s ease, background 0.22s ease, border-color 0.22s ease;
+}
+.track-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.34), 0 0 0 1px rgba(var(--accent-rgb), 0.14);
+}
+.track-card .track-cover { transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.track-card:hover .track-cover { transform: scale(1.04); }
+
+.track-row {
+  transition: background 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+}
+.track-row:hover { transform: translateX(3px); }
+
+.play-button,
+.play-button svg { transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.2s ease, box-shadow 0.2s ease; }
+.play-button:hover { transform: scale(1.06); box-shadow: 0 10px 26px rgba(var(--accent-rgb), 0.4); }
+
+/* Прогресс: акцентное свечение бегунка. */
+input[type="range"]::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px rgba(var(--accent-rgb), 0.18);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+input[type="range"]:hover::-webkit-slider-thumb { transform: scale(1.18); box-shadow: 0 0 0 6px rgba(var(--accent-rgb), 0.28); }
+
+/* Мягкое появление вкладок при смене. */
+#view > * {
+  animation: view-appear 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes view-appear {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+body.no-animations #view > * { animation: none; }
+
+/* Кнопки действий: аккуратный hover-подъём. */
+.small-button,
+.icon-button,
+.mini-button,
+.nav-item { transition: transform 0.16s ease, background 0.16s ease, color 0.16s ease, border-color 0.16s ease; }
+.small-button:hover { transform: translateY(-1px); }
+.nav-item:hover .nav-icon svg { transform: scale(1.08); }
+.nav-icon svg { transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1); }
+
+/* Панель «Контакты»: ссылки-кнопки подчёркнуты. */
+[data-extra-action="open-url"] { text-decoration: none; }
+
+/* Аккуратные фокус-кольца для клавиатуры. */
+button:focus-visible { outline: 2px solid rgba(var(--accent-rgb), 0.7); outline-offset: 2px; }

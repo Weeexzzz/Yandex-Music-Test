@@ -999,9 +999,25 @@
     const nextRows = currentIndex >= 0
       ? queue.slice(currentIndex + 1).map((track, index) => trackRow(track, currentIndex + 1 + index, 'queue')).join('')
       : queue.map((track, index) => trackRow(track, index, 'queue')).join('');
-    return head('Очередь', 'Очередь', queue.length + ' треков' + (current ? ' · играет: ' + escapeHtml(current.artist || '') + ' — ' + escapeHtml(current.title) : '')) +
+    const similarTrack = current || queue[0] || null;
+    const similarButton = state.similarTracksLoading
+      ? '<button type="button" class="small-button" disabled>Загружаю похожие…</button>'
+      : (similarTrack ? '<button type="button" class="small-button" data-extra-action="queue-similar" data-track-id="' + escapeAttr(similarTrack.id) + '">Похожие</button>' : '');
+    const actions = similarTrack ? similarButton : '';
+    return head('Очередь', 'Очередь', queue.length + ' треков' + (current ? ' · играет: ' + escapeHtml(current.artist || '') + ' — ' + escapeHtml(current.title) : ''), actions) +
       panel('Список воспроизведения',
-        '<div class="queue-page">' + currentRow + '<div class="track-list">' + nextRows + '</div></div>', true);
+        '<div class="queue-page">' + currentRow + '<div class="track-list">' + nextRows + '</div></div>' +
+        (state.similarTracks && state.similarTracks.length ? '<div class="queue-next-label">Похожие треки</div><div class="track-list">' + state.similarTracks.map((track, index) => trackRow(track, index, 'queue')).join('') + '</div>' : ''), true);
+  }
+
+  function renderHistoryPage() {
+    const history = Array.isArray(state.history) ? state.history : [];
+    if (!history.length) {
+      return head('История', 'История прослушивания', 'Треки, которые вы слушали совсем недавно') +
+        emptyState({ icon: icon('history'), title: 'Пока пусто', text: 'Включите трек — и он появится в истории.' });
+    }
+    return head('История', 'История прослушивания', history.length + ' треков · последние прослушивания') +
+      panel('Недавние треки', '<div class="track-list">' + history.map((track, index) => trackRow(track, index, 'history')).join('') + '</div>', true);
   }
 
   function broadcastTogether(payload) {
@@ -1868,6 +1884,24 @@
     if (action === 'library-menu-playlist') { openPlaylist(element.dataset.kind); return true; }
     if (action === 'refresh-library') { state.libraryLoaded = false; ensureLibrary().then(renderCurrentView); return true; }
     if (action === 'open-album') { openAlbum(element.dataset.id); return true; }
+    if (action === 'queue-similar') {
+      const track = state.current;
+      if (!track) { toast('Сначала включите трек', true); return true; }
+      state.similarTracksLoading = true;
+      state.similarTracks = state.similarTracks || [];
+      renderCurrentView();
+      api.getSimilarTracks(track.id).then((result) => {
+        state.similarTracksLoading = false;
+        state.similarTracks = result && result.ok && Array.isArray(result.value) ? result.value : [];
+        if (!state.similarTracks.length) toast('Похожих треков не нашлось', true);
+        if (state.view === 'queue') renderCurrentView();
+      }).catch(() => {
+        state.similarTracksLoading = false;
+        toast('Не удалось загрузить похожие', true);
+        if (state.view === 'queue') renderCurrentView();
+      });
+      return true;
+    }
     if (action === 'open-artist') { openArtist(element.dataset.id); return true; }
     if (action === 'open-playlist') { openPlaylist(element.dataset.kind); return true; }
     if (action === 'open-remote-playlist') {
@@ -2255,7 +2289,7 @@
       renderSearchExtras();
       return true;
     }
-    if (['library', 'lyrics', 'together', 'stats', 'artist', 'album', 'playlist', 'queue'].includes(name)) {
+    if (['library', 'lyrics', 'together', 'stats', 'artist', 'album', 'playlist', 'queue', 'history'].includes(name)) {
       if (name === 'library') {
         view.innerHTML = renderLibrary();
         if (!state.libraryLoaded) ensureLibrary().then(() => { if (state.view === 'library') renderCurrentView(); });
@@ -2269,6 +2303,8 @@
         view.innerHTML = renderArtistPage();
       } else if (name === 'queue') {
         view.innerHTML = renderQueuePage();
+      } else if (name === 'history') {
+        view.innerHTML = renderHistoryPage();
       } else {
         view.innerHTML = renderCatalogPage(name);
       }

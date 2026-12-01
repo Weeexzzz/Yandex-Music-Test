@@ -52,6 +52,7 @@ contextBridge.exposeInMainWorld('volna', {
   searchFull: (text) => invoke('volna:search-full', { text }),
   getAlbum: (albumId) => invoke('volna:get-album', { albumId }),
   getArtist: (artistId) => invoke('volna:get-artist', { artistId }),
+  getSimilarTracks: (trackId) => invoke('volna:get-similar-tracks', { trackId }),
   getLibrary: () => invoke('volna:get-library'),
   setLike: (payload) => invoke('volna:set-like', payload),
   setCollectionLike: (payload) => invoke('volna:set-collection-like', payload),
