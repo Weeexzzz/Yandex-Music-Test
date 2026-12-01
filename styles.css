@@ -4311,24 +4311,22 @@ body.cover-rounded .fs-cover { border-radius: 10px !important; }
   animation: startup-logo-fly-v5 4.2s cubic-bezier(.22, .8, .18, 1) both;
 }
 @keyframes startup-logo-fly-v5 {
-  0%, 6% { opacity: 0; transform: translate(-50%, -50%) scale(.52); filter: blur(16px); }
-  13% { opacity: .5; filter: blur(8px); }
-  22% { opacity: 1; filter: blur(0); transform: translate(-50%, -50%) scale(1.1); }
-  30% { transform: translate(-50%, -50%) scale(1); }
-  46% { transform: translate(-50%, calc(-50% - 7px)) scale(1.015); }
-  54% { transform: translate(-50%, calc(-50% - 2px)) scale(1.015); }
-  63% {
+  0%, 6% { opacity: 0; transform: translate(-50%, -50%) scale(.5); filter: blur(16px); }
+  12% { opacity: .5; filter: blur(8px); }
+  18% { opacity: 1; filter: blur(0); transform: translate(-50%, -50%) scale(1.1); }
+  24% { transform: translate(-50%, -50%) scale(1); }
+  40% {
     opacity: 1; filter: none;
-    transform: translate(calc(-50% + var(--fly-mx, 0px)), calc(-50% + var(--fly-my, 0px))) scale(.8);
+    transform: translate(calc(-50% + var(--fly-mx, 0px)), calc(-50% + var(--fly-my, 0px))) scale(.62);
   }
-  76% {
+  58% {
     opacity: 1;
     transform: translate(calc(-50% + var(--fly-dx, 0px)), calc(-50% + var(--fly-dy, 0px))) scale(var(--fly-scale, .257));
   }
-  82% {
-    transform: translate(calc(-50% + var(--fly-dx, 0px)), calc(-50% + var(--fly-dy, 0px))) scale(calc(var(--fly-scale, .257) * 1.22));
+  66% {
+    transform: translate(calc(-50% + var(--fly-dx, 0px)), calc(-50% + var(--fly-dy, 0px))) scale(calc(var(--fly-scale, .257) * 1.1));
   }
-  88%, 100% {
+  74%, 100% {
     opacity: 1;
     transform: translate(calc(-50% + var(--fly-dx, 0px)), calc(-50% + var(--fly-dy, 0px))) scale(var(--fly-scale, .257));
   }
