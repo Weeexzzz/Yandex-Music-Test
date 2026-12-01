@@ -1120,7 +1120,7 @@ body.is-paused .wave-bars i { animation-play-state: paused; }
   grid-template-columns: minmax(190px, 0.95fr) minmax(300px, 1.3fr) minmax(150px, 0.75fr);
   align-items: center;
   gap: 16px;
-  margin: 0 16px 16px;
+  margin: 0 16px 0;
   padding: 12px 18px;
   border-radius: 25px;
   border: 1px solid rgba(255, 255, 255, 0.12);
@@ -3609,7 +3609,7 @@ body.fullscreen-player-open #wallpaper {
 }
 
 /* ================================================================== */
-/* v1.0.4 — списки в цвет темы, плотное размытие окон, ровный скролл   */
+/* v1.0.5 — списки в цвет темы, плотное размытие окон, ровный скролл   */
 /* ================================================================== */
 
 /* Нативный select остаётся для логики, но его рисует тематический контрол. */
@@ -3736,4 +3736,242 @@ body.fullscreen-player-open #wallpaper {
 }
 .settings-index-button {
   transition: color 0.12s ease, border-color 0.12s ease;
+}
+
+/* v1.0.5 — блок логотипа ниже кнопок окна, с воздухом сверху. */
+.side-brand {
+  align-items: flex-start;
+  margin-top: var(--grid-unit);
+  padding: calc(var(--grid-unit) * 2) calc(var(--grid-unit) * 2) calc(var(--grid-unit) * 2);
+}
+.side-brand .side-logo { margin-top: 2px; }
+
+/* v1.0.5 — индекс настроек не дрожит при прокрутке: без внутреннего
+   скроллбара и без масштабирования кнопок. */
+.settings-index {
+  overflow: visible;
+  overscroll-behavior: contain;
+}
+.settings-index-button {
+  transform: none !important;
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+/* ================================================================== */
+/* v1.0.5 — единый ритм Apple HIG: шаг 8 px, воздух 28 px,            */
+/* спокойные скругления и плеер, приклеенный к нижнему краю окна.      */
+/* ================================================================== */
+
+:root {
+  --grid-unit: 8px;
+  --grid-gutter: 16px;
+  --grid-margin: 28px;
+  --grid-rail: 264px;
+  --hig-radius-panel: 20px;
+  --hig-radius-control: 12px;
+  --hig-hairline: rgba(var(--text-rgb), 0.08);
+}
+
+/* Каркас: сайдбар и контент в одном ритме, ничего лишнего под плеером. */
+.app-shell { padding: 0; }
+.app-body { grid-template-columns: var(--grid-rail) minmax(0, 1fr); }
+.sidebar { padding: 8px 14px 14px; gap: 6px; }
+.side-brand { gap: 12px; padding: 18px 12px 20px; }
+.nav { gap: 4px; }
+.nav-item { height: 44px; padding: 0 14px; border-radius: var(--hig-radius-control); font-size: 13px; }
+
+.topbar { padding: 10px var(--grid-margin) 16px; gap: 10px; }
+.search-box { height: 44px; border-radius: 14px; padding: 0 14px; }
+.search-box kbd { border-radius: 6px; }
+
+.view { padding: 0 var(--grid-margin) 24px; }
+.section-head { margin-bottom: 20px; gap: 16px; }
+.page-title { font-size: 33px; line-height: 1.06; letter-spacing: -0.03em; }
+.page-subtitle { margin-top: 6px; font-size: 13px; }
+
+/* Панели: одинаковый внутренний отступ и скругление во всех разделах. */
+.panel { padding: 24px; border-radius: var(--hig-radius-panel); }
+.panel-title { font-size: 15px; letter-spacing: -0.01em; }
+.settings-grid { gap: 20px; }
+.settings-layout { grid-template-columns: minmax(0, 1fr) 208px; gap: 24px; }
+.settings-index {
+  top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border-radius: 16px;
+}
+.settings-index-button { height: 40px; margin: 0; padding: 0 12px; border-radius: 10px; font-size: 12px; }
+.settings-group-title { margin: 28px 0 4px; padding-bottom: 10px; font-size: 11px; letter-spacing: 0.12em; }
+.settings-list-note { padding: 12px 16px; border-radius: 12px; font-size: 12px; line-height: 1.45; }
+
+.setting-row { padding: 16px 0; gap: 20px; grid-template-columns: minmax(0, 1fr) minmax(0, 240px); }
+.setting-name { font-size: 13px; }
+.setting-hint { margin-top: 4px; font-size: 12px; line-height: 1.4; }
+.setting-control { grid-template-columns: minmax(0, 1fr) 60px; gap: 14px; }
+.action-row { gap: 8px; margin-top: 16px; }
+.small-button, .select { height: 36px; border-radius: 10px; }
+.small-button { padding: 0 14px; }
+.wallpaper-preview { height: 128px; border-radius: 14px; }
+
+/* Плеер — последняя строка окна: без полей, скруглений и зазора снизу. */
+.player {
+  flex: 0 0 96px;
+  margin: 0 !important;
+  padding: 12px var(--grid-margin) 14px;
+  border: 0;
+  border-top: 1px solid var(--hig-hairline);
+  border-radius: 0 !important;
+  gap: 24px;
+}
+.player-track { gap: 14px; }
+.player-cover { width: 48px; height: 48px; flex-basis: 48px; border-radius: 12px; }
+.player-meta strong { font-size: 13px; }
+.player-meta span { font-size: 11px; margin-top: 3px; }
+.player-center { max-width: 620px; gap: 8px; }
+.player-controls { gap: 10px; }
+.play-button { width: 48px; height: 48px; }
+.progress-row { gap: 12px; }
+.progress-row span { flex: 0 0 36px; font-size: 11px; }
+.player-right { gap: 8px; }
+.volume-wrap input { width: 96px; }
+
+@media (max-width: 1180px) {
+  :root { --grid-margin: 20px; }
+  .settings-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+}
+/* Настройки: один столбец панелей — подписи не рвутся по слогам. */
+.settings-grid { grid-template-columns: minmax(0, 1fr) !important; }
+.settings-grid > .panel,
+.settings-grid > .panel-wide { grid-column: 1 / -1 !important; }
+.setting-row { grid-template-columns: minmax(200px, 1fr) minmax(0, 300px); }
+.setting-hint { max-width: 52ch; }
+.settings-layout { align-items: start; }
+/* ================================================================== */
+/* v1.0.6 — анимации окон: модалки, плеер на весь экран, меню, тосты   */
+/* ================================================================== */
+
+@keyframes modal-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes modal-backdrop-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes modal-window-in {
+  from { opacity: 0; transform: translateY(18px) scale(0.972); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes modal-window-out {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(10px) scale(0.982); }
+}
+@keyframes menu-drop-in {
+  from { opacity: 0; transform: translateY(-10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes panel-fade-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes toast-pop-in {
+  from { opacity: 0; transform: translateY(12px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.modal-backdrop {
+  animation: modal-backdrop-in 0.2s ease both;
+}
+.modal-backdrop > .modal {
+  animation: modal-window-in 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.modal-backdrop.is-closing {
+  animation: modal-backdrop-out 0.16s ease both;
+  pointer-events: none;
+}
+.modal-backdrop.is-closing > .modal {
+  animation: modal-window-out 0.16s ease both;
+}
+
+.library-menu,
+.panel {
+  animation: panel-fade-in 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.toast {
+  animation: toast-pop-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* Полноэкранный плеер и экран текста живут в DOM и плавно раскрываются. */
+.fullscreen-player,
+.lyrics-player {
+  display: block;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: scale(1.015);
+  transition:
+    opacity 0.32s ease,
+    transform 0.42s cubic-bezier(0.2, 0.8, 0.2, 1),
+    visibility 0s linear 0.32s;
+}
+.fullscreen-player.is-open,
+.lyrics-player.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: none;
+  animation: none;
+  transition:
+    opacity 0.32s ease,
+    transform 0.42s cubic-bezier(0.2, 0.8, 0.2, 1),
+    visibility 0s linear 0s;
+}
+.fullscreen-player .fs-cover {
+  opacity: 0;
+  transform: translateY(22px) scale(0.97);
+  transition: opacity 0.42s ease, transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.fullscreen-player.is-open .fs-cover {
+  opacity: 1;
+  transform: none;
+  transition-delay: 0.06s;
+}
+.fullscreen-player .fs-trackinfo,
+.fullscreen-player .fs-controls,
+.fullscreen-player .fs-actions,
+.fullscreen-player .fs-close {
+  opacity: 0;
+  transform: translateY(14px);
+  transition: opacity 0.36s ease, transform 0.44s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.fullscreen-player.is-open .fs-trackinfo { opacity: 1; transform: none; transition-delay: 0.1s; }
+.fullscreen-player.is-open .fs-controls { opacity: 1; transform: none; transition-delay: 0.16s; }
+.fullscreen-player.is-open .fs-actions { opacity: 1; transform: none; transition-delay: 0.2s; }
+.fullscreen-player.is-open .fs-close { opacity: 1; transform: none; transition-delay: 0.24s; }
+/* Панель текста открывается только вместе с режимом show-lyrics. */
+.fullscreen-player.show-lyrics .fs-lyrics {
+  transition-delay: 0.1s;
+}
+
+body.no-animations .modal-backdrop,
+body.no-animations .modal-backdrop > .modal,
+body.no-animations .library-menu,
+body.no-animations .panel,
+body.no-animations .toast,
+body.no-animations .fullscreen-player,
+body.no-animations .lyrics-player,
+body.no-animations .fullscreen-player .fs-cover,
+body.no-animations .fullscreen-player .fs-trackinfo,
+body.no-animations .fullscreen-player .fs-controls,
+body.no-animations .fullscreen-player .fs-actions,
+body.no-animations .fullscreen-player .fs-close,
+body.no-animations .fullscreen-player .fs-lyrics {
+  animation: none !important;
+  transition: none !important;
+}
+/* v1.0.6 — ползунки: мягкий магнит к значениям по умолчанию. */
+input[type="range"]::-webkit-slider-thumb {
+  transition: box-shadow 0.16s ease, transform 0.16s ease;
+}
+input[type="range"].is-magnet::-webkit-slider-thumb {
+  transform: scale(1.14);
+  box-shadow: 0 0 0 7px rgba(var(--accent-rgb), 0.22), 0 1px 4px rgba(0, 0, 0, 0.34);
+}
+input[type="range"].is-magnet::-moz-range-thumb {
+  box-shadow: 0 0 0 7px rgba(var(--accent-rgb), 0.22), 0 1px 4px rgba(0, 0, 0, 0.34);
 }

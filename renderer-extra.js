@@ -1072,11 +1072,23 @@
     });
   }
 
-  function closeSoundModal() {
-    closeSelectMenu();
+  function fadeOutOverlay() {
     const host = $('#overlay-host');
     if (!host) return;
-    host.innerHTML = '';
+    const backdrop = host.querySelector('.modal-backdrop');
+    if (backdrop && !backdrop.classList.contains('is-closing')) {
+      backdrop.classList.add('is-closing');
+      setTimeout(() => {
+        if (host.contains(backdrop)) host.innerHTML = '';
+      }, 180);
+      return;
+    }
+    if (!backdrop) host.innerHTML = '';
+  }
+
+  function closeSoundModal() {
+    closeSelectMenu();
+    fadeOutOverlay();
   }
 
   function updateSoundModalState() {
@@ -1165,7 +1177,6 @@
       toggle('Тонкие полосы прокрутки', 'thinScrollbars', 'Компактный вид скроллбаров') +
       slider('Размер интерфейса', 'uiScale', 80, 150, clampNumber(s.uiScale, 100, 80, 150), clampNumber(s.uiScale, 100, 80, 150) + '%') +
       slider('Скругление панелей', 'cornerRadius', 8, 44, clampNumber(s.cornerRadius, 28, 8, 44), clampNumber(s.cornerRadius, 28, 8, 44) + 'px') +
-      slider('Затемнение обоев', 'wallpaperDim', 0, 90, clampNumber(s.wallpaperDim, 38, 0, 90), clampNumber(s.wallpaperDim, 38, 0, 90) + '%') +
       select('Форма обложек', 'coverShape', options(['square', 'rounded', 'circle'],
         { square: 'Квадрат', rounded: 'Скруглённые', circle: 'Круг' }, s.coverShape || 'rounded')) +
       select('Плотность списков', 'listDensity', options(['comfortable', 'compact'],
@@ -1173,9 +1184,9 @@
       toggle('Показывать обложки', 'showCovers', 'Скрыть для минималистичного вида'), true, 'appearance') +
 
       panel('Элементы плеера',
-        '<p class="panel-text">Отмеченные элементы видны в плеере. Звук и эквалайзер — в окне «Звук» по кнопке на плеере.</p>' +
+        '<p class="panel-text">Отмеченные элементы видны в плеере. Окно «Звук и эквалайзер» открывается кнопкой на плеере или кнопкой ниже.</p>' +
         '<div class="chip-row">' + layoutToggles + '</div>' +
-        '<div class="action-row">' + smallButton('player-layout-reset', 'Сбросить раскладку') + '</div>', true, 'player') +
+        '<div class="action-row">' + smallButton('open-sound', 'Звук и эквалайзер') + smallButton('player-layout-reset', 'Сбросить раскладку') + '</div>', true, 'player') +
 
       panel('Цензура и AI-музыка',
         toggle('Обход цензуры', 'censorBypass', 'Подменять треки незацензуренной версией из FckCensorData') +
@@ -1548,6 +1559,10 @@
   /* ------------------------------------------------------------------ */
 
   function handleAction(action, element) {
+    if (action === 'open-sound') {
+      openSoundModal();
+      return true;
+    }
     if (action === 'theme-apply') {
       if (app.applyThemePreset(state.settings.themePreset)) toast('Тема применена');
       else toast('Тема не найдена', true);
@@ -2103,7 +2118,7 @@
         if (status) status.textContent = 'Отмена…';
         return;
       }
-      overlay.innerHTML = '';
+      fadeOutOverlay();
       return;
     }
     handleAction(target.dataset.extraAction, target);

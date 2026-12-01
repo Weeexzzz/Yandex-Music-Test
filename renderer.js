@@ -94,7 +94,7 @@
   };
 
   const SETTINGS_CATEGORIES = [
-    ['account', 'Аккаунт'], ['appearance', 'Оформление'], ['player', 'Плеер'],
+    ['appearance', 'Оформление'], ['player', 'Плеер'],
     ['library', 'Библиотека'], ['text', 'Текст'], ['system', 'Система'],
   ];
 
@@ -177,7 +177,7 @@
       autoCheckUpdates: true,
       lastUpdateCheckAt: 0,
       skipVersion: '',
-      version: '1.0.4',
+      version: '1.0.6',
       volume: 82,
       shuffle: false,
       repeat: 'off',
@@ -650,11 +650,7 @@
         $$(selector).forEach((node) => { node.style.display = visible ? '' : 'none'; });
       });
 
-    const likeHost = $('#player-actions-track');
-    const likeBtn = $('[data-player-action="like"]');
-    if (likeHost && likeBtn && likeBtn.parentElement !== likeHost) likeHost.appendChild(likeBtn);
-    // dislike фиксирован в controls рядом с shuffle (в HTML) — ничего не переносим.
-
+    // Лайк живёт в центральных кнопках рядом с повтором.
     $('#dislike-button').style.display = (layout.dislike !== false) ? '' : 'none';
 
     const fit = ['cover', 'contain', 'stretch', 'tile', 'custom'].includes(s.wallpaperFit) ? s.wallpaperFit : 'cover';
@@ -676,7 +672,11 @@
     root.style.setProperty('--wallpaper-opacity', String(Math.min(1, Math.max(0.1, Number(s.wallpaperOpacity) / 100 || 1))));
 
     const shade = $('#wallpaper-shade');
-    if (shade) shade.style.opacity = String(Math.min(1, Math.max(0, Number(s.wallpaperDim) / 100 || 0.38)));
+    if (shade) {
+      const dimRaw = s.wallpaperDim == null ? 38 : Number(s.wallpaperDim);
+      const dim = Number.isFinite(dimRaw) ? Math.min(100, Math.max(0, dimRaw)) : 38;
+      shade.style.opacity = String(dim / 100);
+    }
 
     paintRanges(document);
     if (state.hooks.appearance) state.hooks.appearance(s);
@@ -1610,17 +1610,8 @@
       (hint ? '<div class="setting-hint">' + hint + '</div>' : '') + '</div>' +
       '<input type="checkbox" class="switch" data-setting="' + key + '"' + (s[key] !== false ? ' checked' : '') + '></div>';
 
-    view.innerHTML = '<div class="section-head"><div><div class="eyebrow">Настройки</div><h1 class="page-title">Сделай по-своему</h1><p class="page-subtitle">Стекло, обои, звук и аккаунт — всё в одном месте.</p></div></div>' +
+    view.innerHTML = '<div class="section-head"><div><div class="eyebrow">Настройки</div><h1 class="page-title">Сделай по-своему</h1><p class="page-subtitle">Стекло, обои и звук — всё в одном месте.</p></div></div>' +
       listNote + '<div class="settings-layout"><div class="settings-content"><div class="settings-grid">' +
-
-      panel('account', 'Аккаунт', (state.authed && user
-        ? '<div class="account-card" style="margin-top:14px"><div class="account-avatar" style="' + (user.avatar ? 'background-image:url(\'' + escapeAttr(user.avatar) + '\')' : '') + '">' + (user.avatar ? '' : escapeHtml(initials(user.name))) + '</div><div><div class="account-name">' + escapeHtml(user.name) + (user.plus ? '<span class="plus-badge">PLUS</span>' : '') + '</div><div class="account-login">@' + escapeHtml(user.login || 'yandex') + '</div></div><div style="margin-left:auto"><button type="button" class="small-button danger" data-action="logout">' + icon('logout') + ' Выйти</button></div></div>'
-        : '<p class="panel-text">' + (state.guest
-          ? 'Вы слушаете как гость: доступны поиск, радио и превью треков. Введите код, чтобы получить полные композиции и библиотеку.'
-          : 'Введите код — как на другом устройстве — или включите гостевой режим.') + '</p>' +
-          '<div class="action-row"><button type="button" class="small-button" data-action="login">Код</button>' +
-          '<button type="button" class="small-button" data-action="guest">' + (state.guest ? 'Выйти из гостя' : 'Слушать как гость') + '</button></div>' +
-          '<div class="token-row"><input id="token-input" type="password" placeholder="Или вставьте OAuth-токен" autocomplete="off"><button type="button" class="small-button" data-action="set-token">Применить</button></div>'), true) +
 
       panel('appearance', 'Обои', '<p class="panel-text">Своя картинка за стеклянными панелями. Настройте растяжение, положение и масштаб прямо здесь.</p>' +
         '<div class="wallpaper-preview" id="wallpaper-preview" style="' + wallpaperStyle + '"><span>' + (s.wallpaperPath ? escapeHtml(s.wallpaperPath.split(/[\\/]/).pop()) : 'Стандартный градиент') + '</span></div>' +
@@ -1639,11 +1630,12 @@
         textSlider('Масштаб Y', 'wallpaperScaleY', 20, 400, Number(s.wallpaperScaleY == null ? s.wallpaperScale : s.wallpaperScaleY) || 100, '%') +
         textSlider('Размытие', 'wallpaperBlur', 0, 40, Number(s.wallpaperBlur) || 0, 'px') +
         textSlider('Прозрачность', 'wallpaperOpacity', 10, 100, Number(s.wallpaperOpacity) || 100, '%') +
+        textSlider('Затемнение', 'wallpaperDim', 0, 90, Number(s.wallpaperDim == null ? 38 : s.wallpaperDim) || 0, '%') +
         toggleRow('Плитка', 'wallpaperRepeat')) +
 
       panel('appearance', 'Стекло', '<p class="panel-text">Мягкие панели, размытие и оттенок.</p>' +
-        settingSlider('Прозрачность', 'glassOpacity', 0, 100, Math.round((1 - Math.min(1, Math.max(0, Number(s.glassOpacity) || 0.9))) * 100), '%') +
-        settingSlider('Размытие', 'glassBlur', 0, 48, Number(s.glassBlur), 'px') +
+        settingSlider('Прозрачность', 'glassOpacity', 0, 100, Math.round((1 - Math.min(1, Math.max(0, s.glassOpacity == null || !Number.isFinite(Number(s.glassOpacity)) ? 0.9 : Number(s.glassOpacity)))) * 100), '%') +
+        settingSlider('Размытие', 'glassBlur', 0, 48, Math.min(48, Math.max(0, s.glassBlur == null || !Number.isFinite(Number(s.glassBlur)) ? 24 : Number(s.glassBlur))), 'px') +
         colorRow('Оттенок стекла', 'Цвет подложки панелей', 'glassTint', s.glassTint || '#14121c') +
         colorRow('Акцент', 'Кнопки и активные элементы', 'accent', s.accent || '#a9a4ff')) +
 
@@ -1678,8 +1670,13 @@
 
       panel('system', 'О приложении', '<p class="panel-text">meoWWave — отдельный десктопный плеер. Он не изменяет и не запускает установленную Яндекс Музыку. Для доступа к каталогу используется ваш аккаунт Яндекса.</p>' +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Разработчик</div><div class="setting-hint">weeexzzz</div></div><span class="setting-value">standalone</span></div>' +
-        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Версия</div><div class="setting-hint">meoWWave ' + escapeHtml(state.version || '1.0.4') + '</div></div><span class="setting-value">v' + escapeHtml(state.version || '1.0.4') + '</span></div>' +
+        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Версия</div><div class="setting-hint">meoWWave ' + escapeHtml(state.version || '1.0.6') + '</div></div><span class="setting-value">v' + escapeHtml(state.version || '1.0.6') + '</span></div>' +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Обновления</div><div class="setting-hint">Проверить GitHub Release</div></div><div class="action-row" style="margin-top:0"><button type="button" class="small-button" data-extra-action="check-updates">Проверить</button></div></div>' +
+        (state.authed && user
+          ? '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Аккаунт</div><div class="setting-hint">' +
+            escapeHtml(user.name) + ' · @' + escapeHtml(user.login || 'yandex') + '</div></div>' +
+            '<button type="button" class="small-button danger" data-action="logout">' + icon('logout') + ' Выйти</button></div>'
+          : '') +
         '<div id="update-status" class="update-status"></div>', true) +
       (state.hooks.settingsExtra ? state.hooks.settingsExtra() : '') + '</div></div>' +
       '<aside class="settings-index">' + SETTINGS_CATEGORIES.map(([key, label]) =>
@@ -1688,29 +1685,39 @@
       '</aside></div>';
     applySettingsCategory();
     state.settingsSpyCategory = '';
-    queueSettingsSpy();
+    queueSettingsSpy(true);
+  }
+
+  function measureSettingsSpy() {
+    const headings = $$('.settings-group-title[data-settings-group]', view);
+    const viewTop = view.getBoundingClientRect().top - view.scrollTop;
+    state.settingsSpyOffsets = headings.map((heading) => ({
+      key: heading.dataset.settingsGroup,
+      top: heading.getBoundingClientRect().top - viewTop,
+    }));
   }
 
   function updateSettingsIndexFromScroll() {
     if (state.view !== 'settings') return;
     const buttons = $$('.settings-index-button', view);
-    if (!buttons.length) return;
-    const headings = $$('.settings-group-title[data-settings-group]', view);
-    if (!headings.length) return;
-    const threshold = view.getBoundingClientRect().top + 72;
-    let active = headings[0].dataset.settingsGroup;
-    headings.forEach((heading) => {
-      if (heading.getBoundingClientRect().top <= threshold) active = heading.dataset.settingsGroup;
+    const offsets = state.settingsSpyOffsets;
+    if (!buttons.length || !offsets || !offsets.length) return;
+    const line = view.scrollTop + 96;
+    let active = offsets[0].key;
+    offsets.forEach((item) => {
+      if (item.top <= line) active = item.key;
     });
     if (state.settingsSpyCategory === active) return;
     state.settingsSpyCategory = active;
     buttons.forEach((button) => button.classList.toggle('is-active', button.dataset.category === active));
   }
 
-  function queueSettingsSpy() {
+  function queueSettingsSpy(remeasure) {
+    if (remeasure) state.settingsSpyOffsets = null;
     if (state.settingsSpyFrame) return;
     state.settingsSpyFrame = requestAnimationFrame(() => {
       state.settingsSpyFrame = 0;
+      if (!state.settingsSpyOffsets) measureSettingsSpy();
       updateSettingsIndexFromScroll();
     });
   }
@@ -1926,7 +1933,17 @@
 
   function closeDeviceModal(dismiss) {
     const host = $('#overlay-host');
-    if (host) host.innerHTML = '';
+    if (host) {
+      const backdrop = host.querySelector('.modal-backdrop');
+      if (backdrop && !backdrop.classList.contains('is-closing')) {
+        backdrop.classList.add('is-closing');
+        setTimeout(() => {
+          if (host.contains(backdrop)) host.innerHTML = '';
+        }, 180);
+      } else if (!backdrop) {
+        host.innerHTML = '';
+      }
+    }
     state.deviceLoginInfo = null;
     state.deviceLoginActive = false;
     if (dismiss !== false) state.deviceLoginDismissed = true;
@@ -2211,11 +2228,25 @@
     }, 180);
   }
 
+  /* Сброс темы после перезапуска случался, когда окно закрывали раньше,
+     чем срабатывал таймер сохранения. Пишем настройки синхронно на выходе. */
+  function flushSettings() {
+    clearTimeout(state.saveTimer);
+    state.saveTimer = 0;
+    try {
+      if (api.setSettingsSync) api.setSettingsSync(state.settings);
+      else api.setSettings(state.settings).catch(() => {});
+    } catch (_) {}
+  }
+
   function bindEvents() {
     window.addEventListener('beforeunload', flushStats);
-    document.addEventListener('visibilitychange', () => { if (document.hidden) flushStats(); });
+    window.addEventListener('beforeunload', flushSettings);
+    window.addEventListener('pagehide', flushSettings);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { flushStats(); flushSettings(); } });
     $$('.nav-item').forEach((item) => item.addEventListener('click', () => switchView(item.dataset.view)));
-    $('#top-settings').addEventListener('click', () => switchView('settings'));
+    const topSettings = $('#top-settings');
+    if (topSettings) topSettings.addEventListener('click', () => switchView('settings'));
     $('#profile-card').addEventListener('click', () => switchView('settings'));
     $('#login-button').addEventListener('click', login);
     const guestButton = $('#guest-button');
@@ -2396,7 +2427,10 @@
       event.preventDefault();
       onAction(target.dataset.action, target);
     });
-    view.addEventListener('scroll', queueSettingsSpy, { passive: true });
+    view.addEventListener('scroll', () => queueSettingsSpy(false), { passive: true });
+    window.addEventListener('resize', () => {
+      if (state.view === 'settings') queueSettingsSpy(true);
+    });
 
     function settingValue(key, value, input) {
       if (key === 'glassOpacity') return 1 - Number(value) / 100;
@@ -2417,6 +2451,46 @@
       if (key === 'sleepMinutes') return value + ' мин';
       if (['crossfade', 'trimSilence'].includes(key)) return value + ' с';
       return String(value);
+    }
+
+    /* Значения по умолчанию: к ним ползунок притягивается рядом с ними. */
+    const SLIDER_DEFAULTS = {
+      uiScale: 100, cornerRadius: 28, textFontSize: 100, textWeight: 600,
+      textLetterSpacing: 0, textLineHeight: 100, textGradientAngle: 120,
+      textShadow: 0, textGlow: 0,
+      wallpaperScale: 100, wallpaperScaleX: 100, wallpaperScaleY: 100,
+      wallpaperPositionX: 50, wallpaperPositionY: 50,
+      wallpaperBlur: 0, wallpaperOpacity: 100, wallpaperDim: 38,
+      glassOpacity: 10, glassBlur: 24,
+      speed: 100, crossfade: 0, trimSilence: 0, sleepMinutes: 0,
+    };
+
+    function magneticRangeValue(key, input, value) {
+      const min = Number(input.min || 0);
+      const max = Number(input.max || 100);
+      const step = Number(input.step) || 1;
+      let next = Math.round(value / step) * step;
+      const fallback = SLIDER_DEFAULTS[key];
+      if (fallback != null) {
+        const zone = Math.max(2, (max - min) * 0.03);
+        if (Math.abs(next - fallback) <= zone) next = fallback;
+      }
+      return Math.max(min, Math.min(max, next));
+    }
+
+    function markMagnet(input) {
+      input.classList.add('is-magnet');
+      clearTimeout(input._magnetTimer);
+      input._magnetTimer = setTimeout(() => input.classList.remove('is-magnet'), 180);
+    }
+
+    let appearanceFrame = 0;
+    function applyAppearanceSoon() {
+      if (appearanceFrame) return;
+      appearanceFrame = requestAnimationFrame(() => {
+        appearanceFrame = 0;
+        applyAppearance();
+      });
     }
 
     function settingsInputHandler(event, container) {
@@ -2457,7 +2531,13 @@
       if (target.dataset.eqBand != null) {
         const index = Number(target.dataset.eqBand);
         const bands = Array.isArray(state.settings.equalizerBands) ? state.settings.equalizerBands.slice() : EQ_PRESETS.flat.slice();
-        bands[index] = Number(target.value) || 0;
+        let bandValue = Number(target.value) || 0;
+        if (Math.abs(bandValue) <= 1) {
+          bandValue = 0;
+          if (String(target.value) !== '0') markMagnet(target);
+          target.value = '0';
+        }
+        bands[index] = bandValue;
         state.settings.equalizerBands = bands;
         state.settings.equalizerPreset = 'custom';
         const label = container.querySelector('[data-eq-value="' + index + '"]');
@@ -2474,7 +2554,12 @@
       const key = target.dataset.setting;
       if (!key) return;
       if (target.type === 'range') {
-        const value = Number(target.value);
+        const raw = Number(target.value);
+        const value = magneticRangeValue(key, target, raw);
+        if (value !== raw) {
+          target.value = String(value);
+          markMagnet(target);
+        }
         state.settings[key] = settingValue(key, value, target);
         const output = container.querySelector('[data-value-for="' + key + '"]');
         if (output) output.textContent = settingLabel(key, value);
@@ -2501,7 +2586,8 @@
         applyEqualizerSettings();
         if (state.hooks.syncEqPresetUI) state.hooks.syncEqPresetUI();
       }
-      applyAppearance();
+      if (target.type === 'range') applyAppearanceSoon();
+      else applyAppearance();
       scheduleSettingsSave();
     }
 
@@ -2647,7 +2733,7 @@
     try {
       const bootstrap = await api.getBootstrap();
       state.settings = Object.assign({}, state.settings, bootstrap.settings || {});
-      state.version = bootstrap.version || state.version || '1.0.4';
+      state.version = bootstrap.version || state.version || '1.0.6';
       state.settings.themeColors = Object.assign({}, DEFAULT_THEME_COLORS, state.settings.themeColors || {});
       state.settings.themePresets = state.settings.themePresets && typeof state.settings.themePresets === 'object'
         ? state.settings.themePresets : {};
@@ -2702,7 +2788,7 @@
     listForName, findTrack, savePlayback, restorePlayback, notifyTrack,
     renderCurrentView, renderHome, renderSearch, renderLikes, renderDownloads, renderSettings,
     switchView, setActiveNav, loadHome, loadLikes, loadMoreWave, autoAppendWaveMoreIfNeeded, refreshDownloads,
-    login, logout, enterGuest, closeDeviceModal, downloadTrack, toggleFavorite, toggleDislike, scheduleSettingsSave,
+    login, logout, enterGuest, closeDeviceModal, downloadTrack, toggleFavorite, toggleDislike, scheduleSettingsSave, flushSettings,
     allThemePresets, applyThemePreset, saveThemePreset, deleteThemePreset, applyUserFont,
     paintRanges, onAction, bindEvents, boot,
     syncCurrentRow, readableInk, contrastRatio, relativeLuminance,

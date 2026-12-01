@@ -1339,6 +1339,15 @@ ipcMain.handle('volna:set-settings', async (_event, patch) => {
   if (settingsHook) settingsHook(settings);
   return { ok: true, settings };
 });
+ipcMain.on('volna:set-settings-sync', (event, patch) => {
+  try {
+    const settings = saveSettings(patch);
+    if (settingsHook) settingsHook(settings);
+    event.returnValue = true;
+  } catch (_) {
+    event.returnValue = false;
+  }
+});
 ipcMain.handle('volna:pick-folder', async () => {
   const result = await dialog.showOpenDialog(mainWindow, {
     title: 'Папка для скачанных треков',
