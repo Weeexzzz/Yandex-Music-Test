@@ -1598,8 +1598,12 @@ function findTrack(id, listName) {
     const sourceLabel = trackSourceLabel();
     const isPlaying = !audio.paused;
     const favourite = isFavorite(current);
+    const disliked = isDisliked(current);
+    const shuffleOn = !!state.settings.shuffle;
+    const repeatMode = state.settings.repeat || 'off';
     const coverStyleText = coverStyle(current.cover);
-    return '<div class="mobile-player">' +
+    return '<div class="mobile-player-shell">' +
+      '<div class="mobile-player">' +
       '<div class="mobile-cover-wrap">' +
       '<div class="mobile-cover" style="' + coverStyleText + '"></div>' +
       '</div>' +
@@ -1614,16 +1618,29 @@ function findTrack(id, listName) {
       '<span id="mobile-time-total">' + formatTime((current.duration || 0) * 1000 || 0) + '</span>' +
       '</div>' +
       '<div class="mobile-controls">' +
-      '<button type="button" class="mini-button" id="mobile-shuffle" aria-label="Перемешать">' + icon('shuffle') + '</button>' +
+      '<button type="button" class="mini-button' + (shuffleOn ? ' is-active' : '') + '" id="mobile-shuffle" aria-label="Перемешать" title="Перемешать">' + icon('shuffle') + '</button>' +
       '<button type="button" class="mini-button" id="mobile-prev" aria-label="Предыдущий">' + icon('prev') + '</button>' +
       '<button type="button" class="play-button" id="mobile-play" aria-label="Играть">' + (isPlaying ? icon('pause') : icon('play')) + '</button>' +
       '<button type="button" class="mini-button" id="mobile-next" aria-label="Следующий">' + icon('next') + '</button>' +
-      '<button type="button" class="mini-button' + (favourite ? ' is-active' : '') + '" id="mobile-like" aria-label="В любимое">' + (favourite ? icon('heartFill') : icon('heart')) + '</button>' +
+      '<button type="button" class="mini-button' + (repeatMode !== 'off' ? ' is-active' : '') + '" id="mobile-repeat" aria-label="Повтор" title="Повтор">' + icon(repeatMode === 'one' ? 'repeatOne' : 'repeat') + '</button>' +
+      '<button type="button" class="mini-button' + (favourite ? ' is-active' : '') + '" id="mobile-like" aria-label="В любимое" title="В любимое">' + (favourite ? icon('heartFill') : icon('heart')) + '</button>' +
+      '</div>' +
+      '<div class="mobile-actions">' +
+      '<button type="button" class="mini-button' + (disliked ? ' is-active' : '') + '" id="mobile-dislike" aria-label="Не нравится" title="Не нравится">' + icon('dislike') + '</button>' +
+      '<button type="button" class="mini-button" id="mobile-text" aria-label="Текст песни" title="Текст песни">' + icon('note') + '</button>' +
+      '<button type="button" class="mini-button" id="mobile-download" aria-label="Скачать" title="Скачать">' + icon('download') + '</button>' +
+      '<button type="button" class="mini-button" id="mobile-queue" aria-label="Список воспроизведения" title="Очередь">' + icon('queue') + '</button>' +
+      '<button type="button" class="mini-button" id="mobile-eq" aria-label="Эквалайзер" title="Звук и эквалайзер">' + icon('eq') + '</button>' +
       '</div>' +
       '<div class="mobile-volume">' +
-      '<svg data-icon="volume" viewBox="0 0 24 24"></svg>' +
+      '<svg id="mobile-volume-icon" data-icon="volume" viewBox="0 0 24 24"></svg>' +
       '<input id="mobile-volume" type="range" min="0" max="100" value="' + (state.settings.volume == null ? 82 : state.settings.volume) + '" aria-label="Громкость">' +
       '</div>' +
+      '</div>' +
+      '<aside class="mobile-lyrics-panel" id="mobile-lyrics-panel" aria-hidden="true">' +
+      '<div class="mobile-lyrics-head"><span>Текст песни</span><button type="button" class="mini-button" id="mobile-lyrics-close" aria-label="Закрыть текст">' + icon('close') + '</button></div>' +
+      '<div class="mobile-lyrics-lines" id="mobile-lyrics-lines"></div>' +
+      '</aside>' +
       '</div>';
   }
 
@@ -2379,10 +2396,63 @@ function findTrack(id, listName) {
       like.classList.toggle('is-active', isFavorite(track));
       like.innerHTML = isFavorite(track) ? icon('heartFill') : icon('heart');
     }
+    const dislike = $('#mobile-dislike');
+    if (dislike) dislike.classList.toggle('is-active', isDisliked(track));
+    const shuffle = $('#mobile-shuffle');
+    if (shuffle) shuffle.classList.toggle('is-active', Boolean(state.settings.shuffle));
+    const repeat = $('#mobile-repeat');
+    if (repeat) {
+      const mode = state.settings.repeat || 'off';
+      repeat.classList.toggle('is-active', mode !== 'off');
+      repeat.innerHTML = icon(mode === 'one' ? 'repeatOne' : 'repeat');
+    }
     const total = $('#mobile-time-total');
     if (total) total.textContent = formatTime((track.duration || 0) * 1000 || 0);
     const play = $('#mobile-play');
     if (play) play.innerHTML = audio.paused ? icon('play') : icon('pause');
+  }
+
+  function renderMobileLyrics() {
+    const host = $('#mobile-lyrics-lines');
+    if (!host) return;
+    const lines = (state.lyrics && state.lyrics.lines) || [];
+    host.innerHTML = lines.length
+      ? lines.map((line, index) =>
+        '<button type="button" class="fs-lyric-line" data-index="' + index + '" style="--i:' + Math.min(index, 18) + '"' +
+        (line.time != null ? ' data-time="' + line.time + '"' : '') + '>' + escapeHtml(line.text) + '</button>').join('')
+      : '<p class="fs-lyrics-empty">' + escapeHtml(state.lyricsError || 'Текст появится для текущей песни') + '</p>';
+    delete host.dataset.scrolledActiveIndex;
+    if (state.hooks.armLyricsAutoScroll) state.hooks.armLyricsAutoScroll(host);
+    if (state.hooks.syncLyrics) state.hooks.syncLyrics(audio.currentTime * 1000);
+  }
+
+  function toggleMobileLyrics() {
+    const panel = $('#mobile-lyrics-panel');
+    if (!panel) return;
+    const open = panel.getAttribute('aria-hidden') === 'false';
+    if (open) { closeMobileLyrics(); return; }
+    const shell = panel.closest('.mobile-player-shell') || panel.closest('.mobile-player');
+    if (shell) shell.classList.add('is-lyrics-open');
+    panel.setAttribute('aria-hidden', 'false');
+    const textBtn = $('#mobile-text');
+    if (textBtn) textBtn.innerHTML = icon('note');
+    if (!state.lyrics && state.current && !state.current.localPath && state.hooks.loadLyrics) {
+      state.hooks.loadLyrics(true).then(() => renderMobileLyrics());
+    } else {
+      renderMobileLyrics();
+    }
+    const container = panel.querySelector('.mobile-lyrics-lines');
+    if (container) container.scrollTop = 0;
+  }
+
+  function closeMobileLyrics() {
+    const panel = $('#mobile-lyrics-panel');
+    if (!panel) return;
+    const shell = panel.closest('.mobile-player-shell') || panel.closest('.mobile-player');
+    if (shell) shell.classList.remove('is-lyrics-open');
+    panel.setAttribute('aria-hidden', 'true');
+    const textBtn = $('#mobile-text');
+    if (textBtn) textBtn.innerHTML = icon('note');
   }
 
   function bindMobilePlayerControls() {
@@ -2404,12 +2474,35 @@ function findTrack(id, listName) {
         playNext(-1); updateMobilePlayer();
       } else if (id === 'mobile-like') {
         if (state.current) { toggleFavorite(state.current); updateMobilePlayer(); }
+      } else if (id === 'mobile-dislike') {
+        if (state.current) { toggleDislike(state.current); updateMobilePlayer(); }
+      } else if (id === 'mobile-repeat') {
+        const modes = ['off', 'all', 'one'];
+        state.settings.repeat = modes[(modes.indexOf(state.settings.repeat || 'off') + 1) % modes.length];
+        updatePlaybackButtons(); scheduleSettingsSave(); updateMobilePlayer();
+        closeMobileLyrics();
       } else if (id === 'mobile-shuffle') {
         const enabled = !state.settings.shuffle;
         state.settings.shuffle = enabled;
         updatePlaybackButtons();
         scheduleSettingsSave();
-        toast(enabled ? 'Перемешивание включено' : 'Перемешивание выключено');
+        updateMobilePlayer();
+        closeMobileLyrics();
+      } else if (id === 'mobile-download') {
+        if (state.current) downloadTrack(state.current);
+        closeMobileLyrics();
+      } else if (id === 'mobile-eq') {
+        closeMobileLyrics();
+        if (state.hooks.openSoundModal) state.hooks.openSoundModal();
+      } else if (id === 'mobile-queue') {
+        closeMobileLyrics();
+        const label = $('.home-wave-label');
+        if (label) label.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        else if (state.hooks.openQueue) state.hooks.openQueue();
+      } else if (id === 'mobile-text') {
+        toggleMobileLyrics();
+      } else if (id === 'mobile-lyrics-close') {
+        closeMobileLyrics();
       }
     });
     document.addEventListener('input', (event) => {

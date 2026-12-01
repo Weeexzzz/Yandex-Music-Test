@@ -6,7 +6,7 @@ $root = Split-Path -Parent $MyInvocation.MyCommand.Definition
 $work = Join-Path $root '_work'
 $source = Join-Path $work 'standalone-src'
 $portableWork = Join-Path $work 'standalone\meoWWave'
-$setupExe = Join-Path $work 'setup-output\meoWWave-Setup-1.2.5.exe'
+$setupExe = Join-Path $work 'setup-output\meoWWave-Setup-1.2.6.exe'
 
 foreach ($script in @('renderer.js', 'renderer-extra.js', 'main.js')) {
   & node --check (Join-Path $source $script)
@@ -20,7 +20,7 @@ $electronExe = Join-Path $work 'electron-dist\electron.exe'
 if (-not (Test-Path -LiteralPath $icon)) { throw "Missing icon: $icon" }
 if (-not (Test-Path -LiteralPath $rcedit)) { throw "Missing rcedit: $rcedit" }
 if (-not (Test-Path -LiteralPath $electronExe)) { throw "Missing Electron runtime: $electronExe" }
-& $rcedit $electronExe --set-icon $icon --set-version-string 'ProductName' 'meoWWave' --set-version-string 'FileDescription' 'meoWWave' --set-version-string 'OriginalFilename' 'meoWWave.exe' --set-product-version '1.2.5.0' --set-file-version '1.2.5.0'
+& $rcedit $electronExe --set-icon $icon --set-version-string 'ProductName' 'meoWWave' --set-version-string 'FileDescription' 'meoWWave' --set-version-string 'OriginalFilename' 'meoWWave.exe' --set-product-version '1.2.6.0' --set-file-version '1.2.6.0'
 if ($LASTEXITCODE -ne 0) { throw 'Executable icon patch failed' }
 
 Write-Host '[2/6] Building NSIS setup...'
@@ -47,12 +47,12 @@ $portableTarget = Join-Path $root 'portable'
 if (Test-Path -LiteralPath $portableTarget) { Remove-Item -LiteralPath $portableTarget -Recurse -Force }
 Copy-Item -LiteralPath $portableWork -Destination $portableTarget -Recurse -Force
 
-$zip = Join-Path $root 'meoWWave-1.2.5.zip'
+$zip = Join-Path $root 'meoWWave-1.2.6.zip'
 if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
 Compress-Archive -Path $portableWork -DestinationPath $zip -CompressionLevel Optimal
 
 Write-Host '[6/6] Overwriting setup...'
 if (-not (Test-Path -LiteralPath $setupExe)) { throw "Missing setup: $setupExe" }
-Copy-Item -LiteralPath $setupExe -Destination (Join-Path $root 'meoWWave-Setup-1.2.5.exe') -Force
+Copy-Item -LiteralPath $setupExe -Destination (Join-Path $root 'meoWWave-Setup-1.2.6.exe') -Force
 
 Write-Host 'Done. Active project folder overwritten in place.'

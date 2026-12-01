@@ -322,6 +322,14 @@
 
   app.setGraphVolume = setGraphVolume;
   app.setEqualizer = setEqualizer;
+  app.loadLyrics = loadLyrics;
+  app.syncLyrics = syncLyrics;
+  app.armLyricsAutoScroll = armLyricsAutoScroll;
+  app.openSoundModal = openSoundModal;
+  app.closeSoundModal = closeSoundModal;
+  app.openFullscreen = openFullscreen;
+  app.closeFullscreen = closeFullscreen;
+  app.toggleFullscreenLyrics = toggleFullscreenLyrics;
 
   /* ------------------------------------------------------------------ */
   /* Страница: Коллекция                                                 */
@@ -705,7 +713,7 @@
       if (time > seconds + 0.15) break;
       active = index;
     }
-    [$('#lyrics-lines'), $('#fs-lyrics-lines')].forEach((host) => {
+    [$('#lyrics-lines'), $('#fs-lyrics-lines'), $('#mobile-lyrics-lines')].forEach((host) => {
       if (!host) return;
       const buttons = Array.from(host.querySelectorAll('.lyric-line, .fs-lyric-line'));
       buttons.forEach((button, index) => button.classList.toggle('is-active', index === active));
@@ -1480,6 +1488,7 @@
     });
     armLyricsAutoScroll($('#lyrics-lines'));
     armLyricsAutoScroll($('#fs-lyrics-lines'));
+    armLyricsAutoScroll($('#mobile-lyrics-lines'));
     if (typeof app.syncCurrentRow === 'function') app.syncCurrentRow();
   }
 
@@ -2188,6 +2197,9 @@
   state.hooks.openFullscreen = openFullscreen;
   state.hooks.closeFullscreen = closeFullscreen;
   state.hooks.toggleFullscreenLyrics = toggleFullscreenLyrics;
+  state.hooks.loadLyrics = loadLyrics;
+  state.hooks.syncLyrics = syncLyrics;
+  state.hooks.armLyricsAutoScroll = armLyricsAutoScroll;
   state.hooks.coverPalette = applyCoverPalette;
   state.hooks.coverPaletteToggle = () => {
     lastPaletteCover = '';

@@ -4626,7 +4626,12 @@ body.cover-rounded .fs-cover { border-radius: 10px !important; }
 .app-shell { transition: padding 0.35s ease; }
 
 .player {
-  transition: flex-basis 0.35s ease, opacity 0.3s ease, margin 0.35s ease, padding 0.35s ease, border-color 0.3s ease;
+  transition:
+    flex-basis 0.4s cubic-bezier(.22,.8,.24,1),
+    margin 0.4s cubic-bezier(.22,.8,.24,1),
+    padding 0.4s cubic-bezier(.22,.8,.24,1),
+    border-color 0.3s ease,
+    opacity 0.28s ease 0.22s;
 }
 
 body.is-home-view .player {
@@ -4639,6 +4644,12 @@ body.is-home-view .player {
   opacity: 0;
   pointer-events: none;
   overflow: hidden;
+  transition:
+    flex-basis 0.4s cubic-bezier(.22,.8,.24,1),
+    margin 0.4s cubic-bezier(.22,.8,.24,1),
+    padding 0.4s cubic-bezier(.22,.8,.24,1),
+    border-color 0.3s ease,
+    opacity 0.24s ease 0s;
 }
 
 body.is-home-view .app-body {
@@ -4768,4 +4779,134 @@ body.is-home-view .sidebar .profile-card {
   font-weight: 800;
   letter-spacing: 0.14em;
   text-transform: uppercase;
+}
+/* ------------------------------------------------------------------ */
+/* v1.2.6 — мобильный плеер: все кнопки, текст справа                   */
+/* ------------------------------------------------------------------ */
+
+.mobile-player {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  margin: 0 0 18px;
+  padding: 22px 20px 18px;
+  border-radius: 26px;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  background: linear-gradient(170deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.02));
+  transition: transform 0.5s cubic-bezier(.22,.8,.24,1), opacity 0.36s ease;
+}
+
+.mobile-player.is-lyrics-open { transform: translateX(-6%) scale(0.98); opacity: 0.94; }
+
+.mobile-controls .mini-button.is-active,
+.mobile-actions .mini-button.is-active { color: var(--accent); border-color: rgba(var(--accent-rgb), 0.5); }
+
+.mobile-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.mobile-lyrics-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(480px, 100%);
+  max-height: 46vh;
+  margin: 0 0 18px;
+  padding: 16px;
+  border-radius: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(var(--glass-tint), 0.6);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  transform: translateX(24px);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.42s cubic-bezier(.22,.8,.24,1), opacity 0.3s ease;
+}
+
+.mobile-lyrics-panel[aria-hidden="false"] {
+  transform: translateX(0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.mobile-lyrics-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+}
+
+.mobile-lyrics-lines {
+  overflow-y: auto;
+  height: 100%;
+  max-height: 40vh;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-right: 4px;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.mobile-lyrics-lines .fs-lyric-line {
+  display: block;
+  width: 100%;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  text-align: left;
+  font-size: 13.5px;
+  line-height: 1.5;
+  cursor: pointer;
+  transition: color 0.2s ease, opacity 0.2s ease;
+  opacity: 1;
+  animation: fs-lyric-in 0.35s both;
+  animation-delay: calc(var(--i, 0) * 28ms);
+}
+
+.mobile-lyrics-lines .fs-lyric-line.is-active { color: var(--accent); font-weight: 700; }
+
+@keyframes fs-lyric-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.mobile-player-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 0fr;
+  gap: 0;
+  align-items: center;
+  margin: 0 0 18px;
+  transition: grid-template-columns 0.5s cubic-bezier(.22,.8,.24,1), gap 0.5s cubic-bezier(.22,.8,.24,1);
+}
+
+.mobile-player-shell.is-lyrics-open {
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: clamp(20px, 4vw, 56px);
+}
+
+.mobile-player-shell .mobile-player {
+  min-width: 0;
+  margin: 0;
+  transition: transform 0.5s cubic-bezier(.22,.8,.24,1), opacity 0.36s ease;
+}
+
+.mobile-player-shell.is-lyrics-open .mobile-player {
+  transform: translateX(-4%) scale(0.985);
+  opacity: 0.95;
+}
+
+.mobile-player-shell .mobile-lyrics-panel {
+  min-width: 0;
+  align-self: center;
 }
