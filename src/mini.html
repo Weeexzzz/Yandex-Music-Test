@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>meoWWave — мини</title>
+  <style>
+    :root {
+      --accent: #a9a4ff;
+      --color-text: #f8f4f7;
+      --color-text-muted: #aaa3b6;
+      --color-player: rgba(32, 28, 42, .92);
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; }
+    body { font-family: var(--font, "Segoe UI Variable Display", "Segoe UI", sans-serif); color: var(--color-text); padding: 6px; user-select: none; }
+    .mini-shell {
+      width: 100%; height: 100%;
+      display: flex; align-items: center; gap: 10px;
+      padding: 9px 12px;
+      border-radius: 20px;
+      border: 1px solid rgba(255,255,255,.16);
+      background: linear-gradient(135deg, var(--color-player), var(--color-player));
+      box-shadow: 0 18px 48px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.1);
+      backdrop-filter: blur(22px) saturate(140%);
+      -webkit-app-region: drag;
+      position: relative;
+    }
+    .mini-cover { width: 54px; height: 54px; flex: 0 0 54px; border-radius: 13px; background: rgba(255,255,255,.08); background-size: cover; background-position: center; display: grid; place-items: center; color: var(--accent); font-size: 20px; }
+    .mini-copy { min-width: 0; flex: 1; -webkit-app-region: no-drag; }
+    .mini-title { font-weight: 700; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mini-artist { color: var(--color-text-muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mini-progress { height: 3px; border-radius: 3px; background: rgba(255,255,255,.14); margin-top: 7px; overflow: hidden; }
+    .mini-progress i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 3px; }
+    .mini-controls { display: flex; align-items: center; gap: 2px; -webkit-app-region: no-drag; }
+    .mini-controls button { width: 28px; height: 28px; border: 0; border-radius: 9px; background: transparent; color: rgba(255,255,255,.72); display: grid; place-items: center; cursor: pointer; }
+    .mini-controls button:hover { background: rgba(255,255,255,.1); color: #fff; }
+    .mini-controls .main { width: 38px; height: 38px; background: var(--accent); color: #0b0911; }
+    .mini-controls svg { width: 15px; height: 15px; }
+    .mini-controls .main svg { width: 18px; height: 18px; }
+    .mini-close { position: absolute; top: -5px; right: -5px; width: 18px; height: 18px; border-radius: 50%; border: 1px solid rgba(255,255,255,.2); background: #211d2b; color: #aaa; font-size: 10px; line-height: 1; cursor: pointer; -webkit-app-region: no-drag; }
+    .hide-cover .mini-cover, .hide-title .mini-title, .hide-artist .mini-artist, .hide-controls .mini-controls, .hide-progress .mini-progress { display: none !important; }
+    .no-animations * { transition: none !important; animation: none !important; }
+  </style>
+</head>
+<body>
+  <div class="mini-shell" id="shell">
+    <div class="mini-cover" id="cover">♪</div>
+    <div class="mini-copy">
+      <div class="mini-title" id="title">Ничего не играет</div>
+      <div class="mini-artist" id="artist">Включи трек в Волне</div>
+      <div class="mini-progress"><i id="bar"></i></div>
+    </div>
+    <div class="mini-controls">
+      <button type="button" data-action="prev" aria-label="Предыдущий"><svg viewBox="0 0 24 24"><path d="M20 5.8 11 12l9 6.2V5.8ZM10 5.8 1 12l9 6.2V5.8Z" fill="currentColor"/></svg></button>
+      <button type="button" class="main" data-action="play" id="play" aria-label="Играть"><svg viewBox="0 0 24 24"><path d="m9 5 11 7-11 7V5Z" fill="currentColor"/></svg></button>
+      <button type="button" data-action="next" aria-label="Следующий"><svg viewBox="0 0 24 24"><path d="M4 5.8 13 12l-9 6.2V5.8ZM14 5.8 23 12l-9 6.2V5.8Z" fill="currentColor"/></svg></button>
+    </div>
+    <button type="button" class="mini-close" data-action="close" aria-label="Закрыть">×</button>
+  </div>
+  <script src="mini-renderer.js"></script>
+</body>
+</html>
