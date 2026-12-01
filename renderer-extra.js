@@ -48,6 +48,45 @@
       '</div>' + (actions ? '<div class="action-row" style="margin-top:0">' + actions + '</div>' : '') + '</div>';
   }
 
+  let decodeEffectRafExtra = 0;
+  function runDecodeEffectOnView(rootEl) {
+    const rootNode = rootEl || view;
+    if (!rootNode) return;
+    const textNodes = [];
+    const walker = document.createTreeWalker(rootNode, NodeFilter.SHOW_TEXT, null);
+    let current;
+    while ((current = walker.nextNode())) {
+      const value = current.nodeValue || '';
+      if (value.trim() && current.parentElement && !current.parentElement.closest('script,style,textarea,input,[contenteditable]')) {
+        textNodes.push(current);
+      }
+    }
+    if (!textNodes.length) return;
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzАБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдеёжзийклмнопрстуфхцчшщъыьэюя0123456789';
+    const duration = 500;
+    const start = performance.now();
+    const originals = textNodes.map((node) => node.nodeValue);
+    let raf = 0;
+    if (typeof decodeEffectRafExtra === 'number') cancelAnimationFrame(decodeEffectRafExtra);
+    function tick(now) {
+      const t = Math.min(1, (now - start) / duration);
+      for (let i = 0; i < textNodes.length; i += 1) {
+        const original = originals[i];
+        let out = '';
+        for (let j = 0; j < original.length; j += 1) {
+          const ch = original[j];
+          if (ch === '\n' || ch === ' ' || ch === '\t') { out += ch; continue; }
+          const reveal = t * 1.7 + j / Math.max(1, original.length) * 0.45;
+          out += (reveal >= 1 || t >= 1) ? ch : alphabet[Math.floor(Math.random() * alphabet.length)];
+        }
+        textNodes[i].nodeValue = out;
+      }
+      if (t < 1) raf = requestAnimationFrame(tick);
+    }
+    decodeEffectRafExtra = raf;
+    raf = requestAnimationFrame(tick);
+  }
+
   function panel(title, body, wide, category) {
     return '<section class="panel' + (wide ? ' panel-wide' : '') + '" data-category="' + escapeAttr(category || 'system') + '">' +
       '<h2 class="panel-title">' + escapeHtml(title) + '</h2>' + body + '</section>';
@@ -2192,16 +2231,24 @@
       renderSearchExtras();
       return true;
     }
-    if (name === 'library') {
-      view.innerHTML = renderLibrary();
-      if (!state.libraryLoaded) ensureLibrary().then(() => { if (state.view === 'library') renderCurrentView(); });
+    if (['library', 'lyrics', 'together', 'stats', 'artist', 'album', 'playlist'].includes(name)) {
+      if (name === 'library') {
+        view.innerHTML = renderLibrary();
+        if (!state.libraryLoaded) ensureLibrary().then(() => { if (state.view === 'library') renderCurrentView(); });
+      } else if (name === 'lyrics') {
+        view.innerHTML = renderLyricsPage(); loadLyrics(); syncLyrics(audio.currentTime * 1000);
+      } else if (name === 'together') {
+        view.innerHTML = renderTogether();
+      } else if (name === 'stats') {
+        view.innerHTML = renderStats();
+      } else if (name === 'artist') {
+        view.innerHTML = renderArtistPage();
+      } else {
+        view.innerHTML = renderCatalogPage(name);
+      }
+      runDecodeEffectOnView(view);
       return true;
     }
-    if (name === 'lyrics') { view.innerHTML = renderLyricsPage(); loadLyrics(); syncLyrics(audio.currentTime * 1000); return true; }
-    if (name === 'together') { view.innerHTML = renderTogether(); return true; }
-    if (name === 'stats') { view.innerHTML = renderStats(); return true; }
-    if (name === 'artist') { view.innerHTML = renderArtistPage(); return true; }
-    if (name === 'album' || name === 'playlist') { view.innerHTML = renderCatalogPage(name); return true; }
     return false;
   };
   state.hooks.afterRender = afterRender;

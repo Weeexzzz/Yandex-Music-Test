@@ -71,7 +71,7 @@ async function main() {
     const settingsState = app && app.state ? app.state.settings : {};
 
     app.switchView('settings');
-    await sleep(150);
+    await sleep(700);
     const hasSoundEntry = Boolean(document.querySelector('[data-extra-action="open-sound"]'));
     const interfacePanel = Array.from(document.querySelectorAll('.panel')).find(
       (panel) => panel.querySelector('.panel-title') && panel.querySelector('.panel-title').textContent.trim() === 'Интерфейс');
@@ -189,7 +189,7 @@ async function main() {
   const failures = [];
   if (!value || !value.appReady || value.bridgeError) failures.push('app not ready');
   if (consoleErrors.length) failures.push('console errors');
-  if (value.version !== '1.2.7') failures.push('version is not 1.2.7');
+  if (value.version !== '1.2.8') failures.push('version is not 1.2.8');
   if (!/^230,\s*57,\s*70/.test(value.coverRgbOn || '')) failures.push('cover palette not applied');
   if (value.coverRgbOff && !/^255,\s*255,\s*255/.test(value.coverRgbOff)) failures.push('cover palette not cleared');
   if (!value.eqInPlayerRight || !value.eqVisible) failures.push('EQ not in right player group');

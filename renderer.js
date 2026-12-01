@@ -268,6 +268,7 @@
   const audioNext = $('#audio-next');
   const view = $('#view');
   const searchInput = $('#search-input');
+  let decodeEffectRaf = 0;
 
   /* ------------------------------------------------------------------ */
   /* Utilities                                                           */
@@ -2218,11 +2219,57 @@ function findTrack(id, listName) {
     $$('.nav-item').forEach((item) => item.classList.toggle('is-active', item.dataset.view === viewName));
   }
 
+  function runDecodeEffect() {
+    const root = view;
+    if (!root) return;
+    const nodes = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+    let node;
+    while ((node = walker.nextNode())) {
+      const text = node.nodeValue || '';
+      if (text.trim() && node.parentElement && !node.parentElement.closest('script,style,textarea,input,[contenteditable]')) {
+        nodes.push(node);
+      }
+    }
+    if (!nodes.length) return;
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzАБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдеёжзийклмнопрстуфхцчшщъыьэюя0123456789';
+    const duration = 500;
+    const start = performance.now();
+    const originals = nodes.map((node) => node.nodeValue);
+    let rafId = 0;
+    if (typeof decodeEffectRaf === 'number') cancelAnimationFrame(decodeEffectRaf);
+    function frame(now) {
+      const t = Math.min(1, (now - start) / duration);
+      for (let i = 0; i < nodes.length; i += 1) {
+        const original = originals[i];
+        let out = '';
+        for (let j = 0; j < original.length; j += 1) {
+          const ch = original[j];
+          if (ch === '\n' || ch === ' ' || ch === '\t') {
+            out += ch;
+            continue;
+          }
+          const reveal = t * 1.7 + j / Math.max(1, original.length) * 0.45;
+          if (reveal >= 1 || t >= 1) {
+            out += ch;
+          } else {
+            out += alphabet[Math.floor(Math.random() * alphabet.length)];
+          }
+        }
+        nodes[i].nodeValue = out;
+      }
+      if (t < 1) rafId = requestAnimationFrame(frame);
+    }
+    decodeEffectRaf = rafId;
+    rafId = requestAnimationFrame(frame);
+  }
+
   function switchView(viewName) {
     state.view = viewName;
     setActiveNav(viewName);
     document.body.classList.toggle('is-home-view', viewName === 'home');
     renderCurrentView();
+    runDecodeEffect();
     if (viewName === 'likes' && (state.authed || state.guest) && !state.likes.length) loadLikes();
     if (viewName === 'downloads') refreshDownloads();
   }
