@@ -1589,7 +1589,7 @@ audioNext.playbackRate = audio.playbackRate;
     const waveRow = listName === 'wave' || listName === 'home';
     return '<div class="track-row' +
       (current ? ' is-current' : '') + (playing ? ' is-playing' : '') +
-      (waveRow ? ' is-wave-row no-actions' : '') +
+      (waveRow ? ' is-wave-row' : '') +
       '" data-track-id="' + escapeAttr(track.id) + '">' +
       '<button type="button" class="row-play" data-action="play" data-track-id="' + escapeAttr(track.id) + '" data-list="' + escapeAttr(listName) + '" aria-label="Играть">' + (playing ? icon('pause') : icon('play')) + '</button>' +
       '<div style="display:flex;align-items:center;gap:10px;min-width:0">' +
@@ -1598,12 +1598,12 @@ audioNext.playbackRate = audio.playbackRate;
       '</div>' +
       '<div class="row-album">' + escapeHtml(track.album || '—') + '</div>' +
       '<div class="row-time">' + formatTime(track.duration) + '</div>' +
+      '<div class="row-actions">' +
       (waveRow ? '' :
-        '<div class="row-actions">' +
         '<button type="button" class="icon-button' + (favorite ? ' is-active' : '') + '" data-action="like" data-track-id="' + escapeAttr(track.id) + '" data-list="' + escapeAttr(listName || 'wave') + '" aria-label="В любимое">' + (favorite ? icon('heartFill') : icon('heart')) + '</button>' +
-        '<button type="button" class="icon-button" data-action="download" data-track-id="' + escapeAttr(track.id) + '" data-list="' + escapeAttr(listName || 'wave') + '" aria-label="Скачать">' + icon('download') + '</button>' +
-        (listName === 'queue' ? '<button type="button" class="icon-button" data-action="queue-remove" data-track-id="' + escapeAttr(track.id) + '" aria-label="Убрать из очереди" title="Убрать из очереди">' + icon('close') + '</button>' : '') +
-        '</div>') +
+        '<button type="button" class="icon-button" data-action="download" data-track-id="' + escapeAttr(track.id) + '" data-list="' + escapeAttr(listName || 'wave') + '" aria-label="Скачать">' + icon('download') + '</button>') +
+      '<button type="button" class="icon-button" data-action="queue-remove" data-track-id="' + escapeAttr(track.id) + '" aria-label="Убрать из очереди" title="Убрать из очереди">' + icon('close') + '</button>' +
+      '</div>' +
       '</div>';
   }
 
@@ -1703,7 +1703,6 @@ function findTrack(id, listName) {
       '<button type="button" class="mini-button" id="mobile-download" aria-label="Скачать" title="Скачать">' + icon('download') + '</button>' +
       '<button type="button" class="mini-button" id="mobile-queue" aria-label="Список воспроизведения" title="Очередь">' + icon('queue') + '</button>' +
       '<button type="button" class="mini-button" id="mobile-eq" aria-label="Эквалайзер" title="Звук и эквалайзер">' + icon('eq') + '</button>' +
-      '<button type="button" class="mini-button" id="mobile-remove" aria-label="Убрать из очереди" title="Убрать из очереди">' + icon('close') + '</button>' +
       '</div>' +
       '<div class="mobile-volume">' +
       '<svg id="mobile-volume-icon" data-icon="volume" viewBox="0 0 24 24"></svg>' +
@@ -2665,32 +2664,6 @@ function findTrack(id, listName) {
       } else if (id === 'mobile-eq') {
         closeMobileLyrics();
         if (state.hooks.openSoundModal) state.hooks.openSoundModal();
-      } else if (id === 'mobile-remove') {
-        closeMobileLyrics();
-        if (state.current) {
-          const removeBtn = document.querySelector('[data-action="queue-remove"][data-track-id="' + state.current.id + '"]');
-          if (removeBtn) {
-            removeBtn.click();
-          } else {
-            const index = state.queue.findIndex((track) => String(track.id) === String(state.current.id));
-            if (index >= 0) {
-              state.queue.splice(index, 1);
-              if (state.queue.length) {
-                state.queueIndex = Math.max(0, index - 1);
-                playTrack(state.queue[state.queueIndex], state.queue, { keepOrder: true, silent: true });
-              } else {
-                state.current = null;
-                audio.pause();
-                audio.removeAttribute('src');
-                updatePlayer(null);
-              }
-              if (state.view === 'queue') renderCurrentView();
-              else renderHome();
-              updateMobilePlayer();
-              toast('Убрано из очереди');
-            }
-          }
-        }
       } else if (id === 'mobile-queue') {
         closeMobileLyrics();
         const label = $('.home-wave-label');
