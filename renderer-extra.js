@@ -8,7 +8,7 @@
     state, api, audio, $, $$, icon, escapeHtml, escapeAttr, toast, formatTime, formatBytes, coverStyle,
     emptyState, trackRow, applyAppearance, switchView, playTrack, playNext, findTrack,
     toggleFavorite, toggleDislike, scheduleSettingsSave, renderCurrentView, renderSearch, closeDeviceModal,
-    applyTranslations, setCustomLanguage, isDisliked,
+    applyTranslations, setCustomLanguage, isDisliked, updateRangeFill,
   } = app;
 
   const view = $('#view');
@@ -2249,9 +2249,13 @@
     const current = $('#fs-time-current');
     const total = $('#fs-time-total');
     const duration = Number(audio.duration) || 0;
-    if (current) current.textContent = formatTime(audio.currentTime * 1000);
+    const seeking = Boolean(bar && state.seekingProgress && state.seekingInput === bar);
+    if (current && !seeking) current.textContent = formatTime(audio.currentTime * 1000);
     if (total) total.textContent = formatTime(duration * 1000);
-    if (bar && duration) bar.value = String(Math.round((audio.currentTime / duration) * 1000));
+    if (bar && duration && !seeking) {
+      bar.value = String(Math.round((audio.currentTime / duration) * 1000));
+      updateRangeFill(bar);
+    }
   }
 
   function renderFullscreen() {
@@ -2379,8 +2383,11 @@
     const fsProgress = $('#fs-progress');
     if (fsProgress) fsProgress.addEventListener('input', (event) => {
       if (!audio.duration) return;
-      audio.currentTime = (Number(event.target.value) / 1000) * audio.duration;
-      updateFullscreenProgress();
+      const seconds = (Number(event.target.value) / 1000) * audio.duration;
+      audio.currentTime = seconds;
+      updateRangeFill(fsProgress);
+      const label = $('#fs-time-current');
+      if (label) label.textContent = formatTime(seconds * 1000);
     });
     const fsLike = $('#fs-like');
     if (fsLike) fsLike.addEventListener('click', () => { if (state.current) toggleFavorite(state.current); renderFullscreen(); });

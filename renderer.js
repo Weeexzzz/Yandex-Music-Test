@@ -252,6 +252,9 @@
     crossfadeFrom: null,
     crossfadeSwapping: false,
     pendingPlay: false,
+    seekingProgress: false,
+    seekingInput: null,
+    seekGuardTimer: null,
     previewNotified: new Set(),
     waveAutoLoadNextAt: 0,
     waveAutoLoadFailures: 0,
@@ -486,7 +489,41 @@
     const max = Number(input.max || 100);
     const value = Number(input.value || 0);
     const percent = max === min ? 0 : Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100));
-    input.style.setProperty('--fill', percent + '%');
+    // Бегунок ходит не по всей ширине, а от половины своей ширины до края.
+    // Считаем заливку в пикселях, чтобы она заканчивалась ровно под центром
+    // бегунка — иначе на стыке остаётся тёмный просвет.
+    const width = input.clientWidth;
+    const thumb = 16;
+    if (width > thumb) {
+      const fill = thumb / 2 + (percent / 100) * (width - thumb);
+      input.style.setProperty('--fill', fill.toFixed(1) + 'px');
+    } else {
+      input.style.setProperty('--fill', percent + '%');
+    }
+  }
+
+  function beginProgressSeek(input) {
+    if (!input) return;
+    state.seekingProgress = true;
+    state.seekingInput = input;
+    if (state.seekGuardTimer) {
+      clearTimeout(state.seekGuardTimer);
+      state.seekGuardTimer = null;
+    }
+  }
+
+  function endProgressSeek() {
+    if (!state.seekingProgress) return;
+    if (state.seekGuardTimer) clearTimeout(state.seekGuardTimer);
+    state.seekGuardTimer = setTimeout(() => {
+      state.seekingProgress = false;
+      state.seekingInput = null;
+      state.seekGuardTimer = null;
+    }, 500);
+  }
+
+  function isSeeking(input) {
+    return Boolean(input && state.seekingProgress && state.seekingInput === input);
   }
 
   function paintRanges(root) {
@@ -1693,6 +1730,11 @@ function findTrack(id, listName) {
     const repeatMode = state.settings.repeat || 'off';
     const coverStyleText = coverStyle(current.cover);
     const volume = Math.round(Math.min(100, Math.max(0, Number(state.settings.volume == null ? 82 : state.settings.volume))));
+    // При перерисовке главной ползунок должен показывать реальную позицию,
+    // а не начинать с нуля (особенно если трек на паузе).
+    const position = Number.isFinite(audio.currentTime) ? audio.currentTime : 0;
+    const liveDuration = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : (Number(current.duration) || 0) / 1000;
+    const progressValue = liveDuration > 0 ? Math.round(Math.min(1, Math.max(0, position / liveDuration)) * 1000) : 0;
     return '<div class="mobile-player-shell" id="home-player">' +
       '<div class="mobile-player fs-stage home-stage">' +
       '<div class="fs-cover" id="mobile-cover" style="' + coverStyleText + '"></div>' +
@@ -1702,9 +1744,9 @@ function findTrack(id, listName) {
       '<div class="fs-artist" id="mobile-artist">' + (current.artistId ? '<button type="button" class="artist-link" data-action="open-artist" data-id="' + escapeAttr(current.artistId) + '">' + escapeHtml(current.artist) + '</button>' : escapeHtml(current.artist)) + '</div>' +
       '</div>' +
       '<div class="fs-progress-row">' +
-      '<span id="mobile-time-current">0:00</span>' +
-      '<input id="mobile-progress" type="range" min="0" max="1000" value="0" aria-label="Позиция трека">' +
-      '<span id="mobile-time-total">' + formatTime(current.duration || 0) + '</span>' +
+      '<span id="mobile-time-current">' + formatTime(position * 1000) + '</span>' +
+      '<input id="mobile-progress" type="range" min="0" max="1000" value="' + progressValue + '" aria-label="Позиция трека">' +
+      '<span id="mobile-time-total">' + formatTime(liveDuration * 1000) + '</span>' +
       '</div>' +
       '<div class="fs-volume">' +
       '<svg id="mobile-volume-icon" data-icon="volume" viewBox="0 0 24 24"></svg>' +
@@ -2588,6 +2630,14 @@ function findTrack(id, listName) {
     }
     const total = $('#mobile-time-total');
     if (total) total.textContent = formatTime(track.duration || 0);
+    const mobileBar = $('#mobile-progress');
+    const liveDuration = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
+    if (mobileBar && liveDuration > 0 && !isSeeking(mobileBar)) {
+      mobileBar.value = String(Math.round((audio.currentTime / liveDuration) * 1000));
+      updateRangeFill(mobileBar);
+    }
+    const mobileNow = $('#mobile-time-current');
+    if (mobileNow && !isSeeking(mobileBar)) mobileNow.textContent = formatTime(audio.currentTime * 1000);
     const volume = Math.round(Math.min(100, Math.max(0, Number(state.settings.volume == null ? 82 : state.settings.volume))));
     const mobileVolume = $('#mobile-volume');
     if (mobileVolume) {
@@ -2719,8 +2769,12 @@ function findTrack(id, listName) {
         const value = Number(el.value) || 0;
         const target = state.crossfading && Number.isFinite(audioNext.duration) && audioNext.duration > 0 ? audioNext : audio;
         if (Number.isFinite(target.duration) && target.duration > 0) {
-          target.currentTime = (target.duration * value) / 1000;
+          const seconds = (target.duration * value) / 1000;
+          target.currentTime = seconds;
+          const label = $('#mobile-time-current');
+          if (label) label.textContent = formatTime(seconds * 1000);
         }
+        updateRangeFill(el);
       } else if (el && el.id === 'mobile-volume') {
         state.settings.volume = Number(el.value) || 0;
         setOutputVolume(currentVolume());
@@ -2766,6 +2820,23 @@ function findTrack(id, listName) {
     window.addEventListener('pagehide', flushSettings);
     document.addEventListener('visibilitychange', () => { if (document.hidden) { flushStats(); flushSettings(); } });
     bindMobilePlayerControls();
+    const progressIds = ['progress', 'mobile-progress', 'fs-progress'];
+    const progressInput = (el) => Boolean(el && el.type === 'range' && progressIds.includes(el.id));
+    document.addEventListener('pointerdown', (event) => {
+      const el = event.target && event.target.closest ? event.target.closest('input[type="range"]') : null;
+      if (progressInput(el)) beginProgressSeek(el);
+    });
+    document.addEventListener('pointerup', endProgressSeek);
+    document.addEventListener('pointercancel', endProgressSeek);
+    document.addEventListener('change', (event) => {
+      if (progressInput(event.target)) endProgressSeek();
+    });
+    document.addEventListener('input', (event) => {
+      const el = event.target;
+      if (!progressInput(el)) return;
+      if (!state.seekingProgress || state.seekingInput !== el) beginProgressSeek(el);
+      endProgressSeek();
+    }, true);
     $$('.nav-item').forEach((item) => item.addEventListener('click', () => switchView(item.dataset.view)));
     const topSettings = $('#top-settings');
     if (topSettings) topSettings.addEventListener('click', () => switchView('settings'));
@@ -2893,7 +2964,10 @@ function findTrack(id, listName) {
       updateRangeFill(event.target);
       const target = state.crossfading && Number.isFinite(audioNext.duration) && audioNext.duration > 0 ? audioNext : audio;
       if (!Number.isFinite(target.duration) || target.duration <= 0) return;
-      target.currentTime = (Number(event.target.value) / 1000) * target.duration;
+      const seconds = (Number(event.target.value) / 1000) * target.duration;
+      target.currentTime = seconds;
+      const label = $('#time-current');
+      if (label) label.textContent = formatTime(seconds * 1000);
     });
     updateRangeFill($('#progress'));
 
@@ -2911,18 +2985,20 @@ function findTrack(id, listName) {
       const current = $('#time-current');
       const total = $('#time-total');
       const progress = $('#progress');
-      if (current) current.textContent = formatTime(viewTime * 1000);
+      const progressSeeking = isSeeking(progress);
+      if (current && !progressSeeking) current.textContent = formatTime(viewTime * 1000);
       if (total && Number.isFinite(viewDuration)) total.textContent = formatTime(viewDuration * 1000);
-      if (progress && Number.isFinite(viewDuration) && viewDuration > 0) {
+      if (progress && Number.isFinite(viewDuration) && viewDuration > 0 && !progressSeeking) {
         progress.value = String(Math.round((viewTime / viewDuration) * 1000));
         updateRangeFill(progress);
       }
       const mCurrent = $('#mobile-time-current');
       const mTotal = $('#mobile-time-total');
       const mProgress = $('#mobile-progress');
-      if (mCurrent) mCurrent.textContent = formatTime(viewTime * 1000);
+      const mobileSeeking = isSeeking(mProgress);
+      if (mCurrent && !mobileSeeking) mCurrent.textContent = formatTime(viewTime * 1000);
       if (mTotal && Number.isFinite(viewDuration)) mTotal.textContent = formatTime(viewDuration * 1000);
-      if (mProgress && Number.isFinite(viewDuration) && viewDuration > 0) {
+      if (mProgress && Number.isFinite(viewDuration) && viewDuration > 0 && !mobileSeeking) {
         mProgress.value = String(Math.round((viewTime / viewDuration) * 1000));
         updateRangeFill(mProgress);
       }
@@ -3466,7 +3542,7 @@ function findTrack(id, listName) {
     switchView, setActiveNav, loadHome, loadLikes, loadMoreWave, autoAppendWaveMoreIfNeeded, refreshDownloads,
     login, logout, enterGuest, closeDeviceModal, downloadTrack, toggleFavorite, toggleDislike, scheduleSettingsSave, flushSettings,
     allThemePresets, applyThemePreset, saveThemePreset, deleteThemePreset, applyUserFont,
-    paintRanges, onAction, bindEvents, boot,
+    paintRanges, updateRangeFill, onAction, bindEvents, boot,
     syncCurrentRow, readableInk, contrastRatio, relativeLuminance,
     hooks: state.hooks,
   };

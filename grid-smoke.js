@@ -208,7 +208,7 @@ async function main() {
   };
   if (!value || !value.appReady || value.bridgeError) failures.push('app not ready');
   if (consoleErrors.length) failures.push('console errors');
-  if (value.version !== '1.5.7') failures.push('version is not 1.5.7');
+  if (value.version !== '1.5.8') failures.push('version is not 1.5.8');
   if (!/^\d+,\s*\d+,\s*\d+$/.test(value.coverRgbOn || '') || /^255,\s*255,\s*255$/.test(value.coverRgbOn || '')) failures.push('cover palette not applied');
   if (value.colorTextOn && value.colorBgOn && contrastOf(value.colorTextOn, value.colorBgOn) < 4.5) failures.push('cover theme text is not readable');
   if (value.coverRgbOff && !/^255,\s*255,\s*255/.test(value.coverRgbOff)) failures.push('cover palette not cleared');
