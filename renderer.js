@@ -1075,13 +1075,7 @@
   }
 
   function setNextOutputVolume(value) {
-    const volume = Math.min(1, Math.max(0, Number(value) || 0));
-    if (state.hooks.setNextGraphVolume) {
-      audioNext.volume = 1;
-      state.hooks.setNextGraphVolume(volume);
-    } else {
-      audioNext.volume = volume;
-    }
+    audioNext.volume = Math.min(1, Math.max(0, Number(value) || 0));
   }
 
   function cancelCrossfade() {
@@ -1648,7 +1642,7 @@ function findTrack(id, listName) {
       '<div class="mobile-progress-row">' +
       '<span id="mobile-time-current">0:00</span>' +
       '<input id="mobile-progress" type="range" min="0" max="1000" value="0" aria-label="Позиция трека">' +
-      '<span id="mobile-time-total">' + formatTime((current.duration || 0) * 1000 || 0) + '</span>' +
+      '<span id="mobile-time-total">' + formatTime(current.duration || 0) + '</span>' +
       '</div>' +
       '<div class="mobile-controls">' +
       '<button type="button" class="mini-button' + (shuffleOn ? ' is-active' : '') + '" id="mobile-shuffle" aria-label="Перемешать" title="Перемешать">' + icon('shuffle') + '</button>' +
@@ -2529,7 +2523,7 @@ function findTrack(id, listName) {
       repeat.innerHTML = icon(mode === 'one' ? 'repeatOne' : 'repeat');
     }
     const total = $('#mobile-time-total');
-    if (total) total.textContent = formatTime((track.duration || 0) * 1000 || 0);
+    if (total) total.textContent = formatTime(track.duration || 0);
     const play = $('#mobile-play');
     if (play) play.innerHTML = audio.paused ? icon('play') : icon('pause');
   }
@@ -2579,11 +2573,13 @@ function findTrack(id, listName) {
 
   function bindMobilePlayerControls() {
     document.addEventListener('click', (event) => {
+      if (state.hooks.resumeAudioContext) state.hooks.resumeAudioContext();
       const el = event.target && event.target.closest ? event.target.closest('[id^="mobile-"]') : null;
       if (!el) return;
       const id = el.id;
       if (id === 'mobile-play') {
         if (state.current) {
+          if (state.hooks.resumeAudioContext) state.hooks.resumeAudioContext();
           if (audio.paused) { audio.play().catch(() => {}); notifyTrack(true); }
           else { audio.pause(); notifyTrack(false); }
           updateMobilePlayer();

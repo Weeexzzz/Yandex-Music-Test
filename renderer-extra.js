@@ -314,9 +314,7 @@
       if (!AudioContextClass) return null;
       const context = new AudioContextClass();
       const source = context.createMediaElementSource(audio);
-      const nextSource = context.createMediaElementSource(audioNext);
       const gain = context.createGain();
-      const nextGain = context.createGain();
       const filters = EQ_FREQUENCIES.map((frequency) => {
         const filter = context.createBiquadFilter();
         filter.type = 'peaking';
@@ -329,14 +327,11 @@
       analyser.fftSize = 1024;
       analyser.smoothingTimeConstant = 0.8;
       source.connect(gain);
-      nextSource.connect(nextGain);
       let tail = gain;
       filters.forEach((filter) => { tail.connect(filter); tail = filter; });
-      nextGain.connect(tail);
       tail.connect(analyser);
       analyser.connect(context.destination);
-      nextGain.gain.value = 0;
-      state.audioGraph = { context, source, gain, filters, analyser, nextSource, nextGain };
+      state.audioGraph = { context, source, gain, filters, analyser };
       state.visualizer.analyser = analyser;
       if (context.state === 'suspended') context.resume().catch(() => {});
       setEqualizer(state.settings.equalizerEnabled, state.settings.equalizerBands);
@@ -358,12 +353,20 @@
     }
   }
 
-  function setNextGraphVolume(value) {
-    const level = clampNumber(value, 0, 0, 1);
-    const graph = applyAudioGraph();
-    if (!graph) { audioNext.volume = level; return; }
-    if (graph.context.state === 'suspended') graph.context.resume().catch(() => {});
-    graphParam(graph.nextGain.gain, level, graph.context);
+  function resumeAudioContext() {
+    window.__rdResume = 'no-call';
+    const graph = state.audioGraph ? state.audioGraph : applyAudioGraph();
+    if (graph && graph.context) {
+      const c = graph.context;
+      window.__rdResume = 'state:' + c.state;
+      if (c.state !== 'running') {
+        c.resume()
+          .then(() => { window.__rdResume = 'ok:' + c.state; })
+          .catch((e) => { window.__rdResume = 'err:' + e.message; });
+      }
+    } else {
+      window.__rdResume = 'no-graph';
+    }
   }
 
   function setEqualizer(enabled, bands) {
@@ -378,8 +381,8 @@
   }
 
   app.setGraphVolume = setGraphVolume;
-  app.setNextGraphVolume = setNextGraphVolume;
   app.setEqualizer = setEqualizer;
+  app.resumeAudioContext = resumeAudioContext;
   app.loadLyrics = loadLyrics;
   app.syncLyrics = syncLyrics;
   app.armLyricsAutoScroll = armLyricsAutoScroll;
@@ -2323,6 +2326,7 @@
   state.hooks.searchDone = searchDone;
   state.hooks.setGraphVolume = setGraphVolume;
   state.hooks.setEqualizer = setEqualizer;
+  state.hooks.resumeAudioContext = resumeAudioContext;
   state.hooks.checkUpdatesAuto = checkUpdatesAuto;
   state.hooks.openFullscreen = openFullscreen;
   state.hooks.closeFullscreen = closeFullscreen;
