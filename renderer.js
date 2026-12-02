@@ -1071,6 +1071,14 @@
     return Math.min(1, Math.max(0, Number(state.settings.volume == null ? $('#volume').value : state.settings.volume) / 100));
   }
 
+  function updateVolumeLabel(value) {
+    const percent = Math.round(Math.min(100, Math.max(0, Number(value) || 0))) + '%';
+    const label = $('#volume-value');
+    if (label) label.textContent = percent;
+    const mobileLabel = $('#mobile-volume-value');
+    if (mobileLabel) mobileLabel.textContent = percent;
+  }
+
   function setOutputVolume(value) {
     const volume = Math.min(1, Math.max(0, Number(value) || 0));
     if (state.hooks.setGraphVolume) {
@@ -1670,6 +1678,7 @@ function findTrack(id, listName) {
       '<div class="mobile-volume">' +
       '<svg id="mobile-volume-icon" data-icon="volume" viewBox="0 0 24 24"></svg>' +
       '<input id="mobile-volume" type="range" min="0" max="100" value="' + (state.settings.volume == null ? 82 : state.settings.volume) + '" aria-label="Громкость">' +
+      '<span class="volume-value" id="mobile-volume-value">' + (state.settings.volume == null ? 82 : state.settings.volume) + '%</span>' +
       '</div>' +
       '</div>' +
       '<aside class="mobile-lyrics-panel" id="mobile-lyrics-panel" aria-hidden="true">' +
@@ -2531,6 +2540,13 @@ function findTrack(id, listName) {
     }
     const total = $('#mobile-time-total');
     if (total) total.textContent = formatTime(track.duration || 0);
+    const volume = Math.round(Math.min(100, Math.max(0, Number(state.settings.volume == null ? 82 : state.settings.volume))));
+    const mobileVolume = $('#mobile-volume');
+    if (mobileVolume) {
+      mobileVolume.value = String(volume);
+      updateRangeFill(mobileVolume);
+    }
+    updateVolumeLabel(volume);
     const play = $('#mobile-play');
     if (play) play.innerHTML = audio.paused ? icon('play') : icon('pause');
   }
@@ -2669,6 +2685,7 @@ function findTrack(id, listName) {
         setOutputVolume(currentVolume());
         scheduleSettingsSave();
         updateRangeFill(el);
+        updateVolumeLabel(state.settings.volume);
       }
     });
     document.addEventListener('keydown', (event) => {
@@ -2812,10 +2829,12 @@ function findTrack(id, listName) {
       setOutputVolume(volume / 100);
       if (!state.crossfading) setNextOutputVolume(currentVolume());
       updateRangeFill(event.target);
+      updateVolumeLabel(volume);
       scheduleSettingsSave();
     });
     state.settings.volume = Number($('#volume').value) || 82;
     updateRangeFill($('#volume'));
+    updateVolumeLabel(state.settings.volume);
 
     $('#progress').addEventListener('input', (event) => {
       updateRangeFill(event.target);
@@ -2948,7 +2967,7 @@ function findTrack(id, listName) {
       let next = Math.round(value / step) * step;
       const fallback = SLIDER_DEFAULTS[key];
       if (fallback != null) {
-        const zone = -1;
+        const zone = Math.max(1, (max - min) * 0.02);
         if (Math.abs(next - fallback) <= zone) next = fallback;
       }
       return Math.max(min, Math.min(max, next));
@@ -3136,6 +3155,7 @@ function findTrack(id, listName) {
           state.settings.volume = Math.round(next * 100);
           $('#volume').value = String(state.settings.volume);
           updateRangeFill($('#volume'));
+          updateVolumeLabel(state.settings.volume);
           scheduleSettingsSave();
         }
       }

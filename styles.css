@@ -5250,3 +5250,19 @@ body {
 .topbar {
   background: transparent;
 }
+
+/* v1.4.8 — процент у ползунка громкости */
+.volume-value {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  min-width: 30px;
+  text-align: right;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.mobile-volume .volume-value {
+  min-width: 32px;
+}
