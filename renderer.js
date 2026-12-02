@@ -138,7 +138,7 @@
       themePreset: 'mono',
       themePresets: {},
       themeColors: Object.assign({}, DEFAULT_THEME_COLORS),
-      coverTheme: false,
+      coverTheme: 'off',
       animations: true,
       thinScrollbars: false,
       uiScale: 100,
@@ -572,6 +572,11 @@
     renderCurrentView();
   }
 
+  function coverThemeMode(value) {
+    if (value === true) return 'dark';
+    return value === 'light' || value === 'dark' ? value : 'off';
+  }
+
   function applyAppearance() {
     const root = document.documentElement;
     const s = state.settings;
@@ -580,7 +585,7 @@
     const tint = colorToRgb(s.glassTint, '20, 18, 28');
     const colors = Object.assign({}, DEFAULT_THEME_COLORS, s.themeColors || {});
     const mode = ['dark', 'light', 'custom'].includes(s.themeMode) ? s.themeMode : 'dark';
-    if (s.coverTheme && state.coverThemeColors) Object.assign(colors, state.coverThemeColors);
+    if (coverThemeMode(s.coverTheme) !== 'off' && state.coverThemeColors) Object.assign(colors, state.coverThemeColors);
     const accent = colors.accent || s.accent || '#a9a4ff';
     const accentRgb = colorToRgb(accent, '169, 164, 255');
     const accent2 = mixHex(accent, '#ffffff', 0.35);
@@ -770,7 +775,7 @@
     state.settings.themePreset = id;
     state.settings.themeColors = colors;
     state.settings.accent = colors.accent;
-    state.settings.coverTheme = false;
+    state.settings.coverTheme = 'off';
     applyAppearance();
     scheduleSettingsSave();
     if (state.view === 'settings') {
@@ -994,7 +999,7 @@
     state.current = state.queue[state.queueIndex] || saved.current;
     updatePlayer(state.current);
     syncCurrentRow(false);
-    if (state.settings.coverTheme && state.hooks.coverPalette) state.hooks.coverPalette(state.current);
+    if (coverThemeMode(state.settings.coverTheme) !== 'off' && state.hooks.coverPalette) state.hooks.coverPalette(state.current);
     const position = Math.max(0, Number(saved.position) || 0);
     try {
       const source = await resolveAudioSource(state.current);
@@ -2975,9 +2980,9 @@ function findTrack(id, listName) {
         state.settings[colorGroup] = Object.assign({}, state.settings[colorGroup] || {}, {
           [colorKey]: value,
         });
-        state.settings.coverTheme = false;
+        state.settings.coverTheme = 'off';
         const coverToggle = container.querySelector('[data-setting="coverTheme"]');
-        if (coverToggle) coverToggle.checked = false;
+        if (coverToggle) coverToggle.value = 'off';
         if (alphaInput) {
           const label = container.querySelector('[data-color-hex="' + colorKey + '"]');
           if (label) label.textContent = value;
@@ -3045,11 +3050,11 @@ function findTrack(id, listName) {
       }
       if (key === 'accent') {
         state.settings.themeColors = Object.assign({}, state.settings.themeColors || {}, { accent: target.value });
-        state.settings.coverTheme = false;
+        state.settings.coverTheme = 'off';
       }
       if (key === 'textColor') {
         state.settings.themeColors = Object.assign({}, state.settings.themeColors || {}, { text: target.value });
-        state.settings.coverTheme = false;
+        state.settings.coverTheme = 'off';
       }
       if (key === 'volume') applyAudioSettings();
       if (key === 'speed') applyAudioSettings();

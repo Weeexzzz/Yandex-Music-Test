@@ -228,14 +228,20 @@
     return result;
   }
 
-  function vividAccent(rgb, background) {
+  function vividAccent(rgb, background, light) {
     const { hue, saturation } = rgbToHsl(rgb);
     const sat = Math.min(0.92, Math.max(0.52, saturation));
-    for (const lightness of [0.62, 0.68, 0.74, 0.8, 0.86]) {
+    const steps = light ? [0.46, 0.4, 0.34, 0.52] : [0.62, 0.68, 0.74, 0.8, 0.86];
+    for (const lightness of steps) {
       const candidate = hslToRgb(hue, sat, lightness);
       if (colorContrast(candidate, background) >= 3) return candidate;
     }
-    return hslToRgb(hue, sat, 0.86);
+    return hslToRgb(hue, sat, light ? 0.32 : 0.86);
+  }
+
+  function coverModeValue(value) {
+    if (value === true) return 'dark';
+    return value === 'light' || value === 'dark' ? value : 'off';
   }
 
   async function extractPalette(dataUrl) {
@@ -304,25 +310,26 @@
     return [dominant.rgb, partner.rgb];
   }
 
-  function setCoverColors(dominant, partner, third) {
+  function setCoverColors(dominant, partner, third, mode) {
     const root = document.documentElement;
+    const light = mode === 'light';
     const main = Array.isArray(dominant) ? dominant : colorToRgb(dominant);
     const second = Array.isArray(partner) ? partner : colorToRgb(partner);
     const extra = Array.isArray(third) ? third : colorToRgb(third);
 
-    const background = tuneColor(main, 0.055, 0.55);
-    const backgroundAlt = tuneColor(second, 0.10, 0.55);
-    const surface = tuneColor(main, 0.14, 0.5);
-    const surfaceAlt = tuneColor(second, 0.18, 0.5);
-    const player = tuneColor(second, 0.12, 0.52);
+    const background = light ? tuneColor(main, 0.94, 0.42) : tuneColor(main, 0.055, 0.55);
+    const backgroundAlt = light ? tuneColor(second, 0.87, 0.46) : tuneColor(second, 0.10, 0.55);
+    const surface = light ? tuneColor(main, 0.985, 0.3) : tuneColor(main, 0.14, 0.5);
+    const surfaceAlt = light ? tuneColor(second, 0.96, 0.34) : tuneColor(second, 0.18, 0.5);
+    const player = light ? tuneColor(second, 0.97, 0.36) : tuneColor(second, 0.12, 0.52);
 
-    const accent = vividAccent(main, background);
-    const accent2 = vividAccent(second, background);
+    const accent = vividAccent(main, background, light);
+    const accent2 = vividAccent(second, background, light);
     const accentInk = readableTextFor(accent);
     const textRgb = readableTextFor(background);
     const text = 'rgb(' + textRgb.join(', ') + ')';
     const textMutedRgb = mutedTextFor(textRgb, background);
-    const borderRgb = mixRgb(textRgb, background, 0.62);
+    const borderRgb = mixRgb(textRgb, background, light ? 0.7 : 0.62);
 
     const accentRgb = accent.join(', ');
     const accent2Rgb = accent2.join(', ');
@@ -331,17 +338,17 @@
       textMuted: 'rgb(' + textMutedRgb.join(', ') + ')',
       background: 'rgb(' + background.join(', ') + ')',
       backgroundAlt: 'rgb(' + backgroundAlt.join(', ') + ')',
-      surface: 'rgba(' + surface.join(', ') + ', 0.62)',
-      surfaceAlt: 'rgba(' + surfaceAlt.join(', ') + ', 0.88)',
+      surface: 'rgba(' + surface.join(', ') + ', ' + (light ? '0.9' : '0.62') + ')',
+      surfaceAlt: 'rgba(' + surfaceAlt.join(', ') + ', ' + (light ? '0.97' : '0.88') + ')',
       border: 'rgba(' + borderRgb.join(', ') + ', 0.45)',
-      sidebar: 'rgba(' + accent2Rgb + ', 0.06)',
+      sidebar: 'rgba(' + accent2Rgb + ', ' + (light ? '0.08' : '0.06') + ')',
       sidebarButton: 'transparent',
-      sidebarButtonHover: 'rgba(' + accent2Rgb + ', 0.14)',
+      sidebarButtonHover: 'rgba(' + accent2Rgb + ', ' + (light ? '0.16' : '0.14') + ')',
       sidebarButtonActive: 'rgb(' + accentRgb + ')',
       accent: 'rgb(' + accentRgb + ')',
-      player: 'rgba(' + player.join(', ') + ', 0.9)',
+      player: 'rgba(' + player.join(', ') + ', ' + (light ? '0.97' : '0.9') + ')',
       playerText: text,
-      lyricsBg: 'rgba(' + extra.join(', ') + ', 0.10)',
+      lyricsBg: 'rgba(' + extra.join(', ') + ', ' + (light ? '0.12' : '0.10') + ')',
       lyricsText: 'rgba(' + textRgb.join(', ') + ', 0.42)',
       lyricsActive: 'rgb(' + accentRgb + ')',
     };
@@ -357,10 +364,11 @@
 
   async function applyCoverPalette(track) {
     const root = document.documentElement;
+    const mode = coverModeValue(state.settings.coverTheme);
     const cover = track && !track.localPath ? track.cover : '';
     const derived = track && track.derivedColors;
     const hasDerived = Boolean(derived && (derived.accent || derived.average || derived.waveText || derived.miniPlayer));
-    if (!cover && !hasDerived) {
+    if (mode === 'off' || (!cover && !hasDerived)) {
       paletteToken++;
       lastPaletteCover = '';
       state.coverThemeColors = null;
@@ -374,7 +382,7 @@
       const accent = colorToRgb(derived.accent || derived.average);
       const average = colorToRgb(derived.average || derived.accent);
       const third = colorToRgb(derived.waveText || derived.miniPlayer || derived.accent);
-      setCoverColors(accent, average, third);
+      setCoverColors(accent, average, third, mode);
     }
     if (!cover || (cover === lastPaletteCover && !hasDerived && state.coverThemeColors)) return;
     const token = ++paletteToken;
@@ -386,7 +394,7 @@
       if (token !== paletteToken) return;
       const [main, second] = pickCoverPair(clusters);
       const third = clusters[2] ? clusters[2].rgb : second;
-      setCoverColors(main, second, third);
+      setCoverColors(main, second, third, mode);
     } catch (_) {}
   }
 
@@ -1388,8 +1396,8 @@
     const toggle = (name, key, hint) => '<div class="setting-row"><div class="setting-copy"><div class="setting-name">' + name +
       '</div><div class="setting-hint">' + hint + '</div></div><input type="checkbox" class="switch" data-setting="' + key + '"' +
       (s[key] ? ' checked' : '') + '></div>';
-    const select = (name, key, options) => '<div class="setting-row"><div class="setting-copy"><div class="setting-name">' + name +
-      '</div></div><select class="select" data-setting="' + key + '">' + options + '</select></div>';
+    const select = (name, key, options, hint) => '<div class="setting-row"><div class="setting-copy"><div class="setting-name">' + name +
+      '</div>' + (hint ? '<div class="setting-hint">' + hint + '</div>' : '') + '</div><select class="select" data-setting="' + key + '">' + options + '</select></div>';
     const slider = (name, key, min, max, value, label) => '<div class="setting-row"><div class="setting-copy"><div class="setting-name">' + name +
       '</div></div><div class="setting-control"><input class="slider" type="range" min="' + min + '" max="' + max +
       '" value="' + value + '" data-setting="' + key + '"><span class="setting-value" data-value-for="' + key + '">' + label + '</span></div></div>';
@@ -1428,7 +1436,11 @@
       select('Пресет темы', 'themePreset', presetOptions) +
       '<div class="action-row">' + smallButton('theme-apply', 'Применить') +
       smallButton('theme-save', 'Сохранить как…') + smallButton('theme-delete', 'Удалить') + '</div>' +
-      toggle('Тема по обложке трека', 'coverTheme', 'Панели и фон берутся из текущей обложки') +
+      select('Тема по обложке', 'coverTheme',
+        '<option value="off"' + (coverModeValue(s.coverTheme) === 'off' ? ' selected' : '') + '>Выключено</option>' +
+        '<option value="light"' + (coverModeValue(s.coverTheme) === 'light' ? ' selected' : '') + '>Светлая</option>' +
+        '<option value="dark"' + (coverModeValue(s.coverTheme) === 'dark' ? ' selected' : '') + '>Тёмная</option>',
+        'Светлая берёт светлые яркие цвета обложки, тёмная — тёмные яркие') +
       toggle('Анимация запуска', 'startupAnimation', 'Логотип плавно улетает в верхний угол') +
       colorRow('Текст', 'text') +
       colorRow('Дополнительный текст', 'textMuted') +
@@ -2502,7 +2514,7 @@
   };
 
   state.hooks.appearance = () => {
-    if (state.settings.coverTheme && state.current && !state.coverThemeColors) applyCoverPalette(state.current);
+    if (coverModeValue(state.settings.coverTheme) !== 'off' && state.current && !state.coverThemeColors) applyCoverPalette(state.current);
     applyTranslations(document);
     syncEqVisibility();
     if (!paletteAppearanceGuard && state.current && state.current.cover !== lastPaletteCover) {

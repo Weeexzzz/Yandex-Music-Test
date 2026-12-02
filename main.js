@@ -90,7 +90,7 @@ const DEFAULT_SETTINGS = {
     playerText: '#f5f5f5', lyricsBg: 'rgba(255, 255, 255, 0.04)',
     lyricsText: 'rgba(245, 245, 245, 0.38)', lyricsActive: '#ffffff',
   },
-  coverTheme: false,
+  coverTheme: 'off',
   compact: false,
   showWave: true,
 
@@ -268,10 +268,12 @@ function getSettings() {
     /* Старая шкала 0–1 не совпадала с ползунком 20–92 %. Переводим
        плотность на новую шкалу и возвращаем темам главный приоритет. */
     result.glassOpacity = 0.9;
-    result.coverTheme = false;
+    result.coverTheme = 'off';
     result.glassRangeV104Done = true;
     writeJson(SETTINGS_PATH, result);
   }
+  if (result.coverTheme === true) result.coverTheme = 'dark';
+  else if (result.coverTheme !== 'light' && result.coverTheme !== 'dark') result.coverTheme = 'off';
   return result;
 }
 
