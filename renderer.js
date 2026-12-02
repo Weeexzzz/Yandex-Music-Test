@@ -250,6 +250,7 @@
     crossfading: false,
     crossfadeTimer: null,
     crossfadeFrom: null,
+    crossfadeSwapping: false,
     previewNotified: new Set(),
     waveAutoLoadNextAt: 0,
     waveAutoLoadFailures: 0,
@@ -1101,6 +1102,7 @@
     }
     const wasFading = state.crossfading;
     state.crossfading = false;
+    state.crossfadeSwapping = false;
     audioNext.pause();
     audioNext.removeAttribute('src');
     state.audioNextReadyId = null;
@@ -1406,6 +1408,7 @@ audioNext.playbackRate = audio.playbackRate;
 
         // Основной элемент загружается и запускается, пока audioNext ещё звучит.
         // Пауза и сброс audioNext происходят только после успешного play().
+        state.crossfadeSwapping = true;
         setOutputVolume(0);
         audio.src = url;
         audio.load();
@@ -1428,8 +1431,10 @@ audioNext.playbackRate = audio.playbackRate;
 
             state.crossfading = false;
             state.crossfadeFrom = null;
+            state.crossfadeSwapping = false;
             preloadNextTrack();
           }).catch(() => {
+            state.crossfadeSwapping = false;
             setNextOutputVolume(from);
             audioNext.play().catch(() => {});
             abort();
@@ -1675,6 +1680,7 @@ function findTrack(id, listName) {
       '<span id="mobile-time-total">' + formatTime(current.duration || 0) + '</span>' +
       '</div>' +
       '<div class="mobile-controls">' +
+      '<button type="button" class="mini-button' + (disliked ? ' is-active' : '') + '" id="mobile-dislike" aria-label="Не нравится" title="Не нравится">' + icon('dislike') + '</button>' +
       '<button type="button" class="mini-button' + (shuffleOn ? ' is-active' : '') + '" id="mobile-shuffle" aria-label="Перемешать" title="Перемешать">' + icon('shuffle') + '</button>' +
       '<button type="button" class="mini-button" id="mobile-prev" aria-label="Предыдущий">' + icon('prev') + '</button>' +
       '<button type="button" class="play-button" id="mobile-play" aria-label="Играть">' + (isPlaying ? icon('pause') : icon('play')) + '</button>' +
@@ -1683,7 +1689,6 @@ function findTrack(id, listName) {
       '<button type="button" class="mini-button' + (favourite ? ' is-active' : '') + '" id="mobile-like" aria-label="В любимое" title="В любимое">' + (favourite ? icon('heartFill') : icon('heart')) + '</button>' +
       '</div>' +
       '<div class="mobile-actions">' +
-      '<button type="button" class="mini-button' + (disliked ? ' is-active' : '') + '" id="mobile-dislike" aria-label="Не нравится" title="Не нравится">' + icon('dislike') + '</button>' +
       '<button type="button" class="mini-button" id="mobile-text" aria-label="Текст песни" title="Текст песни">' + icon('note') + '</button>' +
       '<button type="button" class="mini-button" id="mobile-download" aria-label="Скачать" title="Скачать">' + icon('download') + '</button>' +
       '<button type="button" class="mini-button" id="mobile-queue" aria-label="Список воспроизведения" title="Очередь">' + icon('queue') + '</button>' +
@@ -2861,7 +2866,7 @@ function findTrack(id, listName) {
 
     audio.addEventListener('play', () => { setPlayingUi(true); syncCurrentRow(true); updateMobilePlayer(); });
     audio.addEventListener('pause', () => {
-      if (state.crossfading) revertCrossfade();
+      if (state.crossfading && !state.crossfadeSwapping && !audio.ended) revertCrossfade();
       setPlayingUi(false);
       syncCurrentRow(false);
       updateMobilePlayer();

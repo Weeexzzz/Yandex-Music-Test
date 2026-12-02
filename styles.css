@@ -5086,25 +5086,25 @@ body.is-home-view .sidebar .profile-card {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 16px;
+  gap: 10px;
 }
 .mobile-controls .mini-button {
-  width: 36px; height: 36px;
+  width: 34px; height: 34px;
   border-radius: 50% !important;
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: rgba(255, 255, 255, 0.07);
   color: var(--ink);
 }
-.mobile-controls .mini-button svg { width: 20px; height: 20px; }
+.mobile-controls .mini-button svg { width: 18px; height: 18px; }
 .mobile-controls .mini-button.is-active { border-color: var(--accent); color: var(--accent); }
 .mobile-controls .play-button {
-  width: 48px; height: 48px;
+  width: 46px; height: 46px;
   border-radius: 50% !important;
   background: var(--accent);
   color: var(--accent-ink);
   border: none;
 }
-.mobile-controls .play-button svg { width: 24px; height: 24px; }
+.mobile-controls .play-button svg { width: 18px; height: 18px; }
 
 .mobile-actions {
   display: flex;
@@ -5270,4 +5270,23 @@ body {
 /* v1.4.9 — прямые углы сайдбара */
 .sidebar {
   border-radius: 0 !important;
+}
+
+/* v1.4.11 — форма обложек из настроек применяется во всех списках */
+body.cover-rounded :is(.track-cover, .row-cover, .catalog-cover, .chart-cover,
+  .artist-cover, .playlist-cover, .album-cover, .player-cover, .lyrics-cover,
+  .cover-art, .mobile-cover-wrap, .mobile-cover, .fs-cover) {
+  border-radius: 12px !important;
+}
+
+body.cover-square :is(.track-cover, .row-cover, .catalog-cover, .chart-cover,
+  .artist-cover, .playlist-cover, .album-cover, .player-cover, .lyrics-cover,
+  .cover-art, .mobile-cover-wrap, .mobile-cover, .fs-cover) {
+  border-radius: 4px !important;
+}
+
+body.cover-circle :is(.track-cover, .row-cover, .catalog-cover, .chart-cover,
+  .artist-cover, .playlist-cover, .album-cover, .player-cover, .lyrics-cover,
+  .cover-art, .mobile-cover-wrap, .mobile-cover, .fs-cover) {
+  border-radius: 50% !important;
 }
