@@ -5218,3 +5218,35 @@ body.no-animations #view > * { animation: none; }
 
 /* Аккуратные фокус-кольца для клавиатуры. */
 button:focus-visible { outline: 2px solid rgba(var(--accent-rgb), 0.7); outline-offset: 2px; }
+/* ------------------------------------------------------------------ */
+/* v1.4.5 — плотная непрозрачная подложка: никакого просвечивания      */
+/* ------------------------------------------------------------------ */
+
+html,
+body {
+  background: #ffffff;
+}
+
+#wallpaper {
+  background-color: #ffffff;
+  background-image: none;
+}
+
+#wallpaper-shade {
+  display: none !important;
+}
+
+.app-shell {
+  background: var(--color-bg, #050505) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.sidebar {
+  background: var(--color-bg-alt, #101010);
+}
+
+.titlebar,
+.topbar {
+  background: transparent;
+}
