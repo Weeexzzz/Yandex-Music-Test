@@ -5146,7 +5146,7 @@ body.cover-square .mobile-cover { border-radius: 6px !important; }
 /* v1.3.4 — идеальное центрирование иконок в кнопках                   */
 /* ------------------------------------------------------------------ */
 
-:where(.icon-button, .row-play, .track-card-play, .mini-button, .nav-item,
+:where(.icon-button, .row-play, .track-card-play, .mini-button,
   .player-controls > button, .player-right > button, .player-actions button,
   .fs-controls button, .chart-cover, .action-button, .control-button,
   .small-button, .tab-button, .settings-tab, .row-actions .icon-button,

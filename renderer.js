@@ -629,7 +629,8 @@
     /* Плотность поверхностей масштабируется ползунком 0–100 %.
        Нижняя граница оставляет текст на читаемой подложке даже
        при максимальной прозрачности. */
-    const shellAlpha = Math.min(0.995, 0.46 + opacity * 0.53);
+    const hasWallpaper = Boolean(state.wallpaperDataUrl);
+    const shellAlpha = hasWallpaper ? Math.min(0.995, 0.46 + opacity * 0.53) : 1;
     const chromeAlpha = Math.min(0.98, 0.38 + opacity * 0.60);
     const panelAlpha = Math.min(0.985, 0.52 + opacity * 0.46);
     const strongAlpha = Math.min(0.99, 0.60 + opacity * 0.39);
@@ -834,6 +835,7 @@
       state.wallpaperDataUrl = null;
       state.settings.wallpaperPath = null;
     }
+    applyAppearance();
   }
 
   function updateAuthUI() {
