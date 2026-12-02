@@ -1,7 +1,7 @@
 {
   "name": "meowwave-music",
   "productName": "meoWWave",
-  "version": "1.4.8",
+  "version": "1.4.9",
   "description": "meoWWave — отдельный десктопный музыкальный плеер",
   "main": "main.js",
   "author": "weeexzzz",

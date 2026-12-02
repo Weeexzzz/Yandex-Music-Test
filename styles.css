@@ -5224,11 +5224,11 @@ button:focus-visible { outline: 2px solid rgba(var(--accent-rgb), 0.7); outline-
 
 html,
 body {
-  background: #ffffff;
+  background: var(--color-bg, #050505);
 }
 
 #wallpaper {
-  background-color: #ffffff;
+  background-color: var(--color-bg, #050505);
   background-image: none;
 }
 
@@ -5265,4 +5265,9 @@ body {
 
 .mobile-volume .volume-value {
   min-width: 32px;
+}
+
+/* v1.4.9 — прямые углы сайдбара */
+.sidebar {
+  border-radius: 0 !important;
 }
