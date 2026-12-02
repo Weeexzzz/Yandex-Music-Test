@@ -5448,3 +5448,28 @@ body.cover-circle :is(.track-cover, .row-cover, .catalog-cover, .chart-cover,
 .home-queue-panel .row-time {
   display: none;
 }
+
+/* v1.5.6 — крестик большого плеера: меньше и кликается всей площадью */
+.fs-close {
+  top: 12px;
+  right: 14px;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border-radius: 14px;
+}
+
+/* Прозрачный слой на всю прямоугольную площадь: скруглённые углы тоже ловят клик. */
+.fs-close::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 0;
+}
+
+.fs-close svg {
+  position: relative;
+  z-index: 1;
+  width: 18px;
+  height: 18px;
+}
