@@ -251,6 +251,7 @@
     crossfadeTimer: null,
     crossfadeFrom: null,
     crossfadeSwapping: false,
+    pendingPlay: false,
     previewNotified: new Set(),
     waveAutoLoadNextAt: 0,
     waveAutoLoadFailures: 0,
@@ -1129,6 +1130,8 @@
     state.current = info.track;
     state.queueIndex = info.index;
     updatePlayer(info.track);
+    syncCurrentRow(false);
+    updateMobilePlayer();
     savePlayback();
   }
 
@@ -1301,6 +1304,7 @@ audioNext.playbackRate = audio.playbackRate;
     if (!track) return;
     const opts = options || {};
     if (state.current && String(state.current.id) === String(track.id) && audio.src && !opts.force) {
+      if (audio.ended) audio.currentTime = 0;
       if (audio.paused) {
         await audio.play().catch((error) => toast(error.message, true));
         notifyTrack(true);
@@ -1312,6 +1316,7 @@ audioNext.playbackRate = audio.playbackRate;
     }
 
     const request = ++playRequest;
+    state.pendingPlay = true;
     cancelCrossfade();
     setQueue(track, list, list === state.queue || opts.keepOrder);
     state.current = track;
@@ -1331,7 +1336,10 @@ audioNext.playbackRate = audio.playbackRate;
       savePlayback();
       preloadNextTrack();
     } catch (error) {
-      if (request === playRequest) toast(error.message || 'Не удалось включить трек', true);
+      const aborted = error && (error.name === 'AbortError' || /interrupted by/i.test(error.message || ''));
+      if (request === playRequest && !aborted) toast(error.message || 'Не удалось включить трек', true);
+    } finally {
+      if (request === playRequest) state.pendingPlay = false;
     }
   }
 
@@ -1345,6 +1353,7 @@ audioNext.playbackRate = audio.playbackRate;
   }
 
   function playNext(direction, reason) {
+    if (reason === 'ended' && (state.pendingPlay || state.crossfading)) return;
     const index = nextTrackIndex(direction, reason);
     if (index < 0) {
       if (reason === 'ended') {
@@ -1366,14 +1375,18 @@ audioNext.playbackRate = audio.playbackRate;
   }
 
   function startCrossfade() {
-    if (state.crossfading || !audio.duration || audio.paused) return;
+    if (state.crossfading || state.pendingPlay || !audio.duration || audio.paused) return;
     if (state.settings.repeat === 'one') return;
     const duration = Math.min(Number(state.settings.crossfade) || 0, audio.duration / 2, audio.duration - audio.currentTime);
     if (duration <= 0 || duration <= 0.4) return;
     const index = nextTrackIndex(1, 'ended');
     if (index < 0) return;
-    const request = playRequest;
     const incoming = state.queue[index];
+    if (!incoming) return;
+    // Кроссфейд «сам в себя» (очередь из одного трека, повтор всех или дубликат
+    // подряд) звучит как наложение двух копий — в этом случае просто ждём ended.
+    if (state.current && String(incoming.id) === String(state.current.id)) return;
+    const request = playRequest;
     const from = currentVolume();
     state.crossfading = true;
     state.crossfadeFrom = { track: state.current, index: state.queueIndex };
@@ -1383,9 +1396,17 @@ audioNext.playbackRate = audio.playbackRate;
         clearInterval(state.crossfadeTimer);
         state.crossfadeTimer = null;
       }
+      const wasSwapping = state.crossfadeSwapping;
+      const previous = state.crossfadeFrom && state.crossfadeFrom.track;
       revertCrossfade();
       applyAudioSettings();
-      if (state.current && audio.paused) audio.play().catch(() => {});
+      // Если своп уже начался, в основном элементе лежит URL следующего трека.
+      // Запускать его нельзя — перезапускаем текущий трек заново.
+      if (wasSwapping && previous) {
+        playTrack(previous, state.queue, { keepOrder: true, silent: true, force: true });
+      } else if (state.current && audio.paused) {
+        audio.play().catch(() => {});
+      }
     };
 
     const beginFade = () => {
@@ -2905,7 +2926,7 @@ function findTrack(id, listName) {
         mProgress.value = String(Math.round((viewTime / viewDuration) * 1000));
         updateRangeFill(mProgress);
       }
-      if (audio.duration && !state.crossfading) {
+      if (audio.duration && !state.crossfading && !state.pendingPlay) {
         const remaining = audio.duration - audio.currentTime;
         const trim = Math.min(Number(state.settings.trimSilence) || 0, audio.duration / 4);
         const fade = Math.min(Number(state.settings.crossfade) || 0, audio.duration / 2);
@@ -2930,7 +2951,7 @@ function findTrack(id, listName) {
       applyAudioSettings();
     });
     audio.addEventListener('ended', () => {
-      if (state.crossfading) return;
+      if (state.crossfading || state.pendingPlay) return;
       playNext(1, 'ended');
     });
     audio.addEventListener('error', () => {
