@@ -249,6 +249,7 @@
     audioNextReadyId: null,
     crossfading: false,
     crossfadeTimer: null,
+    crossfadeFrom: null,
     previewNotified: new Set(),
     waveAutoLoadNextAt: 0,
     waveAutoLoadFailures: 0,
@@ -1109,6 +1110,18 @@
     }
   }
 
+  function revertCrossfade() {
+    const info = state.crossfadeFrom;
+    state.crossfadeFrom = null;
+    const wasCrossfading = state.crossfading;
+    cancelCrossfade();
+    if (!wasCrossfading || !info) return;
+    state.current = info.track;
+    state.queueIndex = info.index;
+    updatePlayer(info.track);
+    savePlayback();
+  }
+
   function applyAudioSettings() {
     const speed = Number(state.settings.speed);
     audio.playbackRate = Number.isFinite(speed) && speed > 0 ? Math.min(3, Math.max(0.25, speed)) : 1;
@@ -1343,7 +1356,7 @@ audioNext.playbackRate = audio.playbackRate;
   }
 
   function startCrossfade() {
-    if (state.crossfading || !audio.duration) return;
+    if (state.crossfading || !audio.duration || audio.paused) return;
     if (state.settings.repeat === 'one') return;
     const duration = Math.min(Number(state.settings.crossfade) || 0, audio.duration / 2, audio.duration - audio.currentTime);
     if (duration <= 0 || duration <= 0.4) return;
@@ -1353,19 +1366,26 @@ audioNext.playbackRate = audio.playbackRate;
     const incoming = state.queue[index];
     const from = currentVolume();
     state.crossfading = true;
+    state.crossfadeFrom = { track: state.current, index: state.queueIndex };
 
     const abort = () => {
       if (state.crossfadeTimer) {
         clearInterval(state.crossfadeTimer);
         state.crossfadeTimer = null;
       }
-      cancelCrossfade();
+      revertCrossfade();
       applyAudioSettings();
       if (state.current && audio.paused) audio.play().catch(() => {});
     };
 
     const beginFade = () => {
       if (!state.crossfading || request !== playRequest) { abort(); return; }
+      state.queueIndex = index;
+      state.current = incoming;
+      updatePlayer(incoming);
+      syncCurrentRow(true);
+      notifyTrack(true);
+      savePlayback();
       const start = performance.now();
       state.crossfadeTimer = setInterval(() => {
         if (!state.crossfading || request !== playRequest) { abort(); return; }
@@ -1407,12 +1427,7 @@ audioNext.playbackRate = audio.playbackRate;
             setOutputVolume(from);
 
             state.crossfading = false;
-            state.queueIndex = index;
-            state.current = incoming;
-            updatePlayer(incoming);
-            syncCurrentRow(true);
-            notifyTrack(true);
-            savePlayback();
+            state.crossfadeFrom = null;
             preloadNextTrack();
           }).catch(() => {
             setNextOutputVolume(from);
@@ -2676,9 +2691,9 @@ function findTrack(id, listName) {
       const el = event.target;
       if (el && el.id === 'mobile-progress') {
         const value = Number(el.value) || 0;
-        if (audio.duration) {
-          audio.currentTime = (audio.duration * value) / 1000;
-          updateProgressUI();
+        const target = state.crossfading && Number.isFinite(audioNext.duration) && audioNext.duration > 0 ? audioNext : audio;
+        if (Number.isFinite(target.duration) && target.duration > 0) {
+          target.currentTime = (target.duration * value) / 1000;
         }
       } else if (el && el.id === 'mobile-volume') {
         state.settings.volume = Number(el.value) || 0;
@@ -2838,30 +2853,39 @@ function findTrack(id, listName) {
 
     $('#progress').addEventListener('input', (event) => {
       updateRangeFill(event.target);
-      if (!audio.duration) return;
-      audio.currentTime = (Number(event.target.value) / 1000) * audio.duration;
+      const target = state.crossfading && Number.isFinite(audioNext.duration) && audioNext.duration > 0 ? audioNext : audio;
+      if (!Number.isFinite(target.duration) || target.duration <= 0) return;
+      target.currentTime = (Number(event.target.value) / 1000) * target.duration;
     });
     updateRangeFill($('#progress'));
 
     audio.addEventListener('play', () => { setPlayingUi(true); syncCurrentRow(true); updateMobilePlayer(); });
-    audio.addEventListener('pause', () => { setPlayingUi(false); syncCurrentRow(false); updateMobilePlayer(); });
+    audio.addEventListener('pause', () => {
+      if (state.crossfading) revertCrossfade();
+      setPlayingUi(false);
+      syncCurrentRow(false);
+      updateMobilePlayer();
+    });
     audio.addEventListener('timeupdate', () => {
+      const viewing = state.crossfading && Number.isFinite(audioNext.duration) && audioNext.duration > 0 ? audioNext : audio;
+      const viewTime = viewing.currentTime;
+      const viewDuration = viewing.duration;
       const current = $('#time-current');
       const total = $('#time-total');
       const progress = $('#progress');
-      if (current) current.textContent = formatTime(audio.currentTime * 1000);
-      if (total && Number.isFinite(audio.duration)) total.textContent = formatTime(audio.duration * 1000);
-      if (progress && Number.isFinite(audio.duration) && audio.duration > 0) {
-        progress.value = String(Math.round((audio.currentTime / audio.duration) * 1000));
+      if (current) current.textContent = formatTime(viewTime * 1000);
+      if (total && Number.isFinite(viewDuration)) total.textContent = formatTime(viewDuration * 1000);
+      if (progress && Number.isFinite(viewDuration) && viewDuration > 0) {
+        progress.value = String(Math.round((viewTime / viewDuration) * 1000));
         updateRangeFill(progress);
       }
       const mCurrent = $('#mobile-time-current');
       const mTotal = $('#mobile-time-total');
       const mProgress = $('#mobile-progress');
-      if (mCurrent) mCurrent.textContent = formatTime(audio.currentTime * 1000);
-      if (mTotal && Number.isFinite(audio.duration)) mTotal.textContent = formatTime(audio.duration * 1000);
-      if (mProgress && Number.isFinite(audio.duration) && audio.duration > 0) {
-        mProgress.value = String(Math.round((audio.currentTime / audio.duration) * 1000));
+      if (mCurrent) mCurrent.textContent = formatTime(viewTime * 1000);
+      if (mTotal && Number.isFinite(viewDuration)) mTotal.textContent = formatTime(viewDuration * 1000);
+      if (mProgress && Number.isFinite(viewDuration) && viewDuration > 0) {
+        mProgress.value = String(Math.round((viewTime / viewDuration) * 1000));
         updateRangeFill(mProgress);
       }
       if (audio.duration && !state.crossfading) {
@@ -2871,7 +2895,7 @@ function findTrack(id, listName) {
         if (fade > 0.4 && remaining <= fade + 0.25) startCrossfade();
         else if (trim > 0 && remaining <= trim && state.settings.repeat !== 'one') playNext(1, 'ended');
       }
-      if (state.hooks.timeupdate) state.hooks.timeupdate(audio.currentTime * 1000);
+      if (state.hooks.timeupdate) state.hooks.timeupdate(viewTime * 1000);
       if (Date.now() >= state.waveAutoLoadNextAt) {
         autoAppendWaveMoreIfNeeded();
       }
