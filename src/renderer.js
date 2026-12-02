@@ -3412,13 +3412,26 @@ function findTrack(id, listName) {
     const dx = rect.left + rect.width / 2 - window.innerWidth / 2;
     const dy = rect.top + rect.height / 2 - window.innerHeight / 2;
     const length = Math.hypot(dx, dy) || 1;
-    const arc = 78;
-    const midX = dx * 0.46 + (-dy / length) * arc;
-    const midY = dy * 0.46 + (dx / length) * arc;
+    // Прыжок по дуге: квадратичная кривая из центра к логотипу в сайдбаре.
+    // Контрольная точка вынесена в сторону и вверх, чтобы котик «подлетал».
+    const arc = 150;
+    const controlX = dx * 0.5 + (-dy / length) * arc;
+    const controlY = dy * 0.5 + (dx / length) * arc;
+    const pointAt = (t) => [
+      2 * (1 - t) * t * controlX + t * t * dx,
+      2 * (1 - t) * t * controlY + t * t * dy,
+    ];
+    const [m1x, m1y] = pointAt(0.29);
+    const [m2x, m2y] = pointAt(0.5);
+    const [m3x, m3y] = pointAt(0.79);
     splash.style.setProperty('--fly-dx', dx.toFixed(1) + 'px');
     splash.style.setProperty('--fly-dy', dy.toFixed(1) + 'px');
-    splash.style.setProperty('--fly-mx', midX.toFixed(1) + 'px');
-    splash.style.setProperty('--fly-my', midY.toFixed(1) + 'px');
+    splash.style.setProperty('--fly-m1x', m1x.toFixed(1) + 'px');
+    splash.style.setProperty('--fly-m1y', m1y.toFixed(1) + 'px');
+    splash.style.setProperty('--fly-m2x', m2x.toFixed(1) + 'px');
+    splash.style.setProperty('--fly-m2y', m2y.toFixed(1) + 'px');
+    splash.style.setProperty('--fly-m3x', m3x.toFixed(1) + 'px');
+    splash.style.setProperty('--fly-m3y', m3y.toFixed(1) + 'px');
     splash.style.setProperty('--fly-scale', (rect.width / sourceSize).toFixed(4));
     splash.style.setProperty('--fly-size', rect.width + 'px');
     startupGeom.cx = Math.round(rect.left + rect.width / 2);

@@ -4323,20 +4323,45 @@ body.cover-rounded .fs-cover { border-radius: 10px !important; }
   animation: startup-logo-fly-v5 4.2s cubic-bezier(.22, .8, .18, 1) both;
 }
 @keyframes startup-logo-fly-v5 {
-  0%, 5% { opacity: 0; transform: translate(-50%, -50%) scale(.5); filter: blur(16px); }
+  0%, 5% { opacity: 0; transform: translate(-50%, -50%) scale(.5) rotate(0deg); filter: blur(16px); }
   9% { opacity: .5; filter: blur(8px); }
-  13% { opacity: 1; filter: blur(0); transform: translate(-50%, -50%) scale(1.1); }
-  20% { transform: translate(-50%, -50%) scale(1); }
+  13% { opacity: 1; filter: blur(0); transform: translate(-50%, -50%) scale(1.1) rotate(0deg); }
+  20% {
+    opacity: 1; filter: none;
+    transform: translate(-50%, -50%) scale(1) rotate(0deg);
+    animation-timing-function: cubic-bezier(.18, .8, .4, 1);
+  }
+  /* Прыжок: летим по дуге, чуть задираем нос на подъёме. */
+  31% {
+    opacity: 1;
+    transform: translate(calc(-50% + var(--fly-m1x, 0px)), calc(-50% + var(--fly-m1y, 0px)))
+      scale(calc(1 - (1 - var(--fly-scale, .257)) * .34)) rotate(-3deg);
+    animation-timing-function: cubic-bezier(.3, .55, .5, 1);
+  }
+  /* Верхняя точка: скорость минимальная. */
+  39% {
+    opacity: 1;
+    transform: translate(calc(-50% + var(--fly-m2x, 0px)), calc(-50% + var(--fly-m2y, 0px)))
+      scale(calc(1 - (1 - var(--fly-scale, .257)) * .6)) rotate(-6deg);
+    animation-timing-function: cubic-bezier(.45, 0, .8, .5);
+  }
+  /* Спуск: снова разгоняемся. */
+  50% {
+    opacity: 1;
+    transform: translate(calc(-50% + var(--fly-m3x, 0px)), calc(-50% + var(--fly-m3y, 0px)))
+      scale(calc(1 - (1 - var(--fly-scale, .257)) * .84)) rotate(-3deg);
+    animation-timing-function: cubic-bezier(.4, 0, .82, .6);
+  }
   58% {
     opacity: 1; filter: none;
-    transform: translate(calc(-50% + var(--fly-dx, 0px)), calc(-50% + var(--fly-dy, 0px))) scale(var(--fly-scale, .257));
+    transform: translate(calc(-50% + var(--fly-dx, 0px)), calc(-50% + var(--fly-dy, 0px))) scale(var(--fly-scale, .257)) rotate(0deg);
   }
   62% {
-    transform: translate(calc(-50% + var(--fly-dx, 0px)), calc(-50% + var(--fly-dy, 0px))) scale(calc(var(--fly-scale, .257) * 1.06));
+    transform: translate(calc(-50% + var(--fly-dx, 0px)), calc(-50% + var(--fly-dy, 0px))) scale(calc(var(--fly-scale, .257) * 1.06)) rotate(0deg);
   }
   66%, 100% {
     opacity: 1;
-    transform: translate(calc(-50% + var(--fly-dx, 0px)), calc(-50% + var(--fly-dy, 0px))) scale(var(--fly-scale, .257));
+    transform: translate(calc(-50% + var(--fly-dx, 0px)), calc(-50% + var(--fly-dy, 0px))) scale(var(--fly-scale, .257)) rotate(0deg);
   }
 }
 
