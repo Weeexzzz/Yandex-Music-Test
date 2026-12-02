@@ -116,6 +116,13 @@ async function main() {
       node = node.parentElement;
     }
 
+    const homeVolume = document.querySelector('#mobile-volume');
+    const homePlay = document.querySelector('#mobile-play');
+    const volumePlayDelta = homeVolume && homePlay
+      ? Math.round((homeVolume.getBoundingClientRect().left + homeVolume.getBoundingClientRect().width / 2)
+        - (homePlay.getBoundingClientRect().left + homePlay.getBoundingClientRect().width / 2))
+      : null;
+
     const eqButton = document.querySelector('#player-eq');
     const actionHost = document.querySelector('#player-actions-controls');
     const actionOrder = actionHost ? Array.from(actionHost.querySelectorAll('[data-player-action]')).map((node) => node.dataset.playerAction) : [];
@@ -157,6 +164,7 @@ async function main() {
       soundEntry: hasSoundEntry,
       dislikeX,
       shuffleX,
+      volumePlayDelta,
       actionOrder,
       filerAncestors,
       sound,
@@ -217,6 +225,7 @@ async function main() {
   if (!value.likeInControls) failures.push('like not in center controls');
   if (!value.soundEntry) failures.push('sound entry missing in settings');
   if (!(value.dislikeX != null && value.shuffleX != null && value.dislikeX < value.shuffleX)) failures.push('dislike is not left of shuffle');
+  if (value.volumePlayDelta != null && Math.abs(value.volumePlayDelta) > 1) failures.push('volume slider is not centered above play');
   if (value.panelSliderCount < 1 || value.sliderLefts.length !== 1 || value.valueRights.length !== 1) failures.push('settings sliders not aligned');
   if ((!/gradient/.test(value.shellBackground || '') && !/^rgb\(/.test(value.shellColor || '')) || /^rgba\(\s*0\s*,\s*0\s*,\s*0\s*,\s*0\s*\)$/.test(value.shellColor || '')) failures.push('shell has no readable surface');
   if (!/^none$/.test(value.shellFilter || '') || !/^none$/.test(value.titlebarFilter || '')
