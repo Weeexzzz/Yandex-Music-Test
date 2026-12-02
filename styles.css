@@ -5206,15 +5206,16 @@ input[type="range"]::-webkit-slider-thumb {
 }
 input[type="range"]:hover::-webkit-slider-thumb { transform: scale(1.18); box-shadow: 0 0 0 6px rgba(var(--accent-rgb), 0.28); }
 
-/* Мягкое появление вкладок при смене. */
-#view > * {
-  animation: view-appear 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+/* Мягкое появление только при реальной смене раздела.
+   Перерисовки внутри раздела (догрузка волны, настройки) не анимируются. */
+#view.view-enter {
+  animation: view-enter 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
-@keyframes view-appear {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
+@keyframes view-enter {
+  from { opacity: 0.55; }
+  to { opacity: 1; }
 }
-body.no-animations #view > * { animation: none; }
+body.no-animations #view.view-enter { animation: none; }
 
 /* Кнопки действий: аккуратный hover-подъём. */
 .small-button,

@@ -255,6 +255,7 @@
     seekingProgress: false,
     seekingInput: null,
     seekGuardTimer: null,
+    viewEnterTimer: null,
     previewNotified: new Set(),
     waveAutoLoadNextAt: 0,
     waveAutoLoadFailures: 0,
@@ -1571,6 +1572,22 @@ audioNext.playbackRate = audio.playbackRate;
     else if (!remove && index < 0) state.likes.unshift(track);
   }
 
+  // Обновляет сердечки у конкретного трека без перерисовки всей страницы.
+  function refreshLikeButtons(track) {
+    if (!track) return;
+    const id = String(track.id);
+    const active = isFavorite(track);
+    $$('#view .track-row[data-track-id], #view .track-card[data-track-id]').forEach((row) => {
+      if (String(row.dataset.trackId) !== id) return;
+      const button = row.querySelector('[data-action="like"]');
+      if (!button) return;
+      button.classList.toggle('is-active', active);
+      button.innerHTML = active ? icon('heartFill') : icon('heart');
+    });
+    const fsLike = $('#fs-like');
+    if (fsLike) fsLike.classList.toggle('is-on', active);
+  }
+
   function toggleFavorite(track, bucket) {
     if (!track) return;
     const id = String(track.id);
@@ -1583,7 +1600,9 @@ audioNext.playbackRate = audio.playbackRate;
     saveFavorites();
     applyLocalLike(track, name, remove);
     updatePlayer(state.current);
-    renderCurrentView();
+    const listView = ['likes', 'dislikes', 'library'].includes(state.view);
+    if (listView) renderCurrentView();
+    else refreshLikeButtons(track);
     scheduleLikesRefresh();
     if (state.authed && api.setLike) {
       api.setLike({ trackId: id, bucket: name, remove }).then((result) => {
@@ -1593,7 +1612,8 @@ audioNext.playbackRate = audio.playbackRate;
           saveFavorites();
           scheduleLikesRefresh();
           updatePlayer(state.current);
-          renderCurrentView();
+          if (listView) renderCurrentView();
+          else refreshLikeButtons(track);
           toast((result && result.error) || 'Не удалось сохранить оценку', true);
         }
       }).catch(() => {});
@@ -1713,11 +1733,39 @@ function findTrack(id, listName) {
       (state.loadingHome ? 'Подбираю треки…' : tracks.length + ' треков · ' + (state.guest ? 'гостевой режим, превью треков' : 'рекомендации и вся ваша музыка')) + '</p></div>' +
       '</div>' +
       renderPlayerBlock(tracks[0]) +
-      (visible.length ? '<div class="home-wave-label">Волна</div><div class="track-list">' + visible.map((track, index) => trackRow(track, index, 'wave')).join('') + '</div>' :
+      (visible.length ? '<div class="home-wave-label">Волна</div><div class="track-list" id="home-wave-list">' + visible.map((track, index) => trackRow(track, index, 'wave')).join('') + '</div>' :
         emptyState({ icon: icon('note'), title: 'meoWWave пока пуст', text: 'Попробуйте обновить приложение или поискать музыку вручную.' })) +
-      (remaining > 0 ? '<div class="list-more"><button type="button" class="small-button" data-action="show-more-wave">Показать ещё ' + Math.min(100, remaining) + ' из ' + remaining + '</button></div>' : '') +
+      '<div class="list-more" id="home-wave-more"' + (remaining > 0 ? '' : ' hidden') + '><button type="button" class="small-button" data-action="show-more-wave">Показать ещё ' + Math.min(100, remaining) + ' из ' + remaining + '</button></div>' +
       '</div>';
     paintRanges(view);
+  }
+
+  // Догрузка волны не должна перерисовывать плеер и обложку: добавляем только
+  // новые строки в конец списка, поэтому страница не мигает и не скачет.
+  function updateHomeWaveList() {
+    const list = $('#home-wave-list');
+    const more = $('#home-wave-more');
+    const subtitle = view.querySelector('.wave-page .page-subtitle');
+    const tracks = state.myWave;
+    const visible = tracks.slice(0, state.waveVisible);
+    const remaining = tracks.length - visible.length;
+    if (subtitle) {
+      subtitle.textContent = state.loadingHome ? 'Подбираю треки…' : tracks.length + ' треков · ' + (state.guest ? 'гостевой режим, превью треков' : 'рекомендации и вся ваша музыка');
+    }
+    if (list) {
+      const nodes = list.children.length;
+      if (visible.length < nodes) {
+        list.innerHTML = visible.map((track, index) => trackRow(track, index, 'wave')).join('');
+      } else if (visible.length > nodes) {
+        list.insertAdjacentHTML('beforeend', visible.slice(nodes).map((track, index) => trackRow(track, nodes + index, 'wave')).join(''));
+      }
+      syncCurrentRow(false);
+    }
+    if (more) {
+      more.hidden = remaining <= 0;
+      const button = more.querySelector('button');
+      if (button && remaining > 0) button.textContent = 'Показать ещё ' + Math.min(100, remaining) + ' из ' + remaining;
+    }
   }
 
   function renderPlayerBlock(firstTrack) {
@@ -2042,7 +2090,12 @@ function findTrack(id, listName) {
     state.waveVisible = 100;
     state.waveAutoLoadNextAt = 0;
     state.waveAutoLoadFailures = 0;
-    renderCurrentView();
+    // Не перерисовываем страницу целиком перед загрузкой: обновляем только
+    // подпись, чтобы не было заметного мигания.
+    if (state.view === 'home') {
+      const subtitle = view.querySelector('.wave-page .page-subtitle');
+      if (subtitle) subtitle.textContent = 'Подбираю треки…';
+    }
     try {
       const wave = await api.getMyWave();
       state.myWave = wave.ok ? wave.tracks : [];
@@ -2050,14 +2103,15 @@ function findTrack(id, listName) {
       if (!wave.ok && wave.error) toast(wave.error, true);
     } catch (_) {}
     state.loadingHome = false;
-    if (state.view === 'home') renderHome();
+    if (state.view !== 'home') return;
+    if ($('#home-player') && state.current) updateHomeWaveList();
+    else renderHome();
   }
 
   async function loadMoreWave() {
     if ((!state.authed && !state.guest) || state.waveMoreLoading) return;
     state.waveMoreLoading = true;
     try {
-      renderCurrentView();
       const result = await api.getWaveMore();
       if (result.ok && result.tracks.length) {
         const known = new Set(state.myWave.map((track) => String(track.id)));
@@ -2078,7 +2132,8 @@ function findTrack(id, listName) {
       toast(error.message || 'Не удалось продолжить волну', true);
     } finally {
       state.waveMoreLoading = false;
-      renderCurrentView();
+      if (state.view === 'home' && $('#home-wave-list')) updateHomeWaveList();
+      else renderCurrentView();
     }
   }
 
@@ -2121,7 +2176,8 @@ function findTrack(id, listName) {
       state.myWave.push(...added);
       state.waveAutoLoadFailures = 0;
       state.waveAutoLoadNextAt = Date.now() + 2000;
-      if (state.view === 'home') renderHome();
+      if (state.view === 'home' && $('#home-wave-list')) updateHomeWaveList();
+      else if (state.view === 'home') renderHome();
       preloadNextTrack().catch(() => {});
     } catch (_) { fail(); }
     finally { state.waveAutoLoadInFlight = false; }
@@ -2131,7 +2187,9 @@ function findTrack(id, listName) {
     if (!state.authed && !state.guest) return;
     state.loadingLikes = true;
     state.likesVisible = 100;
-    renderCurrentView();
+    // Перерисовываем только страницу «Любимое»; на остальных вкладках
+    // фоновое обновление лайков не должно мигать.
+    if (state.view === 'likes') renderLikes();
     if (state.guest && !state.authed) {
       const known = [].concat(state.current ? [state.current] : [], state.myWave, state.searchResults, state.queue, state.catalogTracks || []);
       const seen = new Set();
@@ -2152,7 +2210,7 @@ function findTrack(id, listName) {
       if (result.ok) syncServerLikes(result.tracks);
     } catch (_) {}
     state.loadingLikes = false;
-    renderCurrentView();
+    if (state.view === 'likes' || state.view === 'dislikes' || state.view === 'library') renderCurrentView();
     if (state.current) updatePlayer(state.current);
   }
 
@@ -2389,11 +2447,20 @@ function findTrack(id, listName) {
   }
 
   function switchView(viewName) {
+    // Повторное нажатие на активный пункт не перерисовывает страницу.
+    if (state.view === viewName && view.children.length) return;
+    const changed = state.view !== viewName;
     state.view = viewName;
     setActiveNav(viewName);
     document.body.classList.toggle('is-home-view', viewName === 'home');
     renderCurrentView();
-    runDecodeEffect();
+    if (changed) {
+      view.classList.remove('view-enter');
+      void view.offsetWidth;
+      view.classList.add('view-enter');
+      clearTimeout(state.viewEnterTimer);
+      state.viewEnterTimer = setTimeout(() => view.classList.remove('view-enter'), 320);
+    }
     if (viewName === 'likes' && (state.authed || state.guest) && !state.likes.length) loadLikes();
     if (viewName === 'downloads') refreshDownloads();
   }
@@ -2406,7 +2473,7 @@ function findTrack(id, listName) {
     if (action === 'settings') { switchView('settings'); return; }
     if (action === 'home') { switchView('home'); return; }
     if (action === 'likes') { switchView('likes'); return; }
-    if (action === 'show-more-wave') { state.waveVisible += 100; renderHome(); return; }
+    if (action === 'show-more-wave') { state.waveVisible += 100; if (state.view === 'home' && $('#home-wave-list')) updateHomeWaveList(); else renderHome(); return; }
     if (action === 'show-more-likes') { state.likesVisible += 100; renderLikes(); return; }
     if (action === 'refresh-wave') { loadHome(); return; }
     if (action === 'more-wave') { loadMoreWave(); return; }

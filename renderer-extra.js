@@ -2446,7 +2446,6 @@
       } else {
         view.innerHTML = renderCatalogPage(name);
       }
-      runDecodeEffectOnView(view);
       return true;
     }
     return false;
@@ -2500,7 +2499,6 @@
       checkAi(track).then((ai) => {
         if (!ai) return;
         if (state.settings.aiAutoDislike) toggleDislike(track);
-        if (state.view !== 'lyrics') renderCurrentView();
       }).catch(() => {});
     }
   };
