@@ -4326,19 +4326,15 @@ body.cover-rounded .fs-cover { border-radius: 10px !important; }
   0%, 5% { opacity: 0; transform: translate(-50%, -50%) scale(.5); filter: blur(16px); }
   9% { opacity: .5; filter: blur(8px); }
   13% { opacity: 1; filter: blur(0); transform: translate(-50%, -50%) scale(1.1); }
-  22% { transform: translate(-50%, -50%) scale(1); }
-  38% {
+  20% { transform: translate(-50%, -50%) scale(1); }
+  58% {
     opacity: 1; filter: none;
-    transform: translate(calc(-50% + var(--fly-mx, 0px)), calc(-50% + var(--fly-my, 0px))) scale(.62);
-  }
-  55% {
-    opacity: 1;
     transform: translate(calc(-50% + var(--fly-dx, 0px)), calc(-50% + var(--fly-dy, 0px))) scale(var(--fly-scale, .257));
   }
-  63% {
-    transform: translate(calc(-50% + var(--fly-dx, 0px)), calc(-50% + var(--fly-dy, 0px))) scale(calc(var(--fly-scale, .257) * 1.1));
+  62% {
+    transform: translate(calc(-50% + var(--fly-dx, 0px)), calc(-50% + var(--fly-dy, 0px))) scale(calc(var(--fly-scale, .257) * 1.06));
   }
-  72%, 100% {
+  66%, 100% {
     opacity: 1;
     transform: translate(calc(-50% + var(--fly-dx, 0px)), calc(-50% + var(--fly-dy, 0px))) scale(var(--fly-scale, .257));
   }

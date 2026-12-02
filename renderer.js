@@ -3256,23 +3256,24 @@ function findTrack(id, listName) {
       if (!Ctx) return;
       const ctx = new Ctx();
       const now = ctx.currentTime + 0.02;
-      const blip = (start, from, to, duration, peak, type) => {
+      /* Плюх приземления котика: низкий мягкий удар и лёгкий отскок. */
+      const plop = (start, level, duration, from, to, type) => {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
-        osc.type = type;
+        osc.type = type || 'sine';
         osc.frequency.setValueAtTime(from, start);
         osc.frequency.exponentialRampToValueAtTime(to, start + duration);
         gain.gain.setValueAtTime(0.0001, start);
-        gain.gain.exponentialRampToValueAtTime(peak, start + 0.014);
+        gain.gain.exponentialRampToValueAtTime(level, start + 0.012);
         gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
         osc.connect(gain);
         gain.connect(ctx.destination);
         osc.start(start);
         osc.stop(start + duration + 0.03);
       };
-      blip(now, 660, 175, 0.22, 0.2, 'sine');
-      blip(now + 0.09, 330, 110, 0.18, 0.09, 'triangle');
-      setTimeout(() => { try { ctx.close(); } catch (_) {} }, 900);
+      plop(now, 0.30, 0.20, 240, 62, 'sine');
+      plop(now + 0.10, 0.12, 0.14, 300, 90, 'triangle');
+      setTimeout(() => { try { ctx.close(); } catch (_) {} }, 700);
     } catch (_) {}
   }
 
