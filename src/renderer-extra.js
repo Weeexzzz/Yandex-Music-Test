@@ -41,6 +41,11 @@
   /* Утилиты                                                             */
   /* ------------------------------------------------------------------ */
 
+  /* Единый формат подписей ползунков: %, с, мин, px — как в настройках. */
+  function settingLabel(key, value) {
+    return state.hooks.settingLabel ? state.hooks.settingLabel(key, value) : String(value);
+  }
+
   function head(eyebrow, title, subtitle, actions) {
     return '<div class="section-head"><div><div class="eyebrow">' + escapeHtml(eyebrow) + '</div>' +
       '<h1 class="page-title">' + escapeHtml(title) + '</h1>' +
@@ -1329,10 +1334,10 @@
         '<option value="lossless"' + ((s.quality || 'hq') === 'lossless' ? ' selected' : '') + '>Максимальное</option>' +
         '<option value="hq"' + ((s.quality || 'hq') === 'hq' ? ' selected' : '') + '>Высокое</option>' +
         '<option value="nq"' + (s.quality === 'nq' ? ' selected' : '') + '>Обычное</option></select>') +
-      sliderRow('Скорость', '', 'speed', 50, 200, speedValue, speedValue + '%') +
-      sliderRow('Кроссфейд', 'Плавный переход между треками', 'crossfade', 0, 12, crossfadeValue, (crossfadeValue / 12 * 100).toFixed(0) + '%') +
-      sliderRow('Обрезка тишины', '', 'trimSilence', 0, 15, trimValue, (trimValue / 15 * 100).toFixed(0) + '%') +
-      sliderRow('Таймер сна', '', 'sleepMinutes', 0, 180, sleepValue, (sleepValue / 180 * 100).toFixed(0) + '%') +
+      sliderRow('Скорость', '', 'speed', 50, 200, speedValue, settingLabel('speed', speedValue)) +
+      sliderRow('Кроссфейд', 'Плавный переход между треками', 'crossfade', 0, 12, crossfadeValue, settingLabel('crossfade', crossfadeValue)) +
+      sliderRow('Обрезка тишины', '', 'trimSilence', 0, 15, trimValue, settingLabel('trimSilence', trimValue)) +
+      sliderRow('Таймер сна', '', 'sleepMinutes', 0, 180, sleepValue, settingLabel('sleepMinutes', sleepValue)) +
       '</section>' +
       '<section class="sound-section"><div class="sound-section-title">Эквалайзер</div>' +
       '<div class="eq-toolbar">' +
@@ -1463,7 +1468,7 @@
       toggle('Плавные анимации', 'animations', 'Отключите для максимальной отзывчивости') +
       toggle('Звук запуска', 'startupSound', 'Короткий аккорд при старте приложения') +
       toggle('Тонкие полосы прокрутки', 'thinScrollbars', 'Компактный вид скроллбаров') +
-      slider('Скругление интерфейса', 'cornerRadius', 8, 44, clampNumber(s.cornerRadius, 28, 8, 44), clampNumber(s.cornerRadius, 28, 8, 44) + 'px') +
+      slider('Скругление интерфейса', 'cornerRadius', 8, 44, clampNumber(s.cornerRadius, 28, 8, 44), settingLabel('cornerRadius', clampNumber(s.cornerRadius, 28, 8, 44))) +
       select('Форма обложек', 'coverShape', options(['square', 'rounded', 'circle'],
         { square: 'Квадрат', rounded: 'Скруглённые', circle: 'Круг' }, s.coverShape || 'rounded')) +
       select('Плотность списков', 'listDensity', options(['comfortable', 'compact'],
@@ -2451,6 +2456,7 @@
     return false;
   };
   state.hooks.afterRender = afterRender;
+  state.hooks.syncThemedSelect = syncThemedSelect;
   state.hooks.settingsExtra = settingsExtra;
   state.hooks.openSoundModal = openSoundModal;
   state.hooks.closeSoundModal = closeSoundModal;

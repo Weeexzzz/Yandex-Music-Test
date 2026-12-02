@@ -4323,20 +4323,45 @@ body.cover-rounded .fs-cover { border-radius: 10px !important; }
   animation: startup-logo-fly-v5 4.2s cubic-bezier(.22, .8, .18, 1) both;
 }
 @keyframes startup-logo-fly-v5 {
-  0%, 5% { opacity: 0; transform: translate(-50%, -50%) scale(.5); filter: blur(16px); }
+  0%, 5% { opacity: 0; transform: translate(-50%, -50%) scale(.5) rotate(0deg); filter: blur(16px); }
   9% { opacity: .5; filter: blur(8px); }
-  13% { opacity: 1; filter: blur(0); transform: translate(-50%, -50%) scale(1.1); }
-  20% { transform: translate(-50%, -50%) scale(1); }
+  13% { opacity: 1; filter: blur(0); transform: translate(-50%, -50%) scale(1.1) rotate(0deg); }
+  20% {
+    opacity: 1; filter: none;
+    transform: translate(-50%, -50%) scale(1) rotate(0deg);
+    animation-timing-function: cubic-bezier(.18, .8, .4, 1);
+  }
+  /* Прыжок: летим по дуге, чуть задираем нос на подъёме. */
+  31% {
+    opacity: 1;
+    transform: translate(calc(-50% + var(--fly-m1x, 0px)), calc(-50% + var(--fly-m1y, 0px)))
+      scale(calc(1 - (1 - var(--fly-scale, .257)) * .34)) rotate(-3deg);
+    animation-timing-function: cubic-bezier(.3, .55, .5, 1);
+  }
+  /* Верхняя точка: скорость минимальная. */
+  39% {
+    opacity: 1;
+    transform: translate(calc(-50% + var(--fly-m2x, 0px)), calc(-50% + var(--fly-m2y, 0px)))
+      scale(calc(1 - (1 - var(--fly-scale, .257)) * .6)) rotate(-6deg);
+    animation-timing-function: cubic-bezier(.45, 0, .8, .5);
+  }
+  /* Спуск: снова разгоняемся. */
+  50% {
+    opacity: 1;
+    transform: translate(calc(-50% + var(--fly-m3x, 0px)), calc(-50% + var(--fly-m3y, 0px)))
+      scale(calc(1 - (1 - var(--fly-scale, .257)) * .84)) rotate(-3deg);
+    animation-timing-function: cubic-bezier(.4, 0, .82, .6);
+  }
   58% {
     opacity: 1; filter: none;
-    transform: translate(calc(-50% + var(--fly-dx, 0px)), calc(-50% + var(--fly-dy, 0px))) scale(var(--fly-scale, .257));
+    transform: translate(calc(-50% + var(--fly-dx, 0px)), calc(-50% + var(--fly-dy, 0px))) scale(var(--fly-scale, .257)) rotate(0deg);
   }
   62% {
-    transform: translate(calc(-50% + var(--fly-dx, 0px)), calc(-50% + var(--fly-dy, 0px))) scale(calc(var(--fly-scale, .257) * 1.06));
+    transform: translate(calc(-50% + var(--fly-dx, 0px)), calc(-50% + var(--fly-dy, 0px))) scale(calc(var(--fly-scale, .257) * 1.06)) rotate(0deg);
   }
   66%, 100% {
     opacity: 1;
-    transform: translate(calc(-50% + var(--fly-dx, 0px)), calc(-50% + var(--fly-dy, 0px))) scale(var(--fly-scale, .257));
+    transform: translate(calc(-50% + var(--fly-dx, 0px)), calc(-50% + var(--fly-dy, 0px))) scale(var(--fly-scale, .257)) rotate(0deg);
   }
 }
 
@@ -5473,4 +5498,384 @@ body.cover-circle :is(.track-cover, .row-cover, .catalog-cover, .chart-cover,
   z-index: 1;
   width: 18px;
   height: 18px;
+}
+
+/* ================================================================== */
+/* ================================================================== */
+/* v1.6.0 — единый стиль: кнопки, значки и текст одинаковы везде        */
+/* ================================================================== */
+
+:root {
+  --ui-icon: 18px;
+  --ui-control: 38px;
+  --ui-compact: 32px;
+  --ui-play: 46px;
+  --ui-button-h: 34px;
+  --ui-button-pad: 14px;
+}
+
+/* --- Иконки: толщина, концы и размеры по умолчанию ------------------ */
+svg[data-icon] {
+  display: block;
+  flex: 0 0 auto;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+svg[data-icon] :is(path, rect, circle, line, polyline, polygon, ellipse) {
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* --- Круглые иконки-кнопки: один размер, фон и hover ----------------- */
+.mini-button,
+.icon-button,
+.action-button,
+.control-button,
+.toggle-button,
+.repeat-button,
+.home-icon-action,
+.row-play,
+.track-card-play,
+.player-controls button:not(.play-button),
+.player-right .mini-button,
+.fs-controls button:not(.fs-play),
+.fullscreen-player .fs-actions button:not(.fs-text-button) {
+width: var(--ui-control) !important;
+  height: var(--ui-control) !important;
+  padding: 0 !important;
+  flex: 0 0 auto !important;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50% !important;
+  border: 1px solid rgba(var(--text-rgb), 0.14);
+  background: rgba(var(--text-rgb), 0.06);
+  color: var(--muted);
+}
+
+.mini-button:hover,
+.icon-button:hover,
+.action-button:hover,
+.control-button:hover,
+.toggle-button:hover,
+.repeat-button:hover,
+.home-icon-action:hover,
+.row-play:hover,
+.track-card-play:hover,
+.player-controls button:not(.play-button):hover,
+.player-right .mini-button:hover,
+.fs-controls button:not(.fs-play):hover,
+.fullscreen-player .fs-actions button:not(.fs-text-button):hover {
+  background: rgba(var(--text-rgb), 0.12);
+  color: var(--ink);
+}
+
+.mini-button.is-active,
+.icon-button.is-active,
+.action-button.is-active,
+.control-button.is-active,
+.toggle-button.is-active,
+.repeat-button.is-active,
+.home-icon-action.is-active,
+.player-controls button.is-active,
+.player-right .mini-button.is-active,
+.fs-controls button.is-active,
+.fullscreen-player .fs-actions button.is-active,
+.fullscreen-player .fs-actions button.is-on {
+  color: var(--accent);
+  border-color: rgba(var(--accent-rgb), 0.5);
+  background: rgba(var(--accent-rgb), 0.12);
+}
+
+.mini-button svg,
+.icon-button svg,
+.action-button svg,
+.control-button svg,
+.toggle-button svg,
+.repeat-button svg,
+.home-icon-action svg,
+.row-play svg,
+.track-card-play svg,
+.player-controls button svg,
+.player-right .mini-button svg,
+.fs-controls button svg,
+.fullscreen-player .fs-actions button svg {
+  width: var(--ui-icon) !important;
+  height: var(--ui-icon) !important;
+  margin: 0;
+}
+
+/* Более крупные кнопки в списках строк: чуть компактнее, но тот же стиль. */
+.track-row .row-play,
+.track-row .row-actions .icon-button,
+.track-card .track-card-play,
+.track-card .row-actions .icon-button {
+  width: var(--ui-compact) !important;
+  height: var(--ui-compact) !important;
+}
+
+.track-row .row-play svg,
+.track-card .track-card-play svg,
+.track-row .row-actions .icon-button svg,
+.track-card .row-actions .icon-button svg {
+  width: 16px !important;
+  height: 16px !important;
+}
+
+.track-card-play {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: transparent;
+}
+
+.row-play:hover,
+.track-card-play:hover {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: transparent;
+}
+
+.fullscreen-player .fs-actions button svg,
+.home-stage .fs-actions button.home-icon-action svg {
+  width: 18px !important;
+  height: 18px !important;
+  margin: 0;
+}
+
+/* --- Круглые play-кнопки: одинаковые размер и заливка ----------------- */
+.play-button,
+.fs-play,
+.fs-controls .fs-play {
+  width: var(--ui-play) !important;
+  height: var(--ui-play) !important;
+  border-radius: 50% !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(145deg, var(--accent-2), var(--accent));
+  color: var(--accent-ink);
+  border: 0;
+}
+
+.play-button svg,
+.fs-play svg,
+.fs-controls .fs-play svg,
+.player-controls .play-button svg {
+  width: 22px !important;
+  height: 22px !important;
+  margin: 0;
+}
+
+.fullscreen-player .fs-actions button:not(.fs-text-button) svg,
+.home-stage .fs-actions button.home-icon-action svg {
+  width: 18px !important;
+  height: 18px !important;
+  flex: 0 0 18px !important;
+  margin: 0;
+}
+
+/* --- Текстовые и пилюльные кнопки: один размер и форма ----------------- */
+.small-button,
+.primary-button,
+.ghost-button,
+.fs-text-button,
+.tab-button,
+.chip-toggle,
+.settings-tab,
+.login-pill,
+.mobile-actions .mobile-pill {
+display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  gap: 7px;
+  height: var(--ui-button-h) !important;
+  min-height: var(--ui-button-h) !important;
+  padding: 0 var(--ui-button-pad) !important;
+  border-radius: 999px !important;
+  border: 1px solid rgba(var(--text-rgb), 0.14);
+  background: rgba(var(--text-rgb), 0.06);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.small-button:hover,
+.fs-text-button:hover,
+.tab-button:hover,
+.chip-toggle:hover,
+.settings-tab:hover,
+.login-pill:hover,
+.mobile-actions .mobile-pill:hover {
+  background: rgba(var(--text-rgb), 0.12);
+}
+
+.tab-button.is-active,
+.chip-toggle.is-active,
+.settings-tab.is-active,
+.fs-text-button.is-active,
+.mobile-actions .mobile-pill.is-active,
+.chip-toggle:has(input:checked) {
+  color: var(--accent);
+  border-color: rgba(var(--accent-rgb), 0.5);
+  background: rgba(var(--accent-rgb), 0.14);
+}
+
+.primary-button {
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--accent-ink);
+}
+
+.ghost-button {
+  background: rgba(var(--text-rgb), 0.10);
+  border-color: rgba(var(--text-rgb), 0.22);
+}
+
+/* --- Сайдбар: одинаковые пункты -------------------------------------- */
+.nav-item {
+  height: 44px;
+  border-radius: 14px !important;
+  font-size: 13px;
+  font-weight: 600;
+  gap: 12px;
+  padding: 0 12px;
+}
+
+.nav-item .nav-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.nav-item.is-active {
+  background: rgba(var(--accent-rgb), 0.16);
+  color: var(--accent);
+}
+
+/* --- Типографика: один масштаб --------------------------------------- */
+.page-title {
+  font-size: clamp(24px, 2.6vw, 30px);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+.page-subtitle { font-size: 13px; }
+
+.section-title { font-size: 18px; font-weight: 800; letter-spacing: -0.02em; }
+.panel-title { font-size: 15px; font-weight: 800; }
+
+.row-title,
+.track-card-title,
+.player-meta strong,
+.fs-title,
+.mobile-title { font-size: 13px; font-weight: 700; }
+
+.row-artist,
+.row-album,
+.track-card-artist,
+.player-meta span,
+.fs-artist,
+.mobile-artist { font-size: 11px; }
+
+.row-time { font-size: 11px; }
+
+.empty-title { font-size: 18px; font-weight: 800; }
+.empty-text { font-size: 13px; }
+
+.home-wave-label { font-size: 11px; font-weight: 800; letter-spacing: 0.14em; }
+
+/* --- Строки и карточки: единые скругления и отступы ------------------- */
+.track-row {
+  grid-template-columns: 42px minmax(0, 1.4fr) minmax(0, 0.9fr) 52px auto;
+  border-radius: 14px;
+}
+
+.track-card { border-radius: 16px; }
+.track-row .row-actions { gap: 4px; }
+.player-controls { gap: 10px; }
+.fs-controls { gap: 14px; }
+.fs-actions { gap: 10px; }
+
+/* ================================================================== */
+/* v1.6.0 — неподвижный hover, единая сетка 8 pt и общая типографика    */
+/* ================================================================== */
+
+:root {
+  --grid-unit: 8px;
+  --grid-gap: calc(var(--grid-unit) * 2);
+  --grid-radius: 14px;
+}
+
+/* Hover меняет только цвета. Никаких scale/translate/filter — они и
+   вызывали микро-дёргание соседних кнопок и текста на главной. */
+:where(.play-button, .fs-play, .mini-button, .icon-button, .action-button,
+  .control-button, .toggle-button, .repeat-button, .home-icon-action,
+  .row-play, .track-card-play, .player-controls button, .player-right button,
+  .player-actions button, .fs-controls button, .fullscreen-player .fs-actions button,
+  .small-button, .primary-button, .ghost-button, .fs-text-button, .tab-button,
+  .chip-toggle, .settings-tab, .login-pill, .mobile-pill, .eq-preset,
+  .eq-power, .eq-reset) {
+  transform: none !important;
+  filter: none !important;
+  will-change: background-color, border-color, color;
+  transition: background-color .14s ease, border-color .14s ease, color .14s ease !important;
+}
+
+/* Единые отступы и выравнивание по 8 pt. */
+.setting-row:not(.color-row) {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) minmax(200px, 42%) !important;
+  gap: var(--grid-gap) !important;
+  align-items: center !important;
+  padding-block: calc(var(--grid-unit) * 1.5) !important;
+}
+.setting-control {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--grid-unit);
+  min-width: 0;
+}
+.setting-control .slider { flex: 1 1 auto; min-width: 120px; }
+.setting-value {
+  min-width: 56px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.player-controls,
+.fs-controls,
+.fs-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--grid-gap) !important;
+}
+
+/* Один и тот же текст на главной, в плеере и на полном экране. */
+.home-stage .fs-title,
+.fullscreen-player .fs-title,
+.player-meta strong {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1.25;
+}
+.home-stage .fs-artist,
+.fullscreen-player .fs-artist,
+.player-meta span {
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+/* Обложки одной формы и пропорций во всех списках. */
+:where(.track-cover, .row-cover, .catalog-cover, .chart-cover,
+  .home-stage .fs-cover, .fullscreen-player .fs-cover) {
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
 }

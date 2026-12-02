@@ -3144,13 +3144,41 @@ function findTrack(id, listName) {
       if (['glassOpacity', 'uiScale', 'wallpaperDim', 'textFontSize', 'textLineHeight',
         'wallpaperPositionX', 'wallpaperPositionY', 'wallpaperScale', 'wallpaperScaleX',
         'wallpaperScaleY', 'wallpaperOpacity', 'wallpaperSaturate'].includes(key)) return value + '%';
-      if (['glassBlur', 'cornerRadius', 'wallpaperBlur', 'textShadow', 'textGlow'].includes(key)) return value + 'px';
+      if (['glassBlur', 'sidebarBlur', 'cornerRadius', 'wallpaperBlur', 'textShadow', 'textGlow'].includes(key)) return value + 'px';
       if (key === 'textLetterSpacing') return value + 'px';
       if (key === 'textWeight') return String(value);
       if (key === 'textGradientAngle') return value + '°';
       if (key === 'sleepMinutes') return value + ' мин';
       if (['crossfade', 'trimSilence'].includes(key)) return value + ' с';
       return String(value);
+    }
+
+    /* Один форматтер под все панели: звук, настройки, модальные окна. */
+    state.hooks.settingLabel = settingLabel;
+
+    /* Если один и тот же параметр показан в нескольких местах — обновляем все. */
+    function syncSettingControls(key, value, uiValue) {
+      const labelValue = uiValue == null ? value : uiValue;
+      const escaped = String(key).replace(/["\\]/g, '\\$&');
+      document.querySelectorAll('[data-setting="' + escaped + '"]').forEach((control) => {
+        if (control.type === 'checkbox') {
+          control.checked = Boolean(value);
+          return;
+        }
+        if (control.type === 'range') {
+          control.value = String(labelValue);
+          const min = Number(control.min || 0);
+          const max = Number(control.max || 100);
+          const percent = max === min ? 0 : ((Number(labelValue) - min) / (max - min)) * 100;
+          control.style.setProperty('--fill', Math.max(0, Math.min(100, percent)) + '%');
+        } else {
+          control.value = String(value);
+        }
+        if (control.tagName === 'SELECT' && state.hooks.syncThemedSelect) state.hooks.syncThemedSelect(control);
+      });
+      document.querySelectorAll('[data-value-for="' + escaped + '"]').forEach((output) => {
+        output.textContent = settingLabel(key, labelValue);
+      });
     }
 
     /* Значения по умолчанию: к ним ползунок притягивается рядом с ними. */
@@ -3288,6 +3316,7 @@ function findTrack(id, listName) {
       }
       if (target.type === 'range') applyAppearanceSoon();
       else applyAppearance();
+      syncSettingControls(key, state.settings[key], target.value);
       scheduleSettingsSave();
     }
 
@@ -3295,6 +3324,7 @@ function findTrack(id, listName) {
       const target = event.target;
       if (!target.dataset.setting) return;
       state.settings[target.dataset.setting] = settingValue(target.dataset.setting, target.value, target);
+      syncSettingControls(target.dataset.setting, state.settings[target.dataset.setting], target.value);
       if (target.dataset.setting === 'themePreset') applyThemePreset(target.value);
       if (target.dataset.setting === 'equalizerPreset') {
         state.settings.equalizerBands = (EQ_PRESETS[target.value] || EQ_PRESETS.flat).slice();
@@ -3412,13 +3442,26 @@ function findTrack(id, listName) {
     const dx = rect.left + rect.width / 2 - window.innerWidth / 2;
     const dy = rect.top + rect.height / 2 - window.innerHeight / 2;
     const length = Math.hypot(dx, dy) || 1;
-    const arc = 78;
-    const midX = dx * 0.46 + (-dy / length) * arc;
-    const midY = dy * 0.46 + (dx / length) * arc;
+    // Прыжок по дуге: квадратичная кривая из центра к логотипу в сайдбаре.
+    // Контрольная точка вынесена в сторону и вверх, чтобы котик «подлетал».
+    const arc = 150;
+    const controlX = dx * 0.5 + (-dy / length) * arc;
+    const controlY = dy * 0.5 + (dx / length) * arc;
+    const pointAt = (t) => [
+      2 * (1 - t) * t * controlX + t * t * dx,
+      2 * (1 - t) * t * controlY + t * t * dy,
+    ];
+    const [m1x, m1y] = pointAt(0.29);
+    const [m2x, m2y] = pointAt(0.5);
+    const [m3x, m3y] = pointAt(0.79);
     splash.style.setProperty('--fly-dx', dx.toFixed(1) + 'px');
     splash.style.setProperty('--fly-dy', dy.toFixed(1) + 'px');
-    splash.style.setProperty('--fly-mx', midX.toFixed(1) + 'px');
-    splash.style.setProperty('--fly-my', midY.toFixed(1) + 'px');
+    splash.style.setProperty('--fly-m1x', m1x.toFixed(1) + 'px');
+    splash.style.setProperty('--fly-m1y', m1y.toFixed(1) + 'px');
+    splash.style.setProperty('--fly-m2x', m2x.toFixed(1) + 'px');
+    splash.style.setProperty('--fly-m2y', m2y.toFixed(1) + 'px');
+    splash.style.setProperty('--fly-m3x', m3x.toFixed(1) + 'px');
+    splash.style.setProperty('--fly-m3y', m3y.toFixed(1) + 'px');
     splash.style.setProperty('--fly-scale', (rect.width / sourceSize).toFixed(4));
     splash.style.setProperty('--fly-size', rect.width + 'px');
     startupGeom.cx = Math.round(rect.left + rect.width / 2);
