@@ -90,7 +90,7 @@ const DEFAULT_SETTINGS = {
     playerText: '#f5f5f5', lyricsBg: 'rgba(255, 255, 255, 0.04)',
     lyricsText: 'rgba(245, 245, 245, 0.38)', lyricsActive: '#ffffff',
   },
-  coverTheme: false,
+  coverTheme: 'off',
   compact: false,
   showWave: true,
 
@@ -268,10 +268,12 @@ function getSettings() {
     /* Старая шкала 0–1 не совпадала с ползунком 20–92 %. Переводим
        плотность на новую шкалу и возвращаем темам главный приоритет. */
     result.glassOpacity = 0.9;
-    result.coverTheme = false;
+    result.coverTheme = 'off';
     result.glassRangeV104Done = true;
     writeJson(SETTINGS_PATH, result);
   }
+  if (result.coverTheme === true) result.coverTheme = 'dark';
+  else if (result.coverTheme !== 'light' && result.coverTheme !== 'dark') result.coverTheme = 'off';
   return result;
 }
 
@@ -403,11 +405,14 @@ function normalizeTrack(raw) {
   const albums = Array.isArray(raw.albums) ? raw.albums : [];
   const album = albums[0] || {};
   const artists = (raw.artists || []).map((item) => item && item.name).filter(Boolean);
+  const artistsIds = (raw.artists || []).map((item) => item && item.id ? String(item.id) : '').filter(Boolean);
   return {
     id: String(raw.id),
     title: raw.title || 'Без названия',
     artists,
     artist: artists.join(', ') || 'Неизвестный исполнитель',
+    artistsIds,
+    artistId: artistsIds[0] || null,
     album: album.title || '',
     albumId: album.id ? String(album.id) : null,
     year: album.year || null,
@@ -1371,7 +1376,7 @@ ipcMain.handle('volna:open-path', async (_event, target) => {
 ipcMain.handle('volna:open-external', async (_event, target) => {
   try {
     const url = new URL(String(target || ''));
-    if (!['http:', 'https:'].includes(url.protocol)) return { ok: false, error: 'Недопустимый адрес' };
+    if (!['http:', 'https:', 'mailto:'].includes(url.protocol)) return { ok: false, error: 'Недопустимый адрес' };
     const error = await shell.openExternal(url.toString());
     return { ok: !error, error: error || null };
   } catch (error) {
@@ -1523,6 +1528,14 @@ ipcMain.handle('volna:get-my-wave', async () => {
   } catch (error) {
     return { ok: false, error: error.message || String(error), tracks: [], likes: [] };
   }
+});
+ipcMain.handle('volna:reset-wave-session', async () => {
+  waveSessionId = null;
+  waveBatchId = null;
+  waveSessionQueue = [];
+  waveMoreCache = null;
+  guestWaveSession = { batchId: null, radioSessionId: null, seen: new Set() };
+  return { ok: true };
 });
 ipcMain.handle('volna:get-wave-more', async () => {
   const now = Date.now();

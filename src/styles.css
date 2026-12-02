@@ -19,7 +19,7 @@
   --color-sidebar: rgba(255, 255, 255, 0.03);
   --color-sidebar-button: transparent;
   --color-sidebar-button-hover: rgba(255, 255, 255, 0.09);
-  --color-sidebar-button-active: #ffffff;
+  --color-sidebar-button-active: rgba(255, 255, 255, 0.28);
   --color-accent: #ffffff;
   --color-player: #0d0d0d;
   --color-player-text: #f5f5f5;
@@ -836,7 +836,7 @@ body.is-paused .wave-bars i { animation-play-state: paused; }
   transition: opacity 0.2s ease, transform 0.2s ease;
 }
 .track-card:hover .track-card-play { opacity: 1; transform: translateY(0); }
-.track-card-play svg { width: 15px; height: 15px; margin-left: 1px; }
+.track-card-play svg { width: 15px; height: 15px; margin-left: 0; }
 
 .track-card-title {
   overflow: hidden;
@@ -918,7 +918,7 @@ body.is-paused .wave-bars i { animation-play-state: paused; }
   transition: background 0.16s ease, transform 0.16s ease;
 }
 .row-play:hover { background: var(--accent); color: var(--accent-ink); transform: scale(1.05); }
-.row-play svg { width: 14px; height: 14px; margin-left: 1px; }
+.row-play svg { width: 14px; height: 14px; margin-left: 0; }
 
 /* ------------------------------------------------------------------ */
 /* Empty / welcome                                                     */
@@ -2354,7 +2354,7 @@ input[type="checkbox"].switch:checked::after { transform: translateX(18px); }
 .sidebar { background: var(--color-sidebar); border-right-color: var(--color-border); }
 .nav-item { background: var(--color-sidebar-button); color: var(--color-text-muted); }
 .nav-item:hover { background: var(--color-sidebar-button-hover); color: var(--color-text); }
-.nav-item.is-active { background: var(--color-sidebar-button-active); color: var(--color-accent-ink); }
+.nav-item.is-active { background: rgba(255, 255, 255, 0.22); color: var(--color-accent-ink); }
 .nav-item.is-active svg { color: var(--color-accent-ink); }
 .player { border-color: var(--color-border); background: var(--color-player); }
 .player-meta strong, .side-card-title, .row-title { color: var(--color-player-text); }
@@ -3111,9 +3111,9 @@ button:active,
 }
 .nav-item:hover { background: var(--control-hover, rgba(var(--text-rgb), 0.08)); color: var(--ink); }
 .nav-item.is-active {
-  background: var(--color-accent);
-  color: var(--color-accent-ink);
-  box-shadow: 0 6px 18px rgba(var(--accent-rgb), 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.20);
+  background: rgba(var(--accent-rgb), 0.30);
+  color: var(--ink);
+  box-shadow: 0 6px 18px rgba(var(--accent-rgb), 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 .nav-item.is-active svg { color: var(--color-accent-ink); }
 .nav-item.is-active::before { display: none; }
@@ -3267,7 +3267,7 @@ body.no-animations .primary-button { transition: none !important; }
 }
 
 #wallpaper {
-  filter: blur(calc(var(--wallpaper-blur, 0px) + var(--glass-blur, 0px) * 0.65)) saturate(1.04);
+  filter: blur(calc(var(--wallpaper-blur, 0px) + var(--glass-blur, 0px) * 0.65)) saturate(var(--wallpaper-saturate, 1.04));
 }
 body.fullscreen-player-open #wallpaper {
   filter: blur(28px) saturate(1.08);
@@ -3286,8 +3286,8 @@ body.fullscreen-player-open #wallpaper {
   padding: 10px 24px 14px;
 }
 .sidebar {
-  background: linear-gradient(180deg, rgba(var(--text-rgb), 0.042), rgba(var(--text-rgb), 0.014));
-  border-right: 1px solid rgba(var(--text-rgb), 0.075);
+  background: linear-gradient(180deg, rgba(var(--text-rgb), 0.055), rgba(var(--text-rgb), 0.02));
+  border-right: 1px solid rgba(var(--text-rgb), 0.085);
   box-shadow: none;
 }
 .main { background: transparent; }
@@ -3979,8 +3979,8 @@ input[type="range"].is-magnet::-moz-range-thumb {
 /* Затемнение применяется к самой картинке обоев, а не ко всему окну. */
 #wallpaper {
   filter: blur(calc(var(--wallpaper-blur, 0px) + var(--glass-blur, 0px) * 0.65))
-    saturate(1.04)
-    brightness(calc(1 - var(--wallpaper-dim, 0.38)));
+    saturate(var(--wallpaper-saturate, 1.18))
+    brightness(calc(1 - var(--wallpaper-dim, 0.30)));
   transform: scale(1.06);
 }
 body.fullscreen-player-open #wallpaper {
@@ -4223,6 +4223,23 @@ body.cover-circle .row-cover { border-radius: 50%; }
 /* Большой плеер: плотный фон, крестик на всю область, форма обложки. */
 .fullscreen-player { background: rgb(8, 7, 12) !important; }
 .fs-close { width: 46px; height: 46px; }
+/* Кликабельная область крестика: сама кнопка крупнее, иконка остаётся компактной. */
+.fs-close {
+  position: absolute;
+  top: 10px; right: 14px;
+  width: 64px; height: 64px;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.fs-close svg {
+  width: 20px; height: 20px;
+  pointer-events: none;
+}
+.fs-close:hover { background: rgba(var(--accent-rgb), 0.16); border-color: rgba(var(--accent-rgb), 0.4); }
 body.cover-circle .fs-cover { border-radius: 50% !important; }
 body.cover-square .fs-cover { border-radius: 6px !important; }
 body.cover-rounded .fs-cover { border-radius: 10px !important; }
@@ -4309,19 +4326,15 @@ body.cover-rounded .fs-cover { border-radius: 10px !important; }
   0%, 5% { opacity: 0; transform: translate(-50%, -50%) scale(.5); filter: blur(16px); }
   9% { opacity: .5; filter: blur(8px); }
   13% { opacity: 1; filter: blur(0); transform: translate(-50%, -50%) scale(1.1); }
-  22% { transform: translate(-50%, -50%) scale(1); }
-  38% {
+  20% { transform: translate(-50%, -50%) scale(1); }
+  58% {
     opacity: 1; filter: none;
-    transform: translate(calc(-50% + var(--fly-mx, 0px)), calc(-50% + var(--fly-my, 0px))) scale(.62);
-  }
-  55% {
-    opacity: 1;
     transform: translate(calc(-50% + var(--fly-dx, 0px)), calc(-50% + var(--fly-dy, 0px))) scale(var(--fly-scale, .257));
   }
-  63% {
-    transform: translate(calc(-50% + var(--fly-dx, 0px)), calc(-50% + var(--fly-dy, 0px))) scale(calc(var(--fly-scale, .257) * 1.1));
+  62% {
+    transform: translate(calc(-50% + var(--fly-dx, 0px)), calc(-50% + var(--fly-dy, 0px))) scale(calc(var(--fly-scale, .257) * 1.06));
   }
-  72%, 100% {
+  66%, 100% {
     opacity: 1;
     transform: translate(calc(-50% + var(--fly-dx, 0px)), calc(-50% + var(--fly-dy, 0px))) scale(var(--fly-scale, .257));
   }
@@ -4897,7 +4910,7 @@ body.is-home-view .sidebar .profile-card {
 
 .mobile-player-shell .mobile-player {
   min-width: 0;
-  margin: 0;
+  margin: 0 auto;
   transition: transform 0.5s cubic-bezier(.22,.8,.24,1), opacity 0.36s ease;
 }
 
@@ -4909,4 +4922,529 @@ body.is-home-view .sidebar .profile-card {
 .mobile-player-shell .mobile-lyrics-panel {
   min-width: 0;
   align-self: center;
+}
+/* ------------------------------------------------------------------ */
+/* v1.2.7 — профили исполнителей: кликабельные имена                    */
+/* ------------------------------------------------------------------ */
+
+.artist-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  text-align: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 3px;
+  transition: color 0.15s ease;
+}
+
+.artist-link:hover { color: var(--accent); text-decoration-style: solid; }
+
+.artist-link-mobile { text-decoration: underline dotted; }
+
+/* ------------------------------------------------------------------ */
+/* v1.3.0 — глобальное скругление интерфейса                            */
+/* Кружки и таблетки (50%, 999px) остаются прежними, все остальные      */
+/* прямоугольные элементы получают радиус из токенов --r-*. Слой в конце */
+/* файла перекрывает более ранние правила той же специфичности.         */
+/* ------------------------------------------------------------------ */
+
+:where(.app-shell, .sidebar, .panel, .modal, .library-menu,
+  .track-card, .track-row, .mobile-player-shell, .mobile-artist-card,
+  .search-input, .setting-control, .select-input, .button, .primary-button,
+  .ghost-button, .icon-button, .action-chip, .chip-toggle, .tab-button,
+  .settings-tab, .library-menu-chip, .catalog-cover, .lyrics-cover,
+  .empty-state, .sound-modal, .account-modal, .lyrics-panel, .update-card,
+  .toast, .mini-player, .wave-page, .section-head, .row-cover,
+  .track-card-play, .row-play, .cover-art, .now-playing, .photo-box,
+  .stat-grid div, .annotation, .artist-genres, .artist-links, .chart-row,
+  .chart-cover, .badge, .tag, .tooltip, .dropdown, .menu, .popover,
+  .eq-panel, .eq-slider, .volume-popover, .playlist-card, .album-card,
+  .recommend-card, .queue-panel, .lyrics-line, .line, .progress, .slider-track,
+  .slider-fill, .slider-thumb, .range-input, .toggle-button, .repeat-button,
+  .control-button, .action-button, .album-cover, .artist-cover, .playlist-cover,
+  .mobile-cover, .cover, .avatar, .badge-dot,
+  input, select, textarea, button, .nav-item, .topbar, .window-control) {
+  border-radius: var(--r-md) !important;
+}
+
+:where(.track-card, .panel, .modal, .library-menu, .mobile-player-shell,
+  .mobile-artist-card, .search-input, .setting-control, .sound-modal,
+  .account-modal, .lyrics-panel, .update-card, .toast, .mini-player,
+  .wave-page, .section-head, .row-cover, .cover-art, .now-playing, .photo-box,
+  .stat-grid div, .annotation, .playlist-card, .album-card, .recommend-card,
+  .queue-panel, .lyrics-panel, .progress, .slider-track, .album-cover,
+  .artist-cover, .playlist-cover, .mobile-cover, .cover, .avatar) {
+  border-radius: var(--r-lg) !important;
+}
+
+:where(.catalog-cover, .eq-panel, .eq-slider, .volume-popover, .badge,
+  .tag, .chart-row, .chart-cover, .row-play, .track-card-play, .icon-button,
+  .control-button, .action-button, .button, .primary-button, .ghost-button,
+  .action-chip, .chip-toggle, .tab-button, .settings-tab, .library-menu-chip) {
+  border-radius: var(--r-sm) !important;
+}
+
+:where(.lyrics-cover, .lyrics-line, .line, .slider-fill, .slider-thumb,
+  .range-input, .badge-dot, .avatar, .highlight) {
+  border-radius: var(--r-sm) !important;
+}
+
+/* Круглые и таблеточные элементы: вернуть им родную форму. */
+:where(.play-button, .fs-play, .round-button, .circle-button, .avatar-circle,
+  .badge-dot, .slider-thumb, .row-play.is-circle, .player-play, .mobile-play,
+  .cover-circle, .track-card-play.is-round) {
+  border-radius: 50% !important;
+}
+:where(.chip-toggle, .tab-button, .action-chip, .badge, .tag, .library-menu-chip) {
+  border-radius: 999px !important;
+}
+/* ------------------------------------------------------------------ */
+/* v1.3.2 — очередь в главном меню                                      */
+/* ------------------------------------------------------------------ */
+
+.queue-page .queue-current {
+  margin-bottom: 14px;
+}
+.queue-page .queue-current-label {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 6px;
+}
+.queue-page .queue-next-label {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 18px 0 6px;
+}
+
+/* ------------------------------------------------------------------ */
+/* v1.3.3 — единый стиль плеера: главная = полноэкранный               */
+/* ------------------------------------------------------------------ */
+
+.mobile-player {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  width: min(520px, 100%);
+  margin: 0 auto 22px;
+  padding: clamp(20px, 4vw, 34px) clamp(18px, 4vw, 40px);
+  border: 0 !important;
+  border-radius: 0;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.mobile-player::before {
+  content: none;
+  display: none;
+}
+
+.mobile-player > * { position: relative; }
+
+.mobile-cover-wrap {
+  width: min(300px, 72%);
+  max-width: 320px;
+  aspect-ratio: 1 / 1;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 26px 64px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.mobile-track-meta { text-align: center; }
+.mobile-kicker { display: none; }
+.mobile-title { font-size: clamp(20px, 2.6vw, 26px); font-weight: 800; letter-spacing: 0; }
+.mobile-artist { font-size: 13px; }
+
+.mobile-progress-row {
+  width: 100%;
+  max-width: 420px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.mobile-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.mobile-controls .mini-button {
+  width: 34px; height: 34px;
+  border-radius: 50% !important;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--ink);
+}
+.mobile-controls .mini-button svg { width: 18px; height: 18px; }
+.mobile-controls .mini-button.is-active { border-color: var(--accent); color: var(--accent); }
+.mobile-controls .play-button {
+  width: 46px; height: 46px;
+  border-radius: 50% !important;
+  background: var(--accent);
+  color: var(--accent-ink);
+  border: none;
+}
+.mobile-controls .play-button svg { width: 18px; height: 18px; }
+
+.mobile-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.mobile-actions .mobile-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 15px;
+  border-radius: 999px !important;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink);
+  font-size: 11px;
+  cursor: pointer;
+}
+.mobile-actions .mobile-pill svg { width: 15px; height: 15px; flex: 0 0 15px; }
+.mobile-actions .mobile-pill.is-active { color: var(--accent); border-color: rgba(var(--accent-rgb), 0.5); }
+
+.mobile-actions.mobile-tools {
+  gap: 8px;
+  margin-top: 2px;
+}
+.mobile-actions.mobile-tools .mini-button {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50% !important;
+}
+.mobile-actions.mobile-tools .mini-button svg { width: 17px; height: 17px; }
+
+.mobile-volume {
+  width: 100%;
+  max-width: 320px;
+  color: var(--muted);
+}
+
+.mobile-lyrics-panel {
+  border-radius: var(--r-lg, 22px);
+  border: 1px solid rgba(var(--accent-rgb), 0.18);
+  background: rgba(10, 8, 14, 0.55);
+  backdrop-filter: blur(28px);
+  -webkit-backdrop-filter: blur(28px);
+}
+
+body.cover-circle .mobile-cover-wrap,
+body.cover-circle .mobile-cover { border-radius: 50% !important; }
+body.cover-square .mobile-cover-wrap,
+body.cover-square .mobile-cover { border-radius: 6px !important; }
+/* ------------------------------------------------------------------ */
+/* v1.3.4 — идеальное центрирование иконок в кнопках                   */
+/* ------------------------------------------------------------------ */
+
+:where(.icon-button, .row-play, .track-card-play, .mini-button,
+  .player-controls > button, .player-right > button, .player-actions button,
+  .fs-controls button, .chart-cover, .action-button, .control-button,
+  .small-button, .tab-button, .settings-tab, .row-actions .icon-button,
+  .library-menu-chip, .chip-toggle, .toggle-button, .repeat-button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+:where(.icon-button svg, .row-play svg, .track-card-play svg, .mini-button svg,
+  .nav-item svg, .player-controls button svg, .player-right button svg,
+  .player-actions button svg, .fs-controls button svg, .action-button svg,
+  .control-button svg, .small-button svg, .tab-button svg, .settings-tab svg,
+  .library-menu-chip svg, .chip-toggle svg, .toggle-button svg, .repeat-button svg) {
+  display: block;
+  margin: 0;
+  flex: 0 0 auto;
+}
+/* ------------------------------------------------------------------ */
+/* v1.4.0 — дизайн-полировка: плавные hover, акцентный прогресс        */
+/* ------------------------------------------------------------------ */
+
+.track-card {
+  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.22s ease, background 0.22s ease, border-color 0.22s ease;
+}
+.track-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.34), 0 0 0 1px rgba(var(--accent-rgb), 0.14);
+}
+.track-card .track-cover { transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.track-card:hover .track-cover { transform: scale(1.04); }
+
+.track-row {
+  transition: background 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+}
+.track-row:hover { transform: translateX(3px); }
+
+.play-button,
+.play-button svg { transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.2s ease, box-shadow 0.2s ease; }
+.play-button:hover { transform: scale(1.06); box-shadow: 0 10px 26px rgba(var(--accent-rgb), 0.4); }
+
+/* Прогресс: акцентное свечение бегунка. */
+input[type="range"]::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px rgba(var(--accent-rgb), 0.18);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+input[type="range"]:hover::-webkit-slider-thumb { transform: scale(1.18); box-shadow: 0 0 0 6px rgba(var(--accent-rgb), 0.28); }
+
+/* Мягкое появление вкладок при смене. */
+#view > * {
+  animation: view-appear 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes view-appear {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+body.no-animations #view > * { animation: none; }
+
+/* Кнопки действий: аккуратный hover-подъём. */
+.small-button,
+.icon-button,
+.mini-button,
+.nav-item { transition: transform 0.16s ease, background 0.16s ease, color 0.16s ease, border-color 0.16s ease; }
+.small-button:hover { transform: translateY(-1px); }
+.nav-item:hover .nav-icon svg { transform: scale(1.08); }
+.nav-icon svg { transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1); }
+
+/* Панель «Контакты»: ссылки-кнопки подчёркнуты. */
+[data-extra-action="open-url"] { text-decoration: none; }
+
+/* Аккуратные фокус-кольца для клавиатуры. */
+button:focus-visible { outline: 2px solid rgba(var(--accent-rgb), 0.7); outline-offset: 2px; }
+/* ------------------------------------------------------------------ */
+/* v1.4.5 — плотная непрозрачная подложка: никакого просвечивания      */
+/* ------------------------------------------------------------------ */
+
+html,
+body {
+  background: var(--color-bg, #050505);
+}
+
+#wallpaper {
+  background-color: var(--color-bg, #050505);
+  background-image: none;
+}
+
+#wallpaper-shade {
+  display: none !important;
+}
+
+.app-shell {
+  background: var(--color-bg, #050505) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.sidebar {
+  background: var(--color-bg-alt, #101010);
+}
+
+.titlebar,
+.topbar {
+  background: transparent;
+}
+
+/* v1.4.8 — процент у ползунка громкости */
+.volume-value {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  min-width: 30px;
+  text-align: right;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.mobile-volume .volume-value {
+  min-width: 32px;
+}
+
+/* v1.4.9 — прямые углы сайдбара */
+.sidebar {
+  border-radius: 0 !important;
+}
+
+/* v1.4.11 — форма обложек из настроек применяется во всех списках */body.cover-rounded :is(.track-cover, .row-cover, .catalog-cover, .chart-cover,
+  .artist-cover, .playlist-cover, .album-cover, .player-cover, .lyrics-cover,
+  .cover-art, .mobile-cover-wrap, .mobile-cover, .fs-cover) {
+  border-radius: 12px !important;
+}
+
+body.cover-square :is(.track-cover, .row-cover, .catalog-cover, .chart-cover,
+  .artist-cover, .playlist-cover, .album-cover, .player-cover, .lyrics-cover,
+  .cover-art, .mobile-cover-wrap, .mobile-cover, .fs-cover) {
+  border-radius: 4px !important;
+}
+
+body.cover-circle :is(.track-cover, .row-cover, .catalog-cover, .chart-cover,
+  .artist-cover, .playlist-cover, .album-cover, .player-cover, .lyrics-cover,
+  .cover-art, .mobile-cover-wrap, .mobile-cover, .fs-cover) {
+  border-radius: 50% !important;
+}
+
+/* v1.4.12 — ползунок громкости в большом плеере */
+.fs-volume {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: min(320px, 100%);
+  margin: 12px auto 0;
+  color: var(--muted);
+}
+
+.fs-volume svg {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 17px;
+}
+
+.fs-volume input {
+  flex: 1;
+  min-width: 0;
+  max-width: 240px;
+}
+
+/* ------------------------------------------------------------------ */
+/* v1.5.5 — главная: плеер один в один как большой, очередь в шторке    */
+/* ------------------------------------------------------------------ */
+
+.home-stage {
+  width: min(520px, 100%);
+  max-width: 520px;
+  gap: 14px;
+}
+
+.home-stage .fs-cover {
+  width: min(38vh, 340px);
+}
+
+.home-stage .fs-trackinfo {
+  width: 100%;
+}
+
+.home-stage .fs-title {
+  margin-top: 2px;
+}
+
+.home-stage .fs-artist {
+  margin-top: 5px;
+}
+
+.home-stage .fs-controls {
+  margin-top: 2px;
+}
+
+.home-stage .fs-actions {
+  margin-top: 4px;
+}
+
+.home-stage .fs-controls button.is-active,
+.home-stage .fs-actions button.is-active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* Кнопки «Не нравится» / «В любимое» / «Очередь» — только иконки. */
+.home-stage .fs-actions button.home-icon-action {
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.home-stage .fs-actions button.home-icon-action svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+  margin: 0;
+}
+
+/* Шторка очереди */
+.home-queue-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 88;
+  background: rgba(0, 0, 0, 0.5);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.28s ease;
+}
+
+.home-queue-backdrop.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.home-queue-panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 89;
+  width: min(420px, 92vw);
+  display: flex;
+  flex-direction: column;
+  background: rgba(12, 10, 16, 0.97);
+  border-left: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: -30px 0 80px rgba(0, 0, 0, 0.45);
+  transform: translateX(102%);
+  transition: transform 0.34s cubic-bezier(0.22, 0.8, 0.24, 1);
+}
+
+.home-queue-panel[aria-hidden="false"] {
+  transform: none;
+}
+
+.home-queue-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 18px 12px;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.home-queue-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 12px 18px;
+}
+
+.home-queue-empty {
+  color: var(--muted);
+  font-size: 13px;
+  padding: 12px 6px;
+}
+
+.home-queue-panel .track-row {
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+}
+
+.home-queue-panel .row-album,
+.home-queue-panel .row-time {
+  display: none;
 }

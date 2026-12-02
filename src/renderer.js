@@ -125,6 +125,7 @@
       wallpaperRepeat: false,
       wallpaperBlur: 0,
       wallpaperOpacity: 100,
+      wallpaperSaturate: 118,
       startupAnimation: true,
       startupSound: true,
       glassOpacity: 0.9,
@@ -137,7 +138,7 @@
       themePreset: 'mono',
       themePresets: {},
       themeColors: Object.assign({}, DEFAULT_THEME_COLORS),
-      coverTheme: false,
+      coverTheme: 'off',
       animations: true,
       thinScrollbars: false,
       uiScale: 100,
@@ -231,6 +232,7 @@
     current: null,
     queue: [],
     queueIndex: -1,
+    history: [],
     favorites: new Set(),
     wallpaperDataUrl: null,
     searchTimer: null,
@@ -247,6 +249,8 @@
     audioNextReadyId: null,
     crossfading: false,
     crossfadeTimer: null,
+    crossfadeFrom: null,
+    crossfadeSwapping: false,
     previewNotified: new Set(),
     waveAutoLoadNextAt: 0,
     waveAutoLoadFailures: 0,
@@ -268,6 +272,7 @@
   const audioNext = $('#audio-next');
   const view = $('#view');
   const searchInput = $('#search-input');
+  let decodeEffectRaf = 0;
 
   /* ------------------------------------------------------------------ */
   /* Utilities                                                           */
@@ -304,7 +309,9 @@
   }
 
   function formatTime(ms) {
-    const total = Math.max(0, Math.round(Number(ms || 0) / 1000));
+    const value = Number(ms);
+    if (!Number.isFinite(value) || value < 0) return '0:00';
+    const total = Math.round(value / 1000);
     const minutes = Math.floor(total / 60);
     const seconds = total % 60;
     return minutes + ':' + String(seconds).padStart(2, '0');
@@ -567,6 +574,11 @@
     renderCurrentView();
   }
 
+  function coverThemeMode(value) {
+    if (value === true) return 'dark';
+    return value === 'light' || value === 'dark' ? value : 'off';
+  }
+
   function applyAppearance() {
     const root = document.documentElement;
     const s = state.settings;
@@ -575,7 +587,7 @@
     const tint = colorToRgb(s.glassTint, '20, 18, 28');
     const colors = Object.assign({}, DEFAULT_THEME_COLORS, s.themeColors || {});
     const mode = ['dark', 'light', 'custom'].includes(s.themeMode) ? s.themeMode : 'dark';
-    if (s.coverTheme && state.coverThemeColors) Object.assign(colors, state.coverThemeColors);
+    if (coverThemeMode(s.coverTheme) !== 'off' && state.coverThemeColors) Object.assign(colors, state.coverThemeColors);
     const accent = colors.accent || s.accent || '#a9a4ff';
     const accentRgb = colorToRgb(accent, '169, 164, 255');
     const accent2 = mixHex(accent, '#ffffff', 0.35);
@@ -624,7 +636,8 @@
     /* Плотность поверхностей масштабируется ползунком 0–100 %.
        Нижняя граница оставляет текст на читаемой подложке даже
        при максимальной прозрачности. */
-    const shellAlpha = Math.min(0.995, 0.46 + opacity * 0.53);
+    const hasWallpaper = Boolean(state.wallpaperDataUrl);
+    const shellAlpha = hasWallpaper ? Math.min(0.995, 0.46 + opacity * 0.53) : 1;
     const chromeAlpha = Math.min(0.98, 0.38 + opacity * 0.60);
     const panelAlpha = Math.min(0.985, 0.52 + opacity * 0.46);
     const strongAlpha = Math.min(0.99, 0.60 + opacity * 0.39);
@@ -738,6 +751,9 @@
     root.style.setProperty('--wallpaper-repeat', s.wallpaperRepeat ? 'repeat' : 'no-repeat');
     root.style.setProperty('--wallpaper-blur', Math.min(40, Math.max(0, Number(s.wallpaperBlur) || 0)) + 'px');
     root.style.setProperty('--wallpaper-opacity', String(Math.min(1, Math.max(0.1, Number(s.wallpaperOpacity) / 100 || 1))));
+    const satRaw = s.wallpaperSaturate == null ? 118 : Number(s.wallpaperSaturate);
+    const sat = Number.isFinite(satRaw) ? Math.min(240, Math.max(40, satRaw)) : 118;
+    root.style.setProperty('--wallpaper-saturate', String(sat / 100));
 
     const shade = $('#wallpaper-shade');
     if (shade) shade.style.opacity = '0';
@@ -761,7 +777,7 @@
     state.settings.themePreset = id;
     state.settings.themeColors = colors;
     state.settings.accent = colors.accent;
-    state.settings.coverTheme = false;
+    state.settings.coverTheme = 'off';
     applyAppearance();
     scheduleSettingsSave();
     if (state.view === 'settings') {
@@ -826,6 +842,7 @@
       state.wallpaperDataUrl = null;
       state.settings.wallpaperPath = null;
     }
+    applyAppearance();
   }
 
   function updateAuthUI() {
@@ -895,7 +912,7 @@
       if (dislike) dislike.classList.remove('is-active');
       const mTitle = $('#mobile-title');
       const mArtist = $('#mobile-artist');
-      const mCover = $('.mobile-cover');
+      const mCover = $('#mobile-cover');
       if (mTitle) mTitle.textContent = 'Ничего не играет';
       if (mArtist) mArtist.textContent = 'Включи первый трек';
       if (mCover) mCover.style.backgroundImage = '';
@@ -984,7 +1001,7 @@
     state.current = state.queue[state.queueIndex] || saved.current;
     updatePlayer(state.current);
     syncCurrentRow(false);
-    if (state.settings.coverTheme && state.hooks.coverPalette) state.hooks.coverPalette(state.current);
+    if (coverThemeMode(state.settings.coverTheme) !== 'off' && state.hooks.coverPalette) state.hooks.coverPalette(state.current);
     const position = Math.max(0, Number(saved.position) || 0);
     try {
       const source = await resolveAudioSource(state.current);
@@ -1056,6 +1073,22 @@
     return Math.min(1, Math.max(0, Number(state.settings.volume == null ? $('#volume').value : state.settings.volume) / 100));
   }
 
+  function updateVolumeLabel(value) {
+    const level = Math.round(Math.min(100, Math.max(0, Number(value) || 0)));
+    const percent = level + '%';
+    ['#volume-value', '#mobile-volume-value', '#fs-volume-value'].forEach((selector) => {
+      const label = $(selector);
+      if (label) label.textContent = percent;
+    });
+    ['#volume', '#mobile-volume', '#fs-volume'].forEach((selector) => {
+      const slider = $(selector);
+      if (slider && slider.value !== String(level)) {
+        slider.value = String(level);
+        updateRangeFill(slider);
+      }
+    });
+  }
+
   function setOutputVolume(value) {
     const volume = Math.min(1, Math.max(0, Number(value) || 0));
     if (state.hooks.setGraphVolume) {
@@ -1066,6 +1099,10 @@
     }
   }
 
+  function setNextOutputVolume(value) {
+    audioNext.volume = Math.min(1, Math.max(0, Number(value) || 0));
+  }
+
   function cancelCrossfade() {
     if (state.crossfadeTimer) {
       clearInterval(state.crossfadeTimer);
@@ -1073,18 +1110,34 @@
     }
     const wasFading = state.crossfading;
     state.crossfading = false;
+    state.crossfadeSwapping = false;
     audioNext.pause();
     audioNext.removeAttribute('src');
     state.audioNextReadyId = null;
-    if (wasFading) setOutputVolume(currentVolume());
+    if (wasFading) {
+      setOutputVolume(currentVolume());
+      setNextOutputVolume(0);
+    }
+  }
+
+  function revertCrossfade() {
+    const info = state.crossfadeFrom;
+    state.crossfadeFrom = null;
+    const wasCrossfading = state.crossfading;
+    cancelCrossfade();
+    if (!wasCrossfading || !info) return;
+    state.current = info.track;
+    state.queueIndex = info.index;
+    updatePlayer(info.track);
+    savePlayback();
   }
 
   function applyAudioSettings() {
     const speed = Number(state.settings.speed);
     audio.playbackRate = Number.isFinite(speed) && speed > 0 ? Math.min(3, Math.max(0.25, speed)) : 1;
-    audioNext.playbackRate = audio.playbackRate;
+audioNext.playbackRate = audio.playbackRate;
     setOutputVolume(currentVolume());
-    if (!state.crossfading) audioNext.volume = currentVolume();
+    if (!state.crossfading) setNextOutputVolume(currentVolume());
   }
 
   function applyEqualizerSettings() {
@@ -1181,7 +1234,7 @@
     audioNext.preload = 'auto';
     audioNext.load();
     audioNext.currentTime = 0;
-    if (!state.crossfading) audioNext.volume = currentVolume();
+    if (!state.crossfading) setNextOutputVolume(currentVolume());
     state.audioNextReadyId = String(id);
   }
 
@@ -1262,6 +1315,7 @@
     cancelCrossfade();
     setQueue(track, list, list === state.queue || opts.keepOrder);
     state.current = track;
+    state.history = [track].concat((state.history || []).filter((item) => item && String(item.id) !== String(track.id))).slice(0, 60);
     updatePlayer(track);
     syncCurrentRow(false);
     setPlayingUi(false);
@@ -1312,7 +1366,7 @@
   }
 
   function startCrossfade() {
-    if (state.crossfading || !audio.duration) return;
+    if (state.crossfading || !audio.duration || audio.paused) return;
     if (state.settings.repeat === 'one') return;
     const duration = Math.min(Number(state.settings.crossfade) || 0, audio.duration / 2, audio.duration - audio.currentTime);
     if (duration <= 0 || duration <= 0.4) return;
@@ -1322,19 +1376,26 @@
     const incoming = state.queue[index];
     const from = currentVolume();
     state.crossfading = true;
+    state.crossfadeFrom = { track: state.current, index: state.queueIndex };
 
     const abort = () => {
       if (state.crossfadeTimer) {
         clearInterval(state.crossfadeTimer);
         state.crossfadeTimer = null;
       }
-      cancelCrossfade();
+      revertCrossfade();
       applyAudioSettings();
       if (state.current && audio.paused) audio.play().catch(() => {});
     };
 
     const beginFade = () => {
       if (!state.crossfading || request !== playRequest) { abort(); return; }
+      state.queueIndex = index;
+      state.current = incoming;
+      updatePlayer(incoming);
+      syncCurrentRow(true);
+      notifyTrack(true);
+      savePlayback();
       const start = performance.now();
       state.crossfadeTimer = setInterval(() => {
         if (!state.crossfading || request !== playRequest) { abort(); return; }
@@ -1342,7 +1403,7 @@
         const fadeOut = Math.cos(progress * 0.5 * Math.PI);
         const fadeIn = Math.sin(progress * 0.5 * Math.PI);
         setOutputVolume(from * fadeOut);
-        audioNext.volume = from * fadeIn;
+        setNextOutputVolume(from * fadeIn);
         if (progress < 1) return;
         if (state.crossfadeTimer) {
           clearInterval(state.crossfadeTimer);
@@ -1355,6 +1416,7 @@
 
         // Основной элемент загружается и запускается, пока audioNext ещё звучит.
         // Пауза и сброс audioNext происходят только после успешного play().
+        state.crossfadeSwapping = true;
         setOutputVolume(0);
         audio.src = url;
         audio.load();
@@ -1371,20 +1433,17 @@
           audio.play().then(() => {
             audioNext.pause();
             audioNext.removeAttribute('src');
-            audioNext.volume = 0;
+            setNextOutputVolume(0);
             state.audioNextReadyId = null;
             setOutputVolume(from);
 
             state.crossfading = false;
-            state.queueIndex = index;
-            state.current = incoming;
-            updatePlayer(incoming);
-            syncCurrentRow(true);
-            notifyTrack(true);
-            savePlayback();
+            state.crossfadeFrom = null;
+            state.crossfadeSwapping = false;
             preloadNextTrack();
           }).catch(() => {
-            audioNext.volume = from;
+            state.crossfadeSwapping = false;
+            setNextOutputVolume(from);
             audioNext.play().catch(() => {});
             abort();
           });
@@ -1403,14 +1462,14 @@
       if (!state.crossfading || request !== playRequest) return;
       audioNext.src = source;
       audioNext.currentTime = 0;
-      audioNext.volume = 0;
+      setNextOutputVolume(0);
       state.audioNextReadyId = String(incoming.id);
       audioNext.play().then(beginFade).catch(abort);
     };
 
     if (state.audioNextReadyId === String(incoming.id) && audioNext.src) {
       audioNext.currentTime = 0;
-      audioNext.volume = 0;
+      setNextOutputVolume(0);
       audioNext.play().then(beginFade).catch(abort);
       return;
     }
@@ -1502,6 +1561,13 @@
       '</div>';
   }
 
+  function artistLink(track) {
+    const id = track && (track.artistId || (track.artistsIds && track.artistsIds[0]));
+    const name = track && track.artist;
+    if (!id) return '<span class="row-artist">' + escapeHtml(name) + '</span>';
+    return '<button type="button" class="artist-link" data-action="open-artist" data-id="' + escapeAttr(id) + '">' + escapeHtml(name) + '</button>';
+  }
+
   function trackCard(track, listName) {
     const favorite = isFavorite(track);
     return '<article class="track-card" data-track-id="' + escapeAttr(track.id) + '">' +
@@ -1509,7 +1575,7 @@
       '<button type="button" class="track-card-play" data-action="play" data-track-id="' + escapeAttr(track.id) + '" data-list="' + escapeAttr(listName || 'wave') + '" aria-label="Играть">' + icon('play') + '</button>' +
       '</div>' +
       '<div class="track-card-title">' + escapeHtml(track.title) + '</div>' +
-      '<div class="track-card-artist">' + escapeHtml(track.artist) + '</div>' +
+      '<div class="track-card-artist">' + artistLink(track).replace('row-artist', 'track-card-artist-inner') + '</div>' +
       '<div class="row-actions" style="margin-top:4px">' +
       '<button type="button" class="icon-button' + (favorite ? ' is-active' : '') + '" data-action="like" data-track-id="' + escapeAttr(track.id) + '" data-list="' + escapeAttr(listName || 'wave') + '" aria-label="В любимое">' + (favorite ? icon('heartFill') : icon('heart')) + '</button>' +
       '<button type="button" class="icon-button" data-action="download" data-track-id="' + escapeAttr(track.id) + '" data-list="' + escapeAttr(listName || 'wave') + '" aria-label="Скачать">' + icon('download') + '</button>' +
@@ -1523,20 +1589,22 @@
     const waveRow = listName === 'wave' || listName === 'home';
     return '<div class="track-row' +
       (current ? ' is-current' : '') + (playing ? ' is-playing' : '') +
-      (waveRow ? ' is-wave-row no-actions' : '') +
+      (waveRow ? ' is-wave-row' : '') +
       '" data-track-id="' + escapeAttr(track.id) + '">' +
       '<button type="button" class="row-play" data-action="play" data-track-id="' + escapeAttr(track.id) + '" data-list="' + escapeAttr(listName) + '" aria-label="Играть">' + (playing ? icon('pause') : icon('play')) + '</button>' +
       '<div style="display:flex;align-items:center;gap:10px;min-width:0">' +
       '<div class="row-cover" style="' + coverStyle(track.cover) + '"></div>' +
-      '<div class="row-copy"><div class="row-title' + (current ? ' is-current' : '') + '">' + escapeHtml(track.title) + '</div><div class="row-artist">' + escapeHtml(track.artist) + '</div></div>' +
+      '<div class="row-copy"><div class="row-title' + (current ? ' is-current' : '') + '">' + escapeHtml(track.title) + '</div><div class="row-artist">' + artistLink(track) + '</div></div>' +
       '</div>' +
       '<div class="row-album">' + escapeHtml(track.album || '—') + '</div>' +
       '<div class="row-time">' + formatTime(track.duration) + '</div>' +
+      '<div class="row-actions">' +
       (waveRow ? '' :
-        '<div class="row-actions">' +
         '<button type="button" class="icon-button' + (favorite ? ' is-active' : '') + '" data-action="like" data-track-id="' + escapeAttr(track.id) + '" data-list="' + escapeAttr(listName || 'wave') + '" aria-label="В любимое">' + (favorite ? icon('heartFill') : icon('heart')) + '</button>' +
-        '<button type="button" class="icon-button" data-action="download" data-track-id="' + escapeAttr(track.id) + '" data-list="' + escapeAttr(listName || 'wave') + '" aria-label="Скачать">' + icon('download') + '</button>' +
-        '</div>') +
+        '<button type="button" class="icon-button" data-action="download" data-track-id="' + escapeAttr(track.id) + '" data-list="' + escapeAttr(listName || 'wave') + '" aria-label="Скачать">' + icon('download') + '</button>') +
+      (listName === 'queue' ?
+        '<button type="button" class="icon-button" data-action="queue-remove" data-track-id="' + escapeAttr(track.id) + '" aria-label="Убрать из очереди" title="Убрать из очереди">' + icon('close') + '</button>' : '') +
+      '</div>' +
       '</div>';
   }
 
@@ -1546,6 +1614,8 @@
     if (name === 'wave' || name === 'home') return state.myWave;
     if (name === 'catalog' || name === 'playlist' || name === 'album' || name === 'artist' || name === 'recommend') return state.catalogTracks || [];
     if (name === 'dislikes') return state.dislikes || [];
+    if (name === 'queue') return state.queue;
+    if (name === 'history') return state.history || [];
     return state.myWave;
   }
 
@@ -1595,53 +1665,55 @@ function findTrack(id, listName) {
   function renderPlayerBlock(firstTrack) {
     const current = state.current || firstTrack || null;
     if (!current) return '';
-    const sourceLabel = trackSourceLabel();
     const isPlaying = !audio.paused;
     const favourite = isFavorite(current);
     const disliked = isDisliked(current);
     const shuffleOn = !!state.settings.shuffle;
     const repeatMode = state.settings.repeat || 'off';
     const coverStyleText = coverStyle(current.cover);
-    return '<div class="mobile-player-shell">' +
-      '<div class="mobile-player">' +
-      '<div class="mobile-cover-wrap">' +
-      '<div class="mobile-cover" style="' + coverStyleText + '"></div>' +
+    const volume = Math.round(Math.min(100, Math.max(0, Number(state.settings.volume == null ? 82 : state.settings.volume))));
+    return '<div class="mobile-player-shell" id="home-player">' +
+      '<div class="mobile-player fs-stage home-stage">' +
+      '<div class="fs-cover" id="mobile-cover" style="' + coverStyleText + '"></div>' +
+      '<div class="fs-trackinfo">' +
+      '<div class="fs-eyebrow">Сейчас играет</div>' +
+      '<div class="fs-title" id="mobile-title">' + escapeHtml(current.title) + '</div>' +
+      '<div class="fs-artist" id="mobile-artist">' + (current.artistId ? '<button type="button" class="artist-link" data-action="open-artist" data-id="' + escapeAttr(current.artistId) + '">' + escapeHtml(current.artist) + '</button>' : escapeHtml(current.artist)) + '</div>' +
       '</div>' +
-      '<div class="mobile-track-meta">' +
-      '<div class="mobile-kicker">Сейчас играет</div>' +
-      '<div class="mobile-title" id="mobile-title">' + escapeHtml(current.title) + '</div>' +
-      '<div class="mobile-artist" id="mobile-artist">' + escapeHtml(current.artist || '') + ' · ' + sourceLabel + '</div>' +
-      '</div>' +
-      '<div class="mobile-progress-row">' +
+      '<div class="fs-progress-row">' +
       '<span id="mobile-time-current">0:00</span>' +
       '<input id="mobile-progress" type="range" min="0" max="1000" value="0" aria-label="Позиция трека">' +
-      '<span id="mobile-time-total">' + formatTime((current.duration || 0) * 1000 || 0) + '</span>' +
+      '<span id="mobile-time-total">' + formatTime(current.duration || 0) + '</span>' +
       '</div>' +
-      '<div class="mobile-controls">' +
-      '<button type="button" class="mini-button' + (shuffleOn ? ' is-active' : '') + '" id="mobile-shuffle" aria-label="Перемешать" title="Перемешать">' + icon('shuffle') + '</button>' +
-      '<button type="button" class="mini-button" id="mobile-prev" aria-label="Предыдущий">' + icon('prev') + '</button>' +
-      '<button type="button" class="play-button" id="mobile-play" aria-label="Играть">' + (isPlaying ? icon('pause') : icon('play')) + '</button>' +
-      '<button type="button" class="mini-button" id="mobile-next" aria-label="Следующий">' + icon('next') + '</button>' +
-      '<button type="button" class="mini-button' + (repeatMode !== 'off' ? ' is-active' : '') + '" id="mobile-repeat" aria-label="Повтор" title="Повтор">' + icon(repeatMode === 'one' ? 'repeatOne' : 'repeat') + '</button>' +
-      '<button type="button" class="mini-button' + (favourite ? ' is-active' : '') + '" id="mobile-like" aria-label="В любимое" title="В любимое">' + (favourite ? icon('heartFill') : icon('heart')) + '</button>' +
-      '</div>' +
-      '<div class="mobile-actions">' +
-      '<button type="button" class="mini-button' + (disliked ? ' is-active' : '') + '" id="mobile-dislike" aria-label="Не нравится" title="Не нравится">' + icon('dislike') + '</button>' +
-      '<button type="button" class="mini-button" id="mobile-text" aria-label="Текст песни" title="Текст песни">' + icon('note') + '</button>' +
-      '<button type="button" class="mini-button" id="mobile-download" aria-label="Скачать" title="Скачать">' + icon('download') + '</button>' +
-      '<button type="button" class="mini-button" id="mobile-queue" aria-label="Список воспроизведения" title="Очередь">' + icon('queue') + '</button>' +
-      '<button type="button" class="mini-button" id="mobile-eq" aria-label="Эквалайзер" title="Звук и эквалайзер">' + icon('eq') + '</button>' +
-      '</div>' +
-      '<div class="mobile-volume">' +
+      '<div class="fs-volume">' +
       '<svg id="mobile-volume-icon" data-icon="volume" viewBox="0 0 24 24"></svg>' +
-      '<input id="mobile-volume" type="range" min="0" max="100" value="' + (state.settings.volume == null ? 82 : state.settings.volume) + '" aria-label="Громкость">' +
+      '<input id="mobile-volume" type="range" min="0" max="100" value="' + volume + '" aria-label="Громкость">' +
+      '<span class="volume-value" id="mobile-volume-value">' + volume + '%</span>' +
+      '</div>' +
+      '<div class="fs-controls">' +
+      '<button type="button"' + (shuffleOn ? ' class="is-active"' : '') + ' id="mobile-shuffle" aria-label="Перемешать" title="Перемешать">' + icon('shuffle') + '</button>' +
+      '<button type="button" id="mobile-prev" aria-label="Предыдущий">' + icon('prev') + '</button>' +
+      '<button type="button" class="fs-play" id="mobile-play" aria-label="Играть">' + (isPlaying ? icon('pause') : icon('play')) + '</button>' +
+      '<button type="button" id="mobile-next" aria-label="Следующий">' + icon('next') + '</button>' +
+      '<button type="button"' + (repeatMode !== 'off' ? ' class="is-active"' : '') + ' id="mobile-repeat" aria-label="Повтор" title="Повтор">' + icon(repeatMode === 'one' ? 'repeatOne' : 'repeat') + '</button>' +
+      '</div>' +
+      '<div class="fs-actions">' +
+      '<button type="button" class="home-icon-action' + (disliked ? ' is-active' : '') + '" id="mobile-dislike" aria-label="Не нравится" title="Не нравится">' + icon('dislike') + '</button>' +
+      '<button type="button" class="fs-text-button" id="mobile-text" aria-label="Текст песни">Текст песни</button>' +
+      '<button type="button" class="home-icon-action' + (favourite ? ' is-active' : '') + '" id="mobile-like" aria-label="В любимое" title="В любимое">' + (favourite ? icon('heartFill') : icon('heart')) + '</button>' +
+      '<button type="button" class="home-icon-action" id="mobile-queue" aria-label="Очередь" title="Очередь">' + icon('queue') + '</button>' +
       '</div>' +
       '</div>' +
       '<aside class="mobile-lyrics-panel" id="mobile-lyrics-panel" aria-hidden="true">' +
       '<div class="mobile-lyrics-head"><span>Текст песни</span><button type="button" class="mini-button" id="mobile-lyrics-close" aria-label="Закрыть текст">' + icon('close') + '</button></div>' +
       '<div class="mobile-lyrics-lines" id="mobile-lyrics-lines"></div>' +
       '</aside>' +
-      '</div>';
+      '</div>' +
+      '<div class="home-queue-backdrop" id="home-queue-backdrop"></div>' +
+      '<aside class="home-queue-panel" id="home-queue-panel" aria-hidden="true">' +
+      '<div class="home-queue-head"><span>Очередь</span><button type="button" class="mini-button" id="home-queue-close" aria-label="Закрыть очередь">' + icon('close') + '</button></div>' +
+      '<div class="home-queue-list" id="home-queue-list"></div>' +
+      '</aside>';
   }
 
   function greetingForNow() {
@@ -1758,7 +1830,8 @@ function findTrack(id, listName) {
         '<div class="action-row"><button type="button" class="small-button" data-action="pick-wallpaper">Выбрать</button><button type="button" class="small-button danger" data-action="clear-wallpaper">Убрать</button></div>' +
         textSlider('Прозрачность', 'glassOpacity', 0, 100, Math.round((1 - Math.min(1, Math.max(0, s.glassOpacity == null || !Number.isFinite(Number(s.glassOpacity)) ? 0.9 : Number(s.glassOpacity)))) * 100), '%') +
         textSlider('Размытие', 'glassBlur', 0, 48, Math.min(48, Math.max(0, s.glassBlur == null || !Number.isFinite(Number(s.glassBlur)) ? 24 : Number(s.glassBlur))), 'px') +
-        textSlider('Размытие сайдбара', 'sidebarBlur', 0, 48, Number(s.sidebarBlur == null ? 24 : s.sidebarBlur) || 0, 'px')) +
+        textSlider('Размытие сайдбара', 'sidebarBlur', 0, 48, Number(s.sidebarBlur == null ? 24 : s.sidebarBlur) || 0, 'px') +
+        textSlider('Насыщенность обоев', 'wallpaperSaturate', 40, 240, Number(s.wallpaperSaturate == null ? 118 : s.wallpaperSaturate) || 118, '%')) +
 
       panel('text', 'Текст приложения', '<p class="panel-text">Цвет, шрифт, градиент и свечение всех надписей.</p>' +
         colorRow('Цвет текста', 'Основной цвет надписей', 'textColor', s.textColor || '#f8f4f7') +
@@ -1783,6 +1856,17 @@ function findTrack(id, listName) {
 
       panel('library', 'Загрузки', '<p class="panel-text">Куда сохранять треки. Качество и обработка звука — в окне «Звук и эквалайзер» на плеере.</p>' +
         '<div class="setting-row" style="align-items:flex-start"><div class="setting-copy"><div class="setting-name">Папка</div><div class="setting-hint" style="word-break:break-all">' + escapeHtml(s.downloadFolder || state.downloadsFolder || 'meoWWave в Загрузках') + '</div></div><div class="action-row" style="margin-top:0"><button type="button" class="small-button" data-action="pick-folder">Изменить</button><button type="button" class="small-button" data-action="open-folder">Открыть</button></div></div>') +
+
+      panel('system', 'Контакты и сотрудничество', '<p class="panel-text">Предложения, сотрудничество, идеи и любой фидбек — пишите на почту или в GitHub.</p>' +
+        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Почта для сотрудничества</div>' +
+        '<div class="setting-hint">Предложения, сотрудничество и всё такое</div></div>' +
+        '<button type="button" class="small-button" data-extra-action="open-url" data-url="mailto:weeexzzz123@gmail.com">weeexzzz123@gmail.com</button></div>' +
+        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">GitHub</div>' +
+        '<div class="setting-hint">Релизы, исходники и страница проекта</div></div>' +
+        '<button type="button" class="small-button" data-extra-action="open-url" data-url="https://github.com/Weeexzzz/Yandex-Music-Test">Открыть GitHub</button></div>' +
+        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Релизы</div>' +
+        '<div class="setting-hint">Свежие версии и история изменений</div></div>' +
+        '<button type="button" class="small-button" data-extra-action="open-url" data-url="https://github.com/Weeexzzz/Yandex-Music-Test/releases">Смотреть релизы</button></div>', true) +
 
       panel('system', 'О приложении', '<p class="panel-text">meoWWave — отдельный десктопный плеер. Он не изменяет и не запускает установленную Яндекс Музыку. Для доступа к каталогу используется ваш аккаунт Яндекса.</p>' +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Разработчик</div><div class="setting-hint">weeexzzz</div></div><span class="setting-value">standalone</span></div>' +
@@ -2196,11 +2280,57 @@ function findTrack(id, listName) {
     $$('.nav-item').forEach((item) => item.classList.toggle('is-active', item.dataset.view === viewName));
   }
 
+  function runDecodeEffect() {
+    const root = view;
+    if (!root) return;
+    const nodes = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+    let node;
+    while ((node = walker.nextNode())) {
+      const text = node.nodeValue || '';
+      if (text.trim() && node.parentElement && !node.parentElement.closest('script,style,textarea,input,[contenteditable]')) {
+        nodes.push(node);
+      }
+    }
+    if (!nodes.length) return;
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzАБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдеёжзийклмнопрстуфхцчшщъыьэюя0123456789';
+    const duration = 500;
+    const start = performance.now();
+    const originals = nodes.map((node) => node.nodeValue);
+    let rafId = 0;
+    if (typeof decodeEffectRaf === 'number') cancelAnimationFrame(decodeEffectRaf);
+    function frame(now) {
+      const t = Math.min(1, (now - start) / duration);
+      for (let i = 0; i < nodes.length; i += 1) {
+        const original = originals[i];
+        let out = '';
+        for (let j = 0; j < original.length; j += 1) {
+          const ch = original[j];
+          if (ch === '\n' || ch === ' ' || ch === '\t') {
+            out += ch;
+            continue;
+          }
+          const reveal = t * 1.7 + j / Math.max(1, original.length) * 0.45;
+          if (reveal >= 1 || t >= 1) {
+            out += ch;
+          } else {
+            out += alphabet[Math.floor(Math.random() * alphabet.length)];
+          }
+        }
+        nodes[i].nodeValue = out;
+      }
+      if (t < 1) rafId = requestAnimationFrame(frame);
+    }
+    decodeEffectRaf = rafId;
+    rafId = requestAnimationFrame(frame);
+  }
+
   function switchView(viewName) {
     state.view = viewName;
     setActiveNav(viewName);
     document.body.classList.toggle('is-home-view', viewName === 'home');
     renderCurrentView();
+    runDecodeEffect();
     if (viewName === 'likes' && (state.authed || state.guest) && !state.likes.length) loadLikes();
     if (viewName === 'downloads') refreshDownloads();
   }
@@ -2217,6 +2347,33 @@ function findTrack(id, listName) {
     if (action === 'show-more-likes') { state.likesVisible += 100; renderLikes(); return; }
     if (action === 'refresh-wave') { loadHome(); return; }
     if (action === 'more-wave') { loadMoreWave(); return; }
+    if (action === 'queue-remove') {
+      const id = element && element.dataset.trackId;
+      if (!id) return;
+      const index = state.queue.findIndex((track) => String(track.id) === String(id));
+      if (index < 0) return;
+      state.queue.splice(index, 1);
+      if (state.queueSource.length && String(state.queueSource[state.queueIndex] && state.queueSource[state.queueIndex].id) === String(id)) {
+        // удалён текущий из источника очереди — сдвинуть индекс
+      }
+      if (state.current && String(state.current.id) === String(id)) {
+        if (state.queue.length) {
+          state.queueIndex = Math.max(0, index - 1);
+          playTrack(state.queue[state.queueIndex], state.queue, { keepOrder: true, silent: true });
+        } else {
+          state.current = null;
+          audio.pause();
+          audio.removeAttribute('src');
+          updatePlayer(null);
+        }
+      } else if (index < state.queueIndex) {
+        state.queueIndex -= 1;
+      }
+      if (state.view === 'queue') renderCurrentView();
+      updateMobilePlayer();
+      toast('Убрано из очереди');
+      return;
+    }
     if (action === 'wave-shuffle') {
       const enabled = !state.settings.shuffle;
       state.settings.shuffle = enabled;
@@ -2384,14 +2541,16 @@ function findTrack(id, listName) {
   function updateMobilePlayer() {
     if (!$('.mobile-player')) return;
     const track = state.current;
-    const cover = $('.mobile-cover');
+    const cover = $('#mobile-cover');
     const title = $('#mobile-title');
     const artist = $('#mobile-artist');
     const like = $('#mobile-like');
     if (!track) return;
     if (cover) cover.style.backgroundImage = track.cover ? 'url("' + track.cover + '")' : '';
+    const shell = $('#home-player');
+    if (shell) shell.style.setProperty('--mobile-cover-bg', track.cover ? 'url("' + track.cover + '")' : 'none');
     if (title) title.textContent = track.title;
-    if (artist) artist.textContent = (track.artist || '') + ' · ' + trackSourceLabel();
+    if (artist) artist.textContent = track.artist || 'Неизвестный исполнитель';
     if (like) {
       like.classList.toggle('is-active', isFavorite(track));
       like.innerHTML = isFavorite(track) ? icon('heartFill') : icon('heart');
@@ -2407,9 +2566,39 @@ function findTrack(id, listName) {
       repeat.innerHTML = icon(mode === 'one' ? 'repeatOne' : 'repeat');
     }
     const total = $('#mobile-time-total');
-    if (total) total.textContent = formatTime((track.duration || 0) * 1000 || 0);
+    if (total) total.textContent = formatTime(track.duration || 0);
+    const volume = Math.round(Math.min(100, Math.max(0, Number(state.settings.volume == null ? 82 : state.settings.volume))));
+    const mobileVolume = $('#mobile-volume');
+    if (mobileVolume) {
+      mobileVolume.value = String(volume);
+      updateRangeFill(mobileVolume);
+    }
+    updateVolumeLabel(volume);
     const play = $('#mobile-play');
     if (play) play.innerHTML = audio.paused ? icon('play') : icon('pause');
+    if ($('#home-queue-panel')) renderHomeQueue();
+  }
+
+  function renderHomeQueue() {
+    const host = $('#home-queue-list');
+    if (!host) return;
+    const queue = Array.isArray(state.queue) ? state.queue : [];
+    const currentId = state.current && String(state.current.id);
+    const index = queue.findIndex((track) => String(track.id) === currentId);
+    const next = index >= 0 ? queue.slice(index + 1) : queue;
+    host.innerHTML = next.length
+      ? next.map((track, position) => trackRow(track, position, 'queue')).join('')
+      : '<p class="home-queue-empty">' + (queue.length ? 'Это последний трек в очереди.' : 'Очередь пуста.') + '</p>';
+  }
+
+  function toggleHomeQueue(open) {
+    const panel = $('#home-queue-panel');
+    if (!panel) return;
+    const backdrop = $('#home-queue-backdrop');
+    const visible = open == null ? panel.getAttribute('aria-hidden') === 'true' : Boolean(open);
+    panel.setAttribute('aria-hidden', visible ? 'false' : 'true');
+    if (backdrop) backdrop.classList.toggle('is-open', visible);
+    if (visible) renderHomeQueue();
   }
 
   function renderMobileLyrics() {
@@ -2435,7 +2624,7 @@ function findTrack(id, listName) {
     if (shell) shell.classList.add('is-lyrics-open');
     panel.setAttribute('aria-hidden', 'false');
     const textBtn = $('#mobile-text');
-    if (textBtn) textBtn.innerHTML = icon('note');
+    if (textBtn) textBtn.classList.add('is-active');
     if (!state.lyrics && state.current && !state.current.localPath && state.hooks.loadLyrics) {
       state.hooks.loadLyrics(true).then(() => renderMobileLyrics());
     } else {
@@ -2452,16 +2641,22 @@ function findTrack(id, listName) {
     if (shell) shell.classList.remove('is-lyrics-open');
     panel.setAttribute('aria-hidden', 'true');
     const textBtn = $('#mobile-text');
-    if (textBtn) textBtn.innerHTML = icon('note');
+    if (textBtn) textBtn.classList.remove('is-active');
   }
 
   function bindMobilePlayerControls() {
     document.addEventListener('click', (event) => {
+      if (state.hooks.resumeAudioContext) state.hooks.resumeAudioContext();
+      if (event.target && event.target.closest && (event.target.closest('#home-queue-close') || event.target.closest('#home-queue-backdrop'))) {
+        toggleHomeQueue(false);
+        return;
+      }
       const el = event.target && event.target.closest ? event.target.closest('[id^="mobile-"]') : null;
       if (!el) return;
       const id = el.id;
       if (id === 'mobile-play') {
         if (state.current) {
+          if (state.hooks.resumeAudioContext) state.hooks.resumeAudioContext();
           if (audio.paused) { audio.play().catch(() => {}); notifyTrack(true); }
           else { audio.pause(); notifyTrack(false); }
           updateMobilePlayer();
@@ -2488,17 +2683,9 @@ function findTrack(id, listName) {
         scheduleSettingsSave();
         updateMobilePlayer();
         closeMobileLyrics();
-      } else if (id === 'mobile-download') {
-        if (state.current) downloadTrack(state.current);
-        closeMobileLyrics();
-      } else if (id === 'mobile-eq') {
-        closeMobileLyrics();
-        if (state.hooks.openSoundModal) state.hooks.openSoundModal();
       } else if (id === 'mobile-queue') {
         closeMobileLyrics();
-        const label = $('.home-wave-label');
-        if (label) label.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        else if (state.hooks.openQueue) state.hooks.openQueue();
+        toggleHomeQueue();
       } else if (id === 'mobile-text') {
         toggleMobileLyrics();
       } else if (id === 'mobile-lyrics-close') {
@@ -2509,23 +2696,25 @@ function findTrack(id, listName) {
       const el = event.target;
       if (el && el.id === 'mobile-progress') {
         const value = Number(el.value) || 0;
-        if (audio.duration) {
-          audio.currentTime = (audio.duration * value) / 1000;
-          updateProgressUI();
+        const target = state.crossfading && Number.isFinite(audioNext.duration) && audioNext.duration > 0 ? audioNext : audio;
+        if (Number.isFinite(target.duration) && target.duration > 0) {
+          target.currentTime = (target.duration * value) / 1000;
         }
       } else if (el && el.id === 'mobile-volume') {
         state.settings.volume = Number(el.value) || 0;
         setOutputVolume(currentVolume());
         scheduleSettingsSave();
         updateRangeFill(el);
+        updateVolumeLabel(state.settings.volume);
       }
     });
     document.addEventListener('keydown', (event) => {
       if (state.view !== 'home' || !$('.mobile-player')) return;
+      if (event.key === 'Escape') { toggleHomeQueue(false); return; }
       if (event.key === 'ArrowRight' && !event.shiftKey && !event.ctrlKey && !event.metaKey) { playNext(1); updateMobilePlayer(); }
       else if (event.key === 'ArrowLeft' && !event.shiftKey && !event.ctrlKey && !event.metaKey) { playNext(-1); updateMobilePlayer(); }
     });
-    const coverWrap = $('.mobile-cover-wrap');
+    const coverWrap = $('#mobile-cover');
     if (coverWrap) {
       let startX = 0;
       let startY = 0;
@@ -2659,39 +2848,61 @@ function findTrack(id, listName) {
       const volume = Number(event.target.value);
       state.settings.volume = volume;
       setOutputVolume(volume / 100);
-      if (!state.crossfading) audioNext.volume = currentVolume();
+      if (!state.crossfading) setNextOutputVolume(currentVolume());
       updateRangeFill(event.target);
+      updateVolumeLabel(volume);
       scheduleSettingsSave();
     });
     state.settings.volume = Number($('#volume').value) || 82;
     updateRangeFill($('#volume'));
+    updateVolumeLabel(state.settings.volume);
+
+    const fsVolume = $('#fs-volume');
+    if (fsVolume) fsVolume.addEventListener('input', (event) => {
+      const volume = Number(event.target.value);
+      state.settings.volume = volume;
+      setOutputVolume(volume / 100);
+      if (!state.crossfading) setNextOutputVolume(currentVolume());
+      updateRangeFill(event.target);
+      updateVolumeLabel(volume);
+      scheduleSettingsSave();
+    });
 
     $('#progress').addEventListener('input', (event) => {
       updateRangeFill(event.target);
-      if (!audio.duration) return;
-      audio.currentTime = (Number(event.target.value) / 1000) * audio.duration;
+      const target = state.crossfading && Number.isFinite(audioNext.duration) && audioNext.duration > 0 ? audioNext : audio;
+      if (!Number.isFinite(target.duration) || target.duration <= 0) return;
+      target.currentTime = (Number(event.target.value) / 1000) * target.duration;
     });
     updateRangeFill($('#progress'));
 
     audio.addEventListener('play', () => { setPlayingUi(true); syncCurrentRow(true); updateMobilePlayer(); });
-    audio.addEventListener('pause', () => { setPlayingUi(false); syncCurrentRow(false); updateMobilePlayer(); });
+    audio.addEventListener('pause', () => {
+      if (state.crossfading && !state.crossfadeSwapping && !audio.ended) revertCrossfade();
+      setPlayingUi(false);
+      syncCurrentRow(false);
+      updateMobilePlayer();
+    });
     audio.addEventListener('timeupdate', () => {
+      const viewing = state.crossfading && Number.isFinite(audioNext.duration) && audioNext.duration > 0 ? audioNext : audio;
+      const viewTime = viewing.currentTime;
+      const viewDuration = viewing.duration;
       const current = $('#time-current');
       const total = $('#time-total');
       const progress = $('#progress');
-      if (current) current.textContent = formatTime(audio.currentTime * 1000);
-      if (total) total.textContent = formatTime(audio.duration * 1000);
-      if (progress && audio.duration) {
-        progress.value = String(Math.round((audio.currentTime / audio.duration) * 1000));
+      if (current) current.textContent = formatTime(viewTime * 1000);
+      if (total && Number.isFinite(viewDuration)) total.textContent = formatTime(viewDuration * 1000);
+      if (progress && Number.isFinite(viewDuration) && viewDuration > 0) {
+        progress.value = String(Math.round((viewTime / viewDuration) * 1000));
         updateRangeFill(progress);
       }
       const mCurrent = $('#mobile-time-current');
       const mTotal = $('#mobile-time-total');
       const mProgress = $('#mobile-progress');
-      if (mCurrent) mCurrent.textContent = formatTime(audio.currentTime * 1000);
-      if (mTotal && audio.duration) mTotal.textContent = formatTime(audio.duration * 1000);
-      if (mProgress && audio.duration) {
-        mProgress.value = String(Math.round((audio.currentTime / audio.duration) * 1000));
+      if (mCurrent) mCurrent.textContent = formatTime(viewTime * 1000);
+      if (mTotal && Number.isFinite(viewDuration)) mTotal.textContent = formatTime(viewDuration * 1000);
+      if (mProgress && Number.isFinite(viewDuration) && viewDuration > 0) {
+        mProgress.value = String(Math.round((viewTime / viewDuration) * 1000));
         updateRangeFill(mProgress);
       }
       if (audio.duration && !state.crossfading) {
@@ -2701,7 +2912,7 @@ function findTrack(id, listName) {
         if (fade > 0.4 && remaining <= fade + 0.25) startCrossfade();
         else if (trim > 0 && remaining <= trim && state.settings.repeat !== 'one') playNext(1, 'ended');
       }
-      if (state.hooks.timeupdate) state.hooks.timeupdate(audio.currentTime * 1000);
+      if (state.hooks.timeupdate) state.hooks.timeupdate(viewTime * 1000);
       if (Date.now() >= state.waveAutoLoadNextAt) {
         autoAppendWaveMoreIfNeeded();
       }
@@ -2764,10 +2975,11 @@ function findTrack(id, listName) {
     }
 
     function settingLabel(key, value) {
-      if (key === 'speed') return (value / 100).toFixed(2).replace('.', ',') + '×';
+      if (key === 'speed') return Math.round(Number(value)) + '%';
+      if (key === 'volume') return value + '%';
       if (['glassOpacity', 'uiScale', 'wallpaperDim', 'textFontSize', 'textLineHeight',
         'wallpaperPositionX', 'wallpaperPositionY', 'wallpaperScale', 'wallpaperScaleX',
-        'wallpaperScaleY', 'wallpaperOpacity'].includes(key)) return value + '%';
+        'wallpaperScaleY', 'wallpaperOpacity', 'wallpaperSaturate'].includes(key)) return value + '%';
       if (['glassBlur', 'cornerRadius', 'wallpaperBlur', 'textShadow', 'textGlow'].includes(key)) return value + 'px';
       if (key === 'textLetterSpacing') return value + 'px';
       if (key === 'textWeight') return String(value);
@@ -2784,7 +2996,7 @@ function findTrack(id, listName) {
       textShadow: 0, textGlow: 0,
       wallpaperScale: 100, wallpaperScaleX: 100, wallpaperScaleY: 100,
       wallpaperPositionX: 50, wallpaperPositionY: 50,
-      wallpaperBlur: 0, wallpaperOpacity: 100, wallpaperDim: 38,
+      wallpaperBlur: 0, wallpaperOpacity: 100, wallpaperDim: 38, wallpaperSaturate: 118,
       glassOpacity: 10, glassBlur: 24,
       speed: 100, crossfade: 0, trimSilence: 0, sleepMinutes: 0,
     };
@@ -2796,7 +3008,7 @@ function findTrack(id, listName) {
       let next = Math.round(value / step) * step;
       const fallback = SLIDER_DEFAULTS[key];
       if (fallback != null) {
-        const zone = -1;
+        const zone = Math.max(1, (max - min) * 0.02);
         if (Math.abs(next - fallback) <= zone) next = fallback;
       }
       return Math.max(min, Math.min(max, next));
@@ -2828,9 +3040,9 @@ function findTrack(id, listName) {
         state.settings[colorGroup] = Object.assign({}, state.settings[colorGroup] || {}, {
           [colorKey]: value,
         });
-        state.settings.coverTheme = false;
+        state.settings.coverTheme = 'off';
         const coverToggle = container.querySelector('[data-setting="coverTheme"]');
-        if (coverToggle) coverToggle.checked = false;
+        if (coverToggle) coverToggle.value = 'off';
         if (alphaInput) {
           const label = container.querySelector('[data-color-hex="' + colorKey + '"]');
           if (label) label.textContent = value;
@@ -2898,11 +3110,11 @@ function findTrack(id, listName) {
       }
       if (key === 'accent') {
         state.settings.themeColors = Object.assign({}, state.settings.themeColors || {}, { accent: target.value });
-        state.settings.coverTheme = false;
+        state.settings.coverTheme = 'off';
       }
       if (key === 'textColor') {
         state.settings.themeColors = Object.assign({}, state.settings.themeColors || {}, { text: target.value });
-        state.settings.coverTheme = false;
+        state.settings.coverTheme = 'off';
       }
       if (key === 'volume') applyAudioSettings();
       if (key === 'speed') applyAudioSettings();
@@ -2984,6 +3196,7 @@ function findTrack(id, listName) {
           state.settings.volume = Math.round(next * 100);
           $('#volume').value = String(state.settings.volume);
           updateRangeFill($('#volume'));
+          updateVolumeLabel(state.settings.volume);
           scheduleSettingsSave();
         }
       }
@@ -3061,23 +3274,24 @@ function findTrack(id, listName) {
       if (!Ctx) return;
       const ctx = new Ctx();
       const now = ctx.currentTime + 0.02;
-      const blip = (start, from, to, duration, peak, type) => {
+      /* Плюх приземления котика: низкий мягкий удар и лёгкий отскок. */
+      const plop = (start, level, duration, from, to, type) => {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
-        osc.type = type;
+        osc.type = type || 'sine';
         osc.frequency.setValueAtTime(from, start);
         osc.frequency.exponentialRampToValueAtTime(to, start + duration);
         gain.gain.setValueAtTime(0.0001, start);
-        gain.gain.exponentialRampToValueAtTime(peak, start + 0.014);
+        gain.gain.exponentialRampToValueAtTime(level, start + 0.012);
         gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
         osc.connect(gain);
         gain.connect(ctx.destination);
         osc.start(start);
         osc.stop(start + duration + 0.03);
       };
-      blip(now, 660, 175, 0.22, 0.2, 'sine');
-      blip(now + 0.09, 330, 110, 0.18, 0.09, 'triangle');
-      setTimeout(() => { try { ctx.close(); } catch (_) {} }, 900);
+      plop(now, 0.30, 0.20, 240, 62, 'sine');
+      plop(now + 0.10, 0.12, 0.14, 300, 90, 'triangle');
+      setTimeout(() => { try { ctx.close(); } catch (_) {} }, 700);
     } catch (_) {}
   }
 
@@ -3189,7 +3403,10 @@ function findTrack(id, listName) {
         const font = await api.getFont();
         if (font) applyUserFont(font);
       }
-      if (state.authed || state.guest) await loadHome();
+      if (state.authed || state.guest) {
+        if (api.resetWaveSession) api.resetWaveSession().catch(() => {});
+        await loadHome();
+      }
       if (state.authed) loadLikes();
       applyAudioSettings();
       applyEqualizerSettings();

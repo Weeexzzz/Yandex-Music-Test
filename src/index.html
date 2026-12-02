@@ -168,6 +168,7 @@
         <div class="volume-wrap">
           <svg data-icon="volume" viewBox="0 0 24 24"></svg>
           <input id="volume" type="range" min="0" max="100" value="82" aria-label="Громкость">
+          <span class="volume-value" id="volume-value">82%</span>
         </div>
       </div>
     </footer>
@@ -190,6 +191,11 @@
           <input id="fs-progress" type="range" min="0" max="1000" value="0" aria-label="Позиция трека">
           <span id="fs-time-total">0:00</span>
         </div>
+        <div class="fs-volume">
+          <svg data-icon="volume" viewBox="0 0 24 24"></svg>
+          <input id="fs-volume" type="range" min="0" max="100" value="82" aria-label="Громкость">
+          <span class="volume-value" id="fs-volume-value">82%</span>
+        </div>
         <div class="fs-controls">
           <button type="button" id="fs-shuffle" aria-label="Перемешивание"><svg data-icon="shuffle" viewBox="0 0 24 24"></svg></button>
           <button type="button" id="fs-prev" aria-label="Предыдущий"><svg data-icon="prev" viewBox="0 0 24 24"></svg></button>
@@ -198,14 +204,12 @@
           <button type="button" id="fs-repeat" aria-label="Повтор"><svg data-icon="repeat" viewBox="0 0 24 24"></svg></button>
         </div>
         <div class="fs-actions">
-          <button type="button" id="fs-dislike" aria-label="Не нравится">
+          <button type="button" id="fs-dislike" aria-label="Не нравится" title="Не нравится">
             <svg data-icon="dislike" viewBox="0 0 24 24"></svg>
-            <span>Не нравится</span>
           </button>
           <button type="button" id="fs-text" class="fs-text-button">Текст песни</button>
-          <button type="button" id="fs-like" aria-label="В любимое">
+          <button type="button" id="fs-like" aria-label="В любимое" title="В любимое">
             <svg data-icon="like" viewBox="0 0 24 24"></svg>
-            <span>В любимое</span>
           </button>
         </div>
       </section>

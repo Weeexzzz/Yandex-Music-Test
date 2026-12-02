@@ -2424,7 +2424,7 @@
       renderSearchExtras();
       return true;
     }
-    if (['library', 'lyrics', 'together', 'stats', 'artist', 'album', 'playlist', 'queue', 'history'].includes(name)) {
+    if (['library', 'lyrics', 'together', 'stats', 'artist', 'album', 'playlist'].includes(name)) {
       if (name === 'library') {
         view.innerHTML = renderLibrary();
         if (!state.libraryLoaded) ensureLibrary().then(() => { if (state.view === 'library') renderCurrentView(); });
@@ -2436,10 +2436,6 @@
         view.innerHTML = renderStats();
       } else if (name === 'artist') {
         view.innerHTML = renderArtistPage();
-      } else if (name === 'queue') {
-        view.innerHTML = renderQueuePage();
-      } else if (name === 'history') {
-        view.innerHTML = renderHistoryPage();
       } else {
         view.innerHTML = renderCatalogPage(name);
       }

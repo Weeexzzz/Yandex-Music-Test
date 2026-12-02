@@ -48,6 +48,45 @@
       '</div>' + (actions ? '<div class="action-row" style="margin-top:0">' + actions + '</div>' : '') + '</div>';
   }
 
+  let decodeEffectRafExtra = 0;
+  function runDecodeEffectOnView(rootEl) {
+    const rootNode = rootEl || view;
+    if (!rootNode) return;
+    const textNodes = [];
+    const walker = document.createTreeWalker(rootNode, NodeFilter.SHOW_TEXT, null);
+    let current;
+    while ((current = walker.nextNode())) {
+      const value = current.nodeValue || '';
+      if (value.trim() && current.parentElement && !current.parentElement.closest('script,style,textarea,input,[contenteditable]')) {
+        textNodes.push(current);
+      }
+    }
+    if (!textNodes.length) return;
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzАБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдеёжзийклмнопрстуфхцчшщъыьэюя0123456789';
+    const duration = 500;
+    const start = performance.now();
+    const originals = textNodes.map((node) => node.nodeValue);
+    let raf = 0;
+    if (typeof decodeEffectRafExtra === 'number') cancelAnimationFrame(decodeEffectRafExtra);
+    function tick(now) {
+      const t = Math.min(1, (now - start) / duration);
+      for (let i = 0; i < textNodes.length; i += 1) {
+        const original = originals[i];
+        let out = '';
+        for (let j = 0; j < original.length; j += 1) {
+          const ch = original[j];
+          if (ch === '\n' || ch === ' ' || ch === '\t') { out += ch; continue; }
+          const reveal = t * 1.7 + j / Math.max(1, original.length) * 0.45;
+          out += (reveal >= 1 || t >= 1) ? ch : alphabet[Math.floor(Math.random() * alphabet.length)];
+        }
+        textNodes[i].nodeValue = out;
+      }
+      if (t < 1) raf = requestAnimationFrame(tick);
+    }
+    decodeEffectRafExtra = raf;
+    raf = requestAnimationFrame(tick);
+  }
+
   function panel(title, body, wide, category) {
     return '<section class="panel' + (wide ? ' panel-wide' : '') + '" data-category="' + escapeAttr(category || 'system') + '">' +
       '<h2 class="panel-title">' + escapeHtml(title) + '</h2>' + body + '</section>';
@@ -118,74 +157,205 @@
   let lastPaletteCover = '';
   let paletteAppearanceGuard = false;
 
+  function rgbToHsl(rgb) {
+    const channels = rgb.map((value) => clampNumber(value, 0, 0, 255) / 255);
+    const max = Math.max(channels[0], channels[1], channels[2]);
+    const min = Math.min(channels[0], channels[1], channels[2]);
+    const lightness = (max + min) / 2;
+    let hue = 0;
+    let saturation = 0;
+    if (max !== min) {
+      const delta = max - min;
+      saturation = lightness > 0.5 ? delta / (2 - max - min) : delta / (max + min);
+      if (max === channels[0]) hue = (channels[1] - channels[2]) / delta + (channels[1] < channels[2] ? 6 : 0);
+      else if (max === channels[1]) hue = (channels[2] - channels[0]) / delta + 2;
+      else hue = (channels[0] - channels[1]) / delta + 4;
+      hue /= 6;
+    }
+    return { hue, saturation, lightness };
+  }
+
+  function hslToRgb(hue, saturation, lightness) {
+    const wrap = (value) => ((value % 1) + 1) % 1;
+    const h = wrap(hue);
+    const s = clampNumber(saturation, 0, 0, 1);
+    const l = clampNumber(lightness, 0, 0, 1);
+    if (s <= 0) {
+      const grey = Math.round(l * 255);
+      return [grey, grey, grey];
+    }
+    const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+    const p = 2 * l - q;
+    const channel = (t) => {
+      const x = wrap(t);
+      if (x < 1 / 6) return p + (q - p) * 6 * x;
+      if (x < 1 / 2) return q;
+      if (x < 2 / 3) return p + (q - p) * (2 / 3 - x) * 6;
+      return p;
+    };
+    return [channel(h + 1 / 3), channel(h), channel(h - 1 / 3)].map((value) => Math.round(value * 255));
+  }
+
+  function tuneColor(rgb, lightness, maxSaturation) {
+    const { hue, saturation } = rgbToHsl(rgb);
+    return hslToRgb(hue, Math.min(saturation, maxSaturation == null ? 0.7 : maxSaturation), lightness);
+  }
+
+  function mixRgb(first, second, amount) {
+    const t = clampNumber(amount, 0.5, 0, 1);
+    return first.map((value, index) => Math.round(value * (1 - t) + second[index] * t));
+  }
+
+  function colorContrast(first, second) {
+    const a = relativeLuminance(first);
+    const b = relativeLuminance(second);
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  }
+
+  function readableTextFor(background) {
+    const light = [247, 247, 248];
+    const dark = [11, 11, 17];
+    return colorContrast(background, light) >= colorContrast(background, dark) ? light : dark;
+  }
+
+  function mutedTextFor(textRgb, background) {
+    let result = mixRgb(textRgb, background, 0.18);
+    let amount = 0.18;
+    while (colorContrast(result, background) > 3.2 && amount < 0.58) {
+      amount += 0.06;
+      result = mixRgb(textRgb, background, amount);
+    }
+    return result;
+  }
+
+  function vividAccent(rgb, background, light) {
+    const { hue, saturation } = rgbToHsl(rgb);
+    const sat = Math.min(0.92, Math.max(0.52, saturation));
+    const steps = light ? [0.46, 0.4, 0.34, 0.52] : [0.62, 0.68, 0.74, 0.8, 0.86];
+    for (const lightness of steps) {
+      const candidate = hslToRgb(hue, sat, lightness);
+      if (colorContrast(candidate, background) >= 3) return candidate;
+    }
+    return hslToRgb(hue, sat, light ? 0.32 : 0.86);
+  }
+
+  function coverModeValue(value) {
+    if (value === true) return 'dark';
+    return value === 'light' || value === 'dark' ? value : 'off';
+  }
+
   async function extractPalette(dataUrl) {
     const image = new Image();
     image.src = dataUrl;
     await image.decode();
     const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 32;
+    canvas.width = canvas.height = 64;
     const context = canvas.getContext('2d', { willReadFrequently: true });
-    context.drawImage(image, 0, 0, 32, 32);
-    const pixels = context.getImageData(0, 0, 32, 32).data;
+    context.drawImage(image, 0, 0, 64, 64);
+    const pixels = context.getImageData(0, 0, 64, 64).data;
     const buckets = new Map();
     for (let index = 0; index < pixels.length; index += 4) {
+      if (pixels[index + 3] < 160) continue;
       const red = pixels[index];
       const green = pixels[index + 1];
       const blue = pixels[index + 2];
-      if (pixels[index + 3] < 128) continue;
-      const max = Math.max(red, green, blue);
-      const min = Math.min(red, green, blue);
-      if (max < 24 || min > 235 || max - min < 12) continue;
-      const key = (red >> 4) + ',' + (green >> 4) + ',' + (blue >> 4);
+      const key = (red >> 3) + ',' + (green >> 3) + ',' + (blue >> 3);
       const slot = buckets.get(key) || { count: 0, red: 0, green: 0, blue: 0 };
       slot.count++; slot.red += red; slot.green += green; slot.blue += blue;
       buckets.set(key, slot);
     }
-    const ranked = Array.from(buckets.values()).sort((a, b) => b.count - a.count)
-      .map((slot) => [Math.round(slot.red / slot.count), Math.round(slot.green / slot.count), Math.round(slot.blue / slot.count)]);
-    const distinct = [];
-    ranked.forEach((color) => {
-      if (distinct.length >= 3) return;
-      const isFar = distinct.every((other) =>
-        Math.abs(other[0] - color[0]) + Math.abs(other[1] - color[1]) + Math.abs(other[2] - color[2]) > 80);
-      if (isFar) distinct.push(color);
+    const ranked = Array.from(buckets.values())
+      .map((slot) => ({
+        rgb: [Math.round(slot.red / slot.count), Math.round(slot.green / slot.count), Math.round(slot.blue / slot.count)],
+        count: slot.count,
+      }))
+      .sort((a, b) => b.count - a.count);
+    const clusters = [];
+    ranked.forEach((entry) => {
+      const near = clusters.find((cluster) =>
+        Math.abs(cluster.rgb[0] - entry.rgb[0]) + Math.abs(cluster.rgb[1] - entry.rgb[1]) + Math.abs(cluster.rgb[2] - entry.rgb[2]) < 60);
+      if (near) {
+        const total = near.count + entry.count;
+        near.rgb = near.rgb.map((value, index) => Math.round((value * near.count + entry.rgb[index] * entry.count) / total));
+        near.count = total;
+      } else if (clusters.length < 8) {
+        clusters.push({ rgb: entry.rgb.slice(), count: entry.count });
+      }
     });
-    while (distinct.length < 3) distinct.push(distinct[0] || [255, 255, 255]);
-    return distinct;
+    clusters.sort((a, b) => b.count - a.count);
+    const total = clusters.reduce((sum, cluster) => sum + cluster.count, 0) || 1;
+    return clusters.map((cluster) => ({ rgb: cluster.rgb, share: cluster.count / total }));
   }
 
-  function setCoverColors(main, second, third, textColor) {
+  function pickCoverPair(clusters) {
+    if (!clusters || !clusters.length) return [[235, 235, 240], [60, 60, 70]];
+    const dominant = clusters[0];
+    let partner = null;
+    let bestScore = -1;
+    clusters.slice(1, 7).forEach((cluster) => {
+      const contrast = colorContrast(dominant.rgb, cluster.rgb);
+      const score = contrast + Math.min(0.45, cluster.share) * 6;
+      if (score > bestScore) {
+        bestScore = score;
+        partner = cluster;
+      }
+    });
+    if (!partner) {
+      const { hue, saturation, lightness } = rgbToHsl(dominant.rgb);
+      partner = {
+        rgb: hslToRgb(hue + 0.5, Math.min(0.9, Math.max(0.35, saturation)), lightness > 0.5 ? 0.28 : 0.74),
+        share: 0,
+      };
+    }
+    return [dominant.rgb, partner.rgb];
+  }
+
+  function setCoverColors(dominant, partner, third, mode) {
     const root = document.documentElement;
-    const rgb = (value) => value.join(', ');
-    const soften = (value) => value.map((channel) => Math.round(channel * 0.82 + 255 * 0.18));
-    const accentRgb = soften(main);
-    const accent = 'rgb(' + rgb(accentRgb) + ')';
-    root.style.setProperty('--cover-rgb', rgb(main));
-    root.style.setProperty('--cover-2-rgb', rgb(second));
-    root.style.setProperty('--cover-3-rgb', rgb(third));
-    const derivedTextRgb = rgb(rgbChannels(textColor || '#f5f5f5'));
-    const readable = typeof app.readableInk === 'function'
-      ? app.readableInk(rgb(main), derivedTextRgb)
-      : '';
-    const safeRgb = readable ? rgbChannels(readable)
-      : (relativeLuminance(main) > 0.42 ? [11, 11, 17] : [245, 245, 245]);
-    const safeTextRgb = rgb(safeRgb);
-    const safeText = 'rgb(' + safeTextRgb + ')';
+    const light = mode === 'light';
+    const main = Array.isArray(dominant) ? dominant : colorToRgb(dominant);
+    const second = Array.isArray(partner) ? partner : colorToRgb(partner);
+    const extra = Array.isArray(third) ? third : colorToRgb(third);
+
+    const background = light ? tuneColor(main, 0.94, 0.42) : tuneColor(main, 0.055, 0.55);
+    const backgroundAlt = light ? tuneColor(second, 0.87, 0.46) : tuneColor(second, 0.10, 0.55);
+    const surface = light ? tuneColor(main, 0.985, 0.3) : tuneColor(main, 0.14, 0.5);
+    const surfaceAlt = light ? tuneColor(second, 0.96, 0.34) : tuneColor(second, 0.18, 0.5);
+    const player = light ? tuneColor(second, 0.97, 0.36) : tuneColor(second, 0.12, 0.52);
+
+    const accent = vividAccent(main, background, light);
+    const accent2 = vividAccent(second, background, light);
+    const accentInk = readableTextFor(accent);
+    const textRgb = readableTextFor(background);
+    const text = 'rgb(' + textRgb.join(', ') + ')';
+    const textMutedRgb = mutedTextFor(textRgb, background);
+    const borderRgb = mixRgb(textRgb, background, light ? 0.7 : 0.62);
+
+    const accentRgb = accent.join(', ');
+    const accent2Rgb = accent2.join(', ');
     state.coverThemeColors = {
-      accent,
-      text: safeText,
-      sidebarButtonActive: accent,
-      backgroundAlt: 'rgba(' + rgb(second) + ', 0.12)',
-      surface: 'rgba(' + rgb(main) + ', 0.12)',
-      surfaceAlt: 'rgba(' + rgb(second) + ', 0.18)',
-      player: 'rgba(' + rgb(second) + ', 0.16)',
-      playerText: safeText,
-      textMuted: 'rgba(' + safeTextRgb + ', 0.62)',
-      border: 'rgba(' + safeTextRgb + ', 0.16)',
-      lyricsBg: 'rgba(' + rgb(third) + ', 0.14)',
-      lyricsText: 'rgba(' + safeTextRgb + ', 0.44)',
-      lyricsActive: accent,
+      text,
+      textMuted: 'rgb(' + textMutedRgb.join(', ') + ')',
+      background: 'rgb(' + background.join(', ') + ')',
+      backgroundAlt: 'rgb(' + backgroundAlt.join(', ') + ')',
+      surface: 'rgba(' + surface.join(', ') + ', ' + (light ? '0.9' : '0.62') + ')',
+      surfaceAlt: 'rgba(' + surfaceAlt.join(', ') + ', ' + (light ? '0.97' : '0.88') + ')',
+      border: 'rgba(' + borderRgb.join(', ') + ', 0.45)',
+      sidebar: 'rgba(' + accent2Rgb + ', ' + (light ? '0.08' : '0.06') + ')',
+      sidebarButton: 'transparent',
+      sidebarButtonHover: 'rgba(' + accent2Rgb + ', ' + (light ? '0.16' : '0.14') + ')',
+      sidebarButtonActive: 'rgb(' + accentRgb + ')',
+      accent: 'rgb(' + accentRgb + ')',
+      player: 'rgba(' + player.join(', ') + ', ' + (light ? '0.97' : '0.9') + ')',
+      playerText: text,
+      lyricsBg: 'rgba(' + extra.join(', ') + ', ' + (light ? '0.12' : '0.10') + ')',
+      lyricsText: 'rgba(' + textRgb.join(', ') + ', 0.42)',
+      lyricsActive: 'rgb(' + accentRgb + ')',
     };
+    root.style.setProperty('--cover-rgb', accentRgb);
+    root.style.setProperty('--cover-2-rgb', accent2Rgb);
+    root.style.setProperty('--cover-3-rgb', extra.join(', '));
+    root.style.setProperty('--cover-ink', 'rgb(' + accentInk.join(', ') + ')');
     paletteAppearanceGuard = true;
     try { app.applyAppearance(); } finally { paletteAppearanceGuard = false; }
     if (state.fullscreenOpen) renderFullscreen();
@@ -194,10 +364,11 @@
 
   async function applyCoverPalette(track) {
     const root = document.documentElement;
+    const mode = coverModeValue(state.settings.coverTheme);
     const cover = track && !track.localPath ? track.cover : '';
     const derived = track && track.derivedColors;
     const hasDerived = Boolean(derived && (derived.accent || derived.average || derived.waveText || derived.miniPlayer));
-    if (!cover && !hasDerived) {
+    if (mode === 'off' || (!cover && !hasDerived)) {
       paletteToken++;
       lastPaletteCover = '';
       state.coverThemeColors = null;
@@ -211,7 +382,7 @@
       const accent = colorToRgb(derived.accent || derived.average);
       const average = colorToRgb(derived.average || derived.accent);
       const third = colorToRgb(derived.waveText || derived.miniPlayer || derived.accent);
-      setCoverColors(accent, average, third, derived.waveText || derived.miniPlayer);
+      setCoverColors(accent, average, third, mode);
     }
     if (!cover || (cover === lastPaletteCover && !hasDerived && state.coverThemeColors)) return;
     const token = ++paletteToken;
@@ -219,10 +390,11 @@
     try {
       const result = await api.fetchImageDataUrl(cover);
       if (!result || !result.ok || token !== paletteToken) return;
-      const colors = await extractPalette(result.dataUrl);
+      const clusters = await extractPalette(result.dataUrl);
       if (token !== paletteToken) return;
-      const [main, second, third] = colors;
-      setCoverColors(main, second, third);
+      const [main, second] = pickCoverPair(clusters);
+      const third = clusters[2] ? clusters[2].rgb : second;
+      setCoverColors(main, second, third, mode);
     } catch (_) {}
   }
 
@@ -309,6 +481,22 @@
     }
   }
 
+  function resumeAudioContext() {
+    window.__rdResume = 'no-call';
+    const graph = state.audioGraph ? state.audioGraph : applyAudioGraph();
+    if (graph && graph.context) {
+      const c = graph.context;
+      window.__rdResume = 'state:' + c.state;
+      if (c.state !== 'running') {
+        c.resume()
+          .then(() => { window.__rdResume = 'ok:' + c.state; })
+          .catch((e) => { window.__rdResume = 'err:' + e.message; });
+      }
+    } else {
+      window.__rdResume = 'no-graph';
+    }
+  }
+
   function setEqualizer(enabled, bands) {
     const graph = applyAudioGraph();
     if (!graph) return;
@@ -322,6 +510,7 @@
 
   app.setGraphVolume = setGraphVolume;
   app.setEqualizer = setEqualizer;
+  app.resumeAudioContext = resumeAudioContext;
   app.loadLyrics = loadLyrics;
   app.syncLyrics = syncLyrics;
   app.armLyricsAutoScroll = armLyricsAutoScroll;
@@ -490,10 +679,15 @@
   }
 
   function artistCards(items, action) {
-    return '<div class="artist-section-grid">' + items.slice(0, 12).map((item) =>
-      '<button type="button" class="mood-card" data-extra-action="' + escapeAttr(action) + '" data-id="' + escapeAttr(item.id || item.artistId || '') + '" style="' + coverStyle(item.cover || item.image) + '">' +
-      '<span class="mood-title">' + escapeHtml(item.title || item.name || '') + '</span>' +
-      '<span class="mood-sub">' + escapeHtml(action === 'open-album' ? (item.artist || 'Альбом') : 'Исполнитель') + '</span></button>').join('') + '</div>';
+    return '<div class="artist-section-grid">' + items.slice(0, 12).map((item) => {
+      const id = item.id || item.artistId || item.kind || '';
+      const extra = action === 'open-playlist'
+        ? ' data-kind="' + escapeAttr(item.kind || id) + '"'
+        : ' data-id="' + escapeAttr(id) + '"';
+      return '<button type="button" class="mood-card" data-extra-action="' + escapeAttr(action) + '"' + extra + ' style="' + coverStyle(item.cover || item.image) + '">' +
+        '<span class="mood-title">' + escapeHtml(item.title || item.name || '') + '</span>' +
+        '<span class="mood-sub">' + escapeHtml(action === 'open-album' ? (item.artist || 'Альбом') : action === 'open-playlist' ? 'Плейлист' : 'Исполнитель') + '</span></button>';
+    }).join('') + '</div>';
   }
 
   function renderArtistPage() {
@@ -504,6 +698,7 @@
     const tracks = Array.isArray(page.tracks) ? page.tracks : [];
     const top = Array.isArray(page.topTracks) && page.topTracks.length ? page.topTracks : tracks.slice(0, 10);
     const albums = Array.isArray(page.albums) ? page.albums : [];
+    const playlists = Array.isArray(page.playlists) ? page.playlists : [];
     const chart = Array.isArray(page.chartTracks) ? page.chartTracks : [];
     const collabs = Array.isArray(page.collabs) ? page.collabs : [];
     const similar = Array.isArray(page.similar) ? page.similar : [];
@@ -551,6 +746,7 @@
       smallButton('back-home', 'Назад')) + hero +
       artistSection('Популярные треки', top.length ? rows(top, 'artist') : empty, true) +
       artistSection('Альбомы', albums.length ? artistCards(albums, 'open-album') : '') +
+      artistSection('Плейлисты', playlists.length ? artistCards(playlists, 'open-playlist') : '') +
       artistSection('Чарт месяца', chartHtml) +
       artistSection('Профиль', profileHtml) +
       artistSection('Коллаборации', collabs.length ? artistCards(collabs, 'open-artist') : '') +
@@ -920,6 +1116,41 @@
         '<div class="action-row">' + smallButton('together-open-log', 'Открыть файл журнала') + '</div>', true);
   }
 
+  function renderQueuePage() {
+    const queue = Array.isArray(state.queue) ? state.queue : [];
+    const current = state.current;
+    if (!queue.length) {
+      return head('Очередь', 'Очередь', 'Сюда попадают треки, которые заиграют следующими') +
+        emptyState({ icon: icon('queue'), title: 'Очередь пуста', text: 'Включите трек — и очередь появится здесь.' });
+    }
+    const currentIndex = queue.findIndex((track) => current && String(track.id) === String(current.id));
+    const currentRow = currentIndex >= 0
+      ? '<div class="queue-current"><div class="queue-current-label">Сейчас играет</div>' + trackRow(queue[currentIndex], currentIndex, 'queue') + '</div>' + (currentIndex + 1 < queue.length ? '<div class="queue-next-label">Дальше</div>' : '')
+      : '';
+    const nextRows = currentIndex >= 0
+      ? queue.slice(currentIndex + 1).map((track, index) => trackRow(track, currentIndex + 1 + index, 'queue')).join('')
+      : queue.map((track, index) => trackRow(track, index, 'queue')).join('');
+    const similarTrack = current || queue[0] || null;
+    const similarButton = state.similarTracksLoading
+      ? '<button type="button" class="small-button" disabled>Загружаю похожие…</button>'
+      : (similarTrack ? '<button type="button" class="small-button" data-extra-action="queue-similar" data-track-id="' + escapeAttr(similarTrack.id) + '">Похожие</button>' : '');
+    const actions = similarTrack ? similarButton : '';
+    return head('Очередь', 'Очередь', queue.length + ' треков' + (current ? ' · играет: ' + escapeHtml(current.artist || '') + ' — ' + escapeHtml(current.title) : ''), actions) +
+      panel('Список воспроизведения',
+        '<div class="queue-page">' + currentRow + '<div class="track-list">' + nextRows + '</div></div>' +
+        (state.similarTracks && state.similarTracks.length ? '<div class="queue-next-label">Похожие треки</div><div class="track-list">' + state.similarTracks.map((track, index) => trackRow(track, index, 'queue')).join('') + '</div>' : ''), true);
+  }
+
+  function renderHistoryPage() {
+    const history = Array.isArray(state.history) ? state.history : [];
+    if (!history.length) {
+      return head('История', 'История прослушивания', 'Треки, которые вы слушали совсем недавно') +
+        emptyState({ icon: icon('history'), title: 'Пока пусто', text: 'Включите трек — и он появится в истории.' });
+    }
+    return head('История', 'История прослушивания', history.length + ' треков · последние прослушивания') +
+      panel('Недавние треки', '<div class="track-list">' + history.map((track, index) => trackRow(track, index, 'history')).join('') + '</div>', true);
+  }
+
   function broadcastTogether(payload) {
     if (!state.together.status || !state.together.status.connected) return;
     api.togetherSend(payload).catch(() => {});
@@ -1098,10 +1329,10 @@
         '<option value="lossless"' + ((s.quality || 'hq') === 'lossless' ? ' selected' : '') + '>Максимальное</option>' +
         '<option value="hq"' + ((s.quality || 'hq') === 'hq' ? ' selected' : '') + '>Высокое</option>' +
         '<option value="nq"' + (s.quality === 'nq' ? ' selected' : '') + '>Обычное</option></select>') +
-      sliderRow('Скорость', '', 'speed', 50, 200, speedValue, (speedValue / 100).toFixed(2).replace('.', ',') + '×') +
-      sliderRow('Кроссфейд', 'Плавный переход между треками', 'crossfade', 0, 12, crossfadeValue, crossfadeValue + ' с') +
-      sliderRow('Обрезка тишины', '', 'trimSilence', 0, 15, trimValue, trimValue + ' с') +
-      sliderRow('Таймер сна', '', 'sleepMinutes', 0, 180, sleepValue, sleepValue + ' мин') +
+      sliderRow('Скорость', '', 'speed', 50, 200, speedValue, speedValue + '%') +
+      sliderRow('Кроссфейд', 'Плавный переход между треками', 'crossfade', 0, 12, crossfadeValue, (crossfadeValue / 12 * 100).toFixed(0) + '%') +
+      sliderRow('Обрезка тишины', '', 'trimSilence', 0, 15, trimValue, (trimValue / 15 * 100).toFixed(0) + '%') +
+      sliderRow('Таймер сна', '', 'sleepMinutes', 0, 180, sleepValue, (sleepValue / 180 * 100).toFixed(0) + '%') +
       '</section>' +
       '<section class="sound-section"><div class="sound-section-title">Эквалайзер</div>' +
       '<div class="eq-toolbar">' +
@@ -1165,8 +1396,8 @@
     const toggle = (name, key, hint) => '<div class="setting-row"><div class="setting-copy"><div class="setting-name">' + name +
       '</div><div class="setting-hint">' + hint + '</div></div><input type="checkbox" class="switch" data-setting="' + key + '"' +
       (s[key] ? ' checked' : '') + '></div>';
-    const select = (name, key, options) => '<div class="setting-row"><div class="setting-copy"><div class="setting-name">' + name +
-      '</div></div><select class="select" data-setting="' + key + '">' + options + '</select></div>';
+    const select = (name, key, options, hint) => '<div class="setting-row"><div class="setting-copy"><div class="setting-name">' + name +
+      '</div>' + (hint ? '<div class="setting-hint">' + hint + '</div>' : '') + '</div><select class="select" data-setting="' + key + '">' + options + '</select></div>';
     const slider = (name, key, min, max, value, label) => '<div class="setting-row"><div class="setting-copy"><div class="setting-name">' + name +
       '</div></div><div class="setting-control"><input class="slider" type="range" min="' + min + '" max="' + max +
       '" value="' + value + '" data-setting="' + key + '"><span class="setting-value" data-value-for="' + key + '">' + label + '</span></div></div>';
@@ -1205,7 +1436,11 @@
       select('Пресет темы', 'themePreset', presetOptions) +
       '<div class="action-row">' + smallButton('theme-apply', 'Применить') +
       smallButton('theme-save', 'Сохранить как…') + smallButton('theme-delete', 'Удалить') + '</div>' +
-      toggle('Тема по обложке трека', 'coverTheme', 'Панели и фон берутся из текущей обложки') +
+      select('Тема по обложке', 'coverTheme',
+        '<option value="off"' + (coverModeValue(s.coverTheme) === 'off' ? ' selected' : '') + '>Выключено</option>' +
+        '<option value="light"' + (coverModeValue(s.coverTheme) === 'light' ? ' selected' : '') + '>Светлая</option>' +
+        '<option value="dark"' + (coverModeValue(s.coverTheme) === 'dark' ? ' selected' : '') + '>Тёмная</option>',
+        'Светлая берёт светлые яркие цвета обложки, тёмная — тёмные яркие') +
       toggle('Анимация запуска', 'startupAnimation', 'Логотип плавно улетает в верхний угол') +
       colorRow('Текст', 'text') +
       colorRow('Дополнительный текст', 'textMuted') +
@@ -1228,7 +1463,7 @@
       toggle('Плавные анимации', 'animations', 'Отключите для максимальной отзывчивости') +
       toggle('Звук запуска', 'startupSound', 'Короткий аккорд при старте приложения') +
       toggle('Тонкие полосы прокрутки', 'thinScrollbars', 'Компактный вид скроллбаров') +
-      slider('Скругление панелей', 'cornerRadius', 8, 44, clampNumber(s.cornerRadius, 28, 8, 44), clampNumber(s.cornerRadius, 28, 8, 44) + 'px') +
+      slider('Скругление интерфейса', 'cornerRadius', 8, 44, clampNumber(s.cornerRadius, 28, 8, 44), clampNumber(s.cornerRadius, 28, 8, 44) + 'px') +
       select('Форма обложек', 'coverShape', options(['square', 'rounded', 'circle'],
         { square: 'Квадрат', rounded: 'Скруглённые', circle: 'Круг' }, s.coverShape || 'rounded')) +
       select('Плотность списков', 'listDensity', options(['comfortable', 'compact'],
@@ -1784,6 +2019,24 @@
     if (action === 'library-menu-playlist') { openPlaylist(element.dataset.kind); return true; }
     if (action === 'refresh-library') { state.libraryLoaded = false; ensureLibrary().then(renderCurrentView); return true; }
     if (action === 'open-album') { openAlbum(element.dataset.id); return true; }
+    if (action === 'queue-similar') {
+      const track = state.current;
+      if (!track) { toast('Сначала включите трек', true); return true; }
+      state.similarTracksLoading = true;
+      state.similarTracks = state.similarTracks || [];
+      renderCurrentView();
+      api.getSimilarTracks(track.id).then((result) => {
+        state.similarTracksLoading = false;
+        state.similarTracks = result && result.ok && Array.isArray(result.value) ? result.value : [];
+        if (!state.similarTracks.length) toast('Похожих треков не нашлось', true);
+        if (state.view === 'queue') renderCurrentView();
+      }).catch(() => {
+        state.similarTracksLoading = false;
+        toast('Не удалось загрузить похожие', true);
+        if (state.view === 'queue') renderCurrentView();
+      });
+      return true;
+    }
     if (action === 'open-artist') { openArtist(element.dataset.id); return true; }
     if (action === 'open-playlist') { openPlaylist(element.dataset.kind); return true; }
     if (action === 'open-remote-playlist') {
@@ -2171,16 +2424,24 @@
       renderSearchExtras();
       return true;
     }
-    if (name === 'library') {
-      view.innerHTML = renderLibrary();
-      if (!state.libraryLoaded) ensureLibrary().then(() => { if (state.view === 'library') renderCurrentView(); });
+    if (['library', 'lyrics', 'together', 'stats', 'artist', 'album', 'playlist'].includes(name)) {
+      if (name === 'library') {
+        view.innerHTML = renderLibrary();
+        if (!state.libraryLoaded) ensureLibrary().then(() => { if (state.view === 'library') renderCurrentView(); });
+      } else if (name === 'lyrics') {
+        view.innerHTML = renderLyricsPage(); loadLyrics(); syncLyrics(audio.currentTime * 1000);
+      } else if (name === 'together') {
+        view.innerHTML = renderTogether();
+      } else if (name === 'stats') {
+        view.innerHTML = renderStats();
+      } else if (name === 'artist') {
+        view.innerHTML = renderArtistPage();
+      } else {
+        view.innerHTML = renderCatalogPage(name);
+      }
+      runDecodeEffectOnView(view);
       return true;
     }
-    if (name === 'lyrics') { view.innerHTML = renderLyricsPage(); loadLyrics(); syncLyrics(audio.currentTime * 1000); return true; }
-    if (name === 'together') { view.innerHTML = renderTogether(); return true; }
-    if (name === 'stats') { view.innerHTML = renderStats(); return true; }
-    if (name === 'artist') { view.innerHTML = renderArtistPage(); return true; }
-    if (name === 'album' || name === 'playlist') { view.innerHTML = renderCatalogPage(name); return true; }
     return false;
   };
   state.hooks.afterRender = afterRender;
@@ -2193,6 +2454,7 @@
   state.hooks.searchDone = searchDone;
   state.hooks.setGraphVolume = setGraphVolume;
   state.hooks.setEqualizer = setEqualizer;
+  state.hooks.resumeAudioContext = resumeAudioContext;
   state.hooks.checkUpdatesAuto = checkUpdatesAuto;
   state.hooks.openFullscreen = openFullscreen;
   state.hooks.closeFullscreen = closeFullscreen;
@@ -2248,7 +2510,7 @@
   };
 
   state.hooks.appearance = () => {
-    if (state.settings.coverTheme && state.current && !state.coverThemeColors) applyCoverPalette(state.current);
+    if (coverModeValue(state.settings.coverTheme) !== 'off' && state.current && !state.coverThemeColors) applyCoverPalette(state.current);
     applyTranslations(document);
     syncEqVisibility();
     if (!paletteAppearanceGuard && state.current && state.current.cover !== lastPaletteCover) {
