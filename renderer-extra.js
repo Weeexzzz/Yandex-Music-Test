@@ -157,79 +157,198 @@
   let lastPaletteCover = '';
   let paletteAppearanceGuard = false;
 
+  function rgbToHsl(rgb) {
+    const channels = rgb.map((value) => clampNumber(value, 0, 0, 255) / 255);
+    const max = Math.max(channels[0], channels[1], channels[2]);
+    const min = Math.min(channels[0], channels[1], channels[2]);
+    const lightness = (max + min) / 2;
+    let hue = 0;
+    let saturation = 0;
+    if (max !== min) {
+      const delta = max - min;
+      saturation = lightness > 0.5 ? delta / (2 - max - min) : delta / (max + min);
+      if (max === channels[0]) hue = (channels[1] - channels[2]) / delta + (channels[1] < channels[2] ? 6 : 0);
+      else if (max === channels[1]) hue = (channels[2] - channels[0]) / delta + 2;
+      else hue = (channels[0] - channels[1]) / delta + 4;
+      hue /= 6;
+    }
+    return { hue, saturation, lightness };
+  }
+
+  function hslToRgb(hue, saturation, lightness) {
+    const wrap = (value) => ((value % 1) + 1) % 1;
+    const h = wrap(hue);
+    const s = clampNumber(saturation, 0, 0, 1);
+    const l = clampNumber(lightness, 0, 0, 1);
+    if (s <= 0) {
+      const grey = Math.round(l * 255);
+      return [grey, grey, grey];
+    }
+    const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+    const p = 2 * l - q;
+    const channel = (t) => {
+      const x = wrap(t);
+      if (x < 1 / 6) return p + (q - p) * 6 * x;
+      if (x < 1 / 2) return q;
+      if (x < 2 / 3) return p + (q - p) * (2 / 3 - x) * 6;
+      return p;
+    };
+    return [channel(h + 1 / 3), channel(h), channel(h - 1 / 3)].map((value) => Math.round(value * 255));
+  }
+
+  function tuneColor(rgb, lightness, maxSaturation) {
+    const { hue, saturation } = rgbToHsl(rgb);
+    return hslToRgb(hue, Math.min(saturation, maxSaturation == null ? 0.7 : maxSaturation), lightness);
+  }
+
+  function mixRgb(first, second, amount) {
+    const t = clampNumber(amount, 0.5, 0, 1);
+    return first.map((value, index) => Math.round(value * (1 - t) + second[index] * t));
+  }
+
+  function colorContrast(first, second) {
+    const a = relativeLuminance(first);
+    const b = relativeLuminance(second);
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  }
+
+  function readableTextFor(background) {
+    const light = [247, 247, 248];
+    const dark = [11, 11, 17];
+    return colorContrast(background, light) >= colorContrast(background, dark) ? light : dark;
+  }
+
+  function mutedTextFor(textRgb, background) {
+    let result = mixRgb(textRgb, background, 0.18);
+    let amount = 0.18;
+    while (colorContrast(result, background) > 3.2 && amount < 0.58) {
+      amount += 0.06;
+      result = mixRgb(textRgb, background, amount);
+    }
+    return result;
+  }
+
+  function vividAccent(rgb, background) {
+    const { hue, saturation } = rgbToHsl(rgb);
+    const sat = Math.min(0.92, Math.max(0.52, saturation));
+    for (const lightness of [0.62, 0.68, 0.74, 0.8, 0.86]) {
+      const candidate = hslToRgb(hue, sat, lightness);
+      if (colorContrast(candidate, background) >= 3) return candidate;
+    }
+    return hslToRgb(hue, sat, 0.86);
+  }
+
   async function extractPalette(dataUrl) {
     const image = new Image();
     image.src = dataUrl;
     await image.decode();
     const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 32;
+    canvas.width = canvas.height = 64;
     const context = canvas.getContext('2d', { willReadFrequently: true });
-    context.drawImage(image, 0, 0, 32, 32);
-    const pixels = context.getImageData(0, 0, 32, 32).data;
+    context.drawImage(image, 0, 0, 64, 64);
+    const pixels = context.getImageData(0, 0, 64, 64).data;
     const buckets = new Map();
     for (let index = 0; index < pixels.length; index += 4) {
+      if (pixels[index + 3] < 160) continue;
       const red = pixels[index];
       const green = pixels[index + 1];
       const blue = pixels[index + 2];
-      if (pixels[index + 3] < 128) continue;
-      const max = Math.max(red, green, blue);
-      const min = Math.min(red, green, blue);
-      if (max < 24 || min > 235 || max - min < 12) continue;
-      const key = (red >> 4) + ',' + (green >> 4) + ',' + (blue >> 4);
+      const key = (red >> 3) + ',' + (green >> 3) + ',' + (blue >> 3);
       const slot = buckets.get(key) || { count: 0, red: 0, green: 0, blue: 0 };
       slot.count++; slot.red += red; slot.green += green; slot.blue += blue;
       buckets.set(key, slot);
     }
-    const ranked = Array.from(buckets.values()).sort((a, b) => b.count - a.count)
-      .map((slot) => [Math.round(slot.red / slot.count), Math.round(slot.green / slot.count), Math.round(slot.blue / slot.count)]);
-    const distinct = [];
-    ranked.forEach((color) => {
-      if (distinct.length >= 3) return;
-      const isFar = distinct.every((other) =>
-        Math.abs(other[0] - color[0]) + Math.abs(other[1] - color[1]) + Math.abs(other[2] - color[2]) > 80);
-      if (isFar) distinct.push(color);
+    const ranked = Array.from(buckets.values())
+      .map((slot) => ({
+        rgb: [Math.round(slot.red / slot.count), Math.round(slot.green / slot.count), Math.round(slot.blue / slot.count)],
+        count: slot.count,
+      }))
+      .sort((a, b) => b.count - a.count);
+    const clusters = [];
+    ranked.forEach((entry) => {
+      const near = clusters.find((cluster) =>
+        Math.abs(cluster.rgb[0] - entry.rgb[0]) + Math.abs(cluster.rgb[1] - entry.rgb[1]) + Math.abs(cluster.rgb[2] - entry.rgb[2]) < 60);
+      if (near) {
+        const total = near.count + entry.count;
+        near.rgb = near.rgb.map((value, index) => Math.round((value * near.count + entry.rgb[index] * entry.count) / total));
+        near.count = total;
+      } else if (clusters.length < 8) {
+        clusters.push({ rgb: entry.rgb.slice(), count: entry.count });
+      }
     });
-    while (distinct.length < 3) distinct.push(distinct[0] || [255, 255, 255]);
-    return distinct;
+    clusters.sort((a, b) => b.count - a.count);
+    const total = clusters.reduce((sum, cluster) => sum + cluster.count, 0) || 1;
+    return clusters.map((cluster) => ({ rgb: cluster.rgb, share: cluster.count / total }));
   }
 
-  function setCoverColors(main, second, third, textColor) {
+  function pickCoverPair(clusters) {
+    if (!clusters || !clusters.length) return [[235, 235, 240], [60, 60, 70]];
+    const dominant = clusters[0];
+    let partner = null;
+    let bestScore = -1;
+    clusters.slice(1, 7).forEach((cluster) => {
+      const contrast = colorContrast(dominant.rgb, cluster.rgb);
+      const score = contrast + Math.min(0.45, cluster.share) * 6;
+      if (score > bestScore) {
+        bestScore = score;
+        partner = cluster;
+      }
+    });
+    if (!partner) {
+      const { hue, saturation, lightness } = rgbToHsl(dominant.rgb);
+      partner = {
+        rgb: hslToRgb(hue + 0.5, Math.min(0.9, Math.max(0.35, saturation)), lightness > 0.5 ? 0.28 : 0.74),
+        share: 0,
+      };
+    }
+    return [dominant.rgb, partner.rgb];
+  }
+
+  function setCoverColors(dominant, partner, third) {
     const root = document.documentElement;
-    const rgb = (value) => value.join(', ');
-    const soften = (value) => value.map((channel) => Math.round(channel * 0.62 + 255 * 0.38));
-    const mute = (value) => value.map((channel) => Math.round(channel * 0.34 + 255 * 0.10));
-    const accentRgb = soften(main);
-    const accent = 'rgb(' + rgb(accentRgb) + ')';
-    root.style.setProperty('--cover-rgb', rgb(accentRgb));
-    root.style.setProperty('--cover-2-rgb', rgb(soften(second)));
-    root.style.setProperty('--cover-3-rgb', rgb(soften(third)));
-    const derivedTextRgb = rgb(rgbChannels(textColor || '#f5f5f5'));
-    const readable = typeof app.readableInk === 'function'
-      ? app.readableInk(rgb(main), derivedTextRgb)
-      : '';
-    const safeRgb = readable ? rgbChannels(readable)
-      : (relativeLuminance(main) > 0.42 ? [11, 11, 17] : [245, 245, 245]);
-    const safeTextRgb = rgb(safeRgb);
-    const safeText = 'rgb(' + safeTextRgb + ')';
-    const surfaceRgb = mute(main);
-    const surfaceAltRgb = mute(second);
-    const playerRgb = mute(second);
-    const textMutedRgb = mute(main);
+    const main = Array.isArray(dominant) ? dominant : colorToRgb(dominant);
+    const second = Array.isArray(partner) ? partner : colorToRgb(partner);
+    const extra = Array.isArray(third) ? third : colorToRgb(third);
+
+    const background = tuneColor(main, 0.055, 0.55);
+    const backgroundAlt = tuneColor(second, 0.10, 0.55);
+    const surface = tuneColor(main, 0.14, 0.5);
+    const surfaceAlt = tuneColor(second, 0.18, 0.5);
+    const player = tuneColor(second, 0.12, 0.52);
+
+    const accent = vividAccent(main, background);
+    const accent2 = vividAccent(second, background);
+    const accentInk = readableTextFor(accent);
+    const textRgb = readableTextFor(background);
+    const text = 'rgb(' + textRgb.join(', ') + ')';
+    const textMutedRgb = mutedTextFor(textRgb, background);
+    const borderRgb = mixRgb(textRgb, background, 0.62);
+
+    const accentRgb = accent.join(', ');
+    const accent2Rgb = accent2.join(', ');
     state.coverThemeColors = {
-      accent,
-      text: safeText,
-      sidebarButtonActive: accentRgb.length ? 'rgb(' + rgb(accentRgb) + ')' : accent,
-      backgroundAlt: 'rgba(' + rgb(surfaceRgb) + ', 0.10)',
-      surface: 'rgba(' + rgb(surfaceRgb) + ', 0.10)',
-      surfaceAlt: 'rgba(' + rgb(surfaceAltRgb) + ', 0.14)',
-      player: 'rgba(' + rgb(playerRgb) + ', 0.13)',
-      playerText: safeText,
-      textMuted: 'rgba(' + rgb(textMutedRgb) + ', 0.55)',
-      border: 'rgba(' + safeTextRgb + ', 0.12)',
-      lyricsBg: 'rgba(' + rgb(mute(third)) + ', 0.10)',
-      lyricsText: 'rgba(' + safeTextRgb + ', 0.40)',
-      lyricsActive: accent,
+      text,
+      textMuted: 'rgb(' + textMutedRgb.join(', ') + ')',
+      background: 'rgb(' + background.join(', ') + ')',
+      backgroundAlt: 'rgb(' + backgroundAlt.join(', ') + ')',
+      surface: 'rgba(' + surface.join(', ') + ', 0.62)',
+      surfaceAlt: 'rgba(' + surfaceAlt.join(', ') + ', 0.88)',
+      border: 'rgba(' + borderRgb.join(', ') + ', 0.45)',
+      sidebar: 'rgba(' + accent2Rgb + ', 0.06)',
+      sidebarButton: 'transparent',
+      sidebarButtonHover: 'rgba(' + accent2Rgb + ', 0.14)',
+      sidebarButtonActive: 'rgb(' + accentRgb + ')',
+      accent: 'rgb(' + accentRgb + ')',
+      player: 'rgba(' + player.join(', ') + ', 0.9)',
+      playerText: text,
+      lyricsBg: 'rgba(' + extra.join(', ') + ', 0.10)',
+      lyricsText: 'rgba(' + textRgb.join(', ') + ', 0.42)',
+      lyricsActive: 'rgb(' + accentRgb + ')',
     };
+    root.style.setProperty('--cover-rgb', accentRgb);
+    root.style.setProperty('--cover-2-rgb', accent2Rgb);
+    root.style.setProperty('--cover-3-rgb', extra.join(', '));
+    root.style.setProperty('--cover-ink', 'rgb(' + accentInk.join(', ') + ')');
     paletteAppearanceGuard = true;
     try { app.applyAppearance(); } finally { paletteAppearanceGuard = false; }
     if (state.fullscreenOpen) renderFullscreen();
@@ -255,7 +374,7 @@
       const accent = colorToRgb(derived.accent || derived.average);
       const average = colorToRgb(derived.average || derived.accent);
       const third = colorToRgb(derived.waveText || derived.miniPlayer || derived.accent);
-      setCoverColors(accent, average, third, derived.waveText || derived.miniPlayer);
+      setCoverColors(accent, average, third);
     }
     if (!cover || (cover === lastPaletteCover && !hasDerived && state.coverThemeColors)) return;
     const token = ++paletteToken;
@@ -263,9 +382,10 @@
     try {
       const result = await api.fetchImageDataUrl(cover);
       if (!result || !result.ok || token !== paletteToken) return;
-      const colors = await extractPalette(result.dataUrl);
+      const clusters = await extractPalette(result.dataUrl);
       if (token !== paletteToken) return;
-      const [main, second, third] = colors;
+      const [main, second] = pickCoverPair(clusters);
+      const third = clusters[2] ? clusters[2].rgb : second;
       setCoverColors(main, second, third);
     } catch (_) {}
   }
