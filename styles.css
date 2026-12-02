@@ -4914,7 +4914,7 @@ body.is-home-view .sidebar .profile-card {
 
 .mobile-player-shell .mobile-player {
   min-width: 0;
-  margin: 0;
+  margin: 0 auto;
   transition: transform 0.5s cubic-bezier(.22,.8,.24,1), opacity 0.36s ease;
 }
 
@@ -5113,16 +5113,32 @@ body.is-home-view .sidebar .profile-card {
   gap: 10px;
   flex-wrap: wrap;
 }
-.mobile-actions .mini-button {
-  width: auto; height: 34px;
-  padding: 0 14px;
+.mobile-actions .mobile-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 15px;
   border-radius: 999px !important;
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: rgba(255, 255, 255, 0.06);
   color: var(--ink);
+  font-size: 11px;
+  cursor: pointer;
 }
-.mobile-actions .mini-button svg { width: 17px; height: 17px; }
-.mobile-actions .mini-button.is-active { color: var(--accent); border-color: rgba(var(--accent-rgb), 0.5); }
+.mobile-actions .mobile-pill svg { width: 15px; height: 15px; flex: 0 0 15px; }
+.mobile-actions .mobile-pill.is-active { color: var(--accent); border-color: rgba(var(--accent-rgb), 0.5); }
+
+.mobile-actions.mobile-tools {
+  gap: 8px;
+  margin-top: 2px;
+}
+.mobile-actions.mobile-tools .mini-button {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50% !important;
+}
+.mobile-actions.mobile-tools .mini-button svg { width: 17px; height: 17px; }
 
 .mobile-volume {
   width: 100%;
@@ -5272,8 +5288,7 @@ body {
   border-radius: 0 !important;
 }
 
-/* v1.4.11 — форма обложек из настроек применяется во всех списках */
-body.cover-rounded :is(.track-cover, .row-cover, .catalog-cover, .chart-cover,
+/* v1.4.11 — форма обложек из настроек применяется во всех списках */body.cover-rounded :is(.track-cover, .row-cover, .catalog-cover, .chart-cover,
   .artist-cover, .playlist-cover, .album-cover, .player-cover, .lyrics-cover,
   .cover-art, .mobile-cover-wrap, .mobile-cover, .fs-cover) {
   border-radius: 12px !important;
@@ -5289,4 +5304,27 @@ body.cover-circle :is(.track-cover, .row-cover, .catalog-cover, .chart-cover,
   .artist-cover, .playlist-cover, .album-cover, .player-cover, .lyrics-cover,
   .cover-art, .mobile-cover-wrap, .mobile-cover, .fs-cover) {
   border-radius: 50% !important;
+}
+
+/* v1.4.12 — ползунок громкости в большом плеере */
+.fs-volume {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: min(320px, 100%);
+  margin: 12px auto 0;
+  color: var(--muted);
+}
+
+.fs-volume svg {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 17px;
+}
+
+.fs-volume input {
+  flex: 1;
+  min-width: 0;
+  max-width: 240px;
 }
