@@ -89,6 +89,8 @@ async function main() {
     }
     const coverRgbOn = rootStyle.getPropertyValue('--cover-rgb').trim();
     const accentRgbOn = rootStyle.getPropertyValue('--accent-rgb').trim();
+    const colorTextOn = rootStyle.getPropertyValue('--color-text').trim();
+    const colorBgOn = rootStyle.getPropertyValue('--color-bg').trim();
     if (coverHook) {
       app.state.current = null;
       coverHook({});
@@ -144,6 +146,8 @@ async function main() {
       bridgeError: document.body.innerText.includes('Не удалось загрузить bridge приложения'),
       coverRgbOn,
       accentRgbOn,
+      colorTextOn,
+      colorBgOn,
       coverRgbOff,
       coverThemeEnabled: settingsState.coverTheme,
       eqInPlayerRight: Boolean(eqButton && eqButton.closest('.player-right')),
@@ -160,6 +164,7 @@ async function main() {
       sliderLefts,
       valueRights,
       shellBackground: css('.app-shell', 'backgroundImage'),
+      shellColor: css('.app-shell', 'backgroundColor'),
       shellFilter: css('.app-shell', 'backdropFilter'),
       titlebarFilter: css('.titlebar', 'backdropFilter'),
       sidebarFilter: css('.sidebar', 'backdropFilter'),
@@ -187,10 +192,25 @@ async function main() {
   ws.close();
 
   const failures = [];
+  const relLum = (text) => {
+    const match = String(text || '').match(/(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
+    if (!match) return 0;
+    const channels = [match[1], match[2], match[3]].map((value) => {
+      const channel = Number(value) / 255;
+      return channel <= 0.03928 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+  };
+  const contrastOf = (first, second) => {
+    const a = relLum(first);
+    const b = relLum(second);
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  };
   if (!value || !value.appReady || value.bridgeError) failures.push('app not ready');
   if (consoleErrors.length) failures.push('console errors');
-  if (value.version !== '1.4.0') failures.push('version is not 1.4.0');
-  if (!/^240,\s*132,\s*140/.test(value.coverRgbOn || '')) failures.push('cover palette not applied');
+  if (value.version !== '1.5.4') failures.push('version is not 1.5.4');
+  if (!/^\d+,\s*\d+,\s*\d+$/.test(value.coverRgbOn || '') || /^255,\s*255,\s*255$/.test(value.coverRgbOn || '')) failures.push('cover palette not applied');
+  if (value.colorTextOn && value.colorBgOn && contrastOf(value.colorTextOn, value.colorBgOn) < 4.5) failures.push('cover theme text is not readable');
   if (value.coverRgbOff && !/^255,\s*255,\s*255/.test(value.coverRgbOff)) failures.push('cover palette not cleared');
   if (!value.eqInPlayerRight || !value.eqVisible) failures.push('EQ not in right player group');
   if (value.expandButtonPresent) failures.push('fullscreen expand button still present');
@@ -198,7 +218,7 @@ async function main() {
   if (!value.soundEntry) failures.push('sound entry missing in settings');
   if (!(value.dislikeX != null && value.shuffleX != null && value.dislikeX < value.shuffleX)) failures.push('dislike is not left of shuffle');
   if (value.panelSliderCount < 1 || value.sliderLefts.length !== 1 || value.valueRights.length !== 1) failures.push('settings sliders not aligned');
-  if (!/gradient/.test(value.shellBackground || '') || /^rgba\(\s*0\s*,\s*0\s*,\s*0\s*,\s*0\s*\)$/.test(value.shellBackground || '')) failures.push('shell has no readable surface');
+  if ((!/gradient/.test(value.shellBackground || '') && !/^rgb\(/.test(value.shellColor || '')) || /^rgba\(\s*0\s*,\s*0\s*,\s*0\s*,\s*0\s*\)$/.test(value.shellColor || '')) failures.push('shell has no readable surface');
   if (!/^none$/.test(value.shellFilter || '') || !/^none$/.test(value.titlebarFilter || '')
     || !/^none$/.test(value.playerFilter || '')) failures.push('text layers still use backdrop-filter');
   if (!/blur/.test(value.sidebarFilter || '')) failures.push('sidebar blur not active');

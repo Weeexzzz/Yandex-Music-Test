@@ -1,18 +1,18 @@
 param(
   [string]$Repo = 'Weeexzzz/Yandex-Music-Test',
-  [string]$Tag = 'v1.4.0'
+  [string]$Tag = 'v1.5.4',
+  [string]$NotesFile = ''
 )
 
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $root = Split-Path -Parent $MyInvocation.MyCommand.Definition
-$zip = Join-Path $root 'meoWWave-1.4.0.zip'
-$setup = Join-Path $root '_work\setup-output\meoWWave-Setup-1.4.0.exe'
-$notes = Join-Path $root 'release-notes.md'
+$zip = Join-Path $root 'meoWWave-1.5.4.zip'
+$setup = Join-Path $root '_work\setup-output\meoWWave-Setup-1.5.4.exe'
 $git = 'C:\Users\weeexzzz\AppData\Local\GitHubDesktop\app-3.7.1\resources\app\git\cmd\git.exe'
 
-foreach ($path in @($zip, $setup, $notes)) {
+foreach ($path in @($zip, $setup)) {
   if (-not (Test-Path -LiteralPath $path)) { throw "Missing file: $path" }
 }
 
@@ -36,8 +36,8 @@ foreach ($asset in $release.assets) {
 }
 
 $artifacts = @(
-  @{ name = 'meoWWave-1.4.0.zip'; path = $zip },
-  @{ name = 'meoWWave-Setup-1.4.0.exe'; path = $setup }
+  @{ name = 'meoWWave-1.5.4.zip'; path = $zip },
+  @{ name = 'meoWWave-Setup-1.5.4.exe'; path = $setup }
 )
 foreach ($artifact in $artifacts) {
   $bytes = [IO.File]::ReadAllBytes($artifact.path)
@@ -55,7 +55,12 @@ foreach ($artifact in $artifacts) {
   Write-Host "Uploaded: $($uploaded.name) $($uploaded.size)"
 }
 
-$body = [IO.File]::ReadAllText($notes, [Text.UTF8Encoding]::new($false))
-$payload = @{ body = $body } | ConvertTo-Json -Depth 3 -Compress
-Invoke-RestMethod -Headers $headers -Method Patch -Uri "https://api.github.com/repos/$Repo/releases/$releaseId" -Body ([Text.Encoding]::UTF8.GetBytes($payload)) -ContentType 'application/json; charset=utf-8' | Out-Null
-Write-Host 'Release notes updated.'
+if ($NotesFile) {
+  if (-not (Test-Path -LiteralPath $NotesFile)) { throw "Missing notes file: $NotesFile" }
+  $body = [IO.File]::ReadAllText((Resolve-Path -LiteralPath $NotesFile), [Text.UTF8Encoding]::new($false))
+  $payload = @{ body = $body } | ConvertTo-Json -Depth 3 -Compress
+  Invoke-RestMethod -Headers $headers -Method Patch -Uri "https://api.github.com/repos/$Repo/releases/$releaseId" -Body ([Text.Encoding]::UTF8.GetBytes($payload)) -ContentType 'application/json; charset=utf-8' | Out-Null
+  Write-Host 'Release notes updated from file.'
+} else {
+  Write-Host 'Release notes left untouched (pass -NotesFile to set them).'
+}
