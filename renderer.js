@@ -3576,7 +3576,7 @@ function findTrack(id, listName) {
           const pHole = 1 - Math.pow(1 - k, 3);
           if (wave) {
             wave.style.transform = 'scale(' + pHole.toFixed(4) + ')';
-            wave.style.opacity = (pHole < 0.78 ? 0.9 : Math.max(0, 0.9 - (pHole - 0.78) / 0.22 * 0.9)).toFixed(3);
+            wave.style.opacity = (pHole < 0.9 ? 0.95 : Math.max(0, 0.95 - (pHole - 0.9) / 0.1 * 0.95)).toFixed(3);
           }
           if (!splash.parentNode) return;
           if (k < 1) {
@@ -3591,7 +3591,7 @@ function findTrack(id, listName) {
           setTimeout(() => { if (splash.parentNode) splash.parentNode.removeChild(splash); }, 450);
         };
         requestAnimationFrame(step);
-      }, 2520);
+      }, 2150);
     }, wait);
   }
 

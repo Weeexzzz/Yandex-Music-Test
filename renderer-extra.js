@@ -233,17 +233,54 @@
     return result;
   }
 
-  function vividAccent(rgb, background, light) {
-    const { hue, saturation } = rgbToHsl(rgb);
-    const sat = Math.min(0.92, Math.max(0.52, saturation));
-    const steps = light ? [0.46, 0.4, 0.34, 0.52] : [0.62, 0.68, 0.74, 0.8, 0.86];
-    for (const lightness of steps) {
-      const candidate = hslToRgb(hue, sat, lightness);
+  // offset сдвигает светлоту роли: акцент — ближе к исходному цвету,
+  // второй — светлее, третий — глубже. Оттенок всегда остаётся с обложки.
+  function vividAccent(rgb, background, light, offset) {
+    const shift = Number(offset) || 0;
+    const { hue, saturation, lightness } = rgbToHsl(rgb);
+    // Серый остаётся серым: насыщенность не выдумываем, если её нет на обложке.
+    const sat = saturation < 0.1 ? saturation : Math.min(0.92, Math.max(0.42, saturation));
+    // Держимся исходной светлоты: сначала пробуем оттенки рядом с ней.
+    const offsets = [0, 0.06, -0.06, 0.12, -0.12, 0.18, -0.18, 0.24, -0.24]
+      .map((value) => clampNumber(lightness + value + shift, 0.92, 0.16, 0.9))
+      .sort((a, b) => Math.abs(a - (lightness + shift)) - Math.abs(b - (lightness + shift)));
+    for (const candidateLightness of offsets) {
+      const candidate = hslToRgb(hue, sat, candidateLightness);
       if (colorContrast(candidate, background) >= 3) return candidate;
     }
-    return hslToRgb(hue, sat, light ? 0.32 : 0.86);
+    const fallback = colorContrast(hslToRgb(hue, sat, 0.2), background) > colorContrast(hslToRgb(hue, sat, 0.88), background) ? 0.2 : 0.88;
+    return hslToRgb(hue, sat, fallback);
   }
 
+  // Три акцента не должны слиться в один: если оттенки слишком близки,
+  // разводим их по светлоте, сохраняя тон обложки.
+  function accentDistance(a, b) {
+    const dr = a[0] - b[0];
+    const dg = a[1] - b[1];
+    const db = a[2] - b[2];
+    return Math.sqrt(0.3 * dr * dr + 0.59 * dg * dg + 0.11 * db * db) / 255;
+  }
+
+  function distinctAccent(rgb, background, light, offset, taken) {
+    const first = vividAccent(rgb, background, light, offset);
+    if (!taken.length || taken.every((color) => accentDistance(color, first) >= 0.14)) return first;
+    const { hue, saturation, lightness } = rgbToHsl(rgb);
+    const sat = saturation < 0.1 ? saturation : Math.min(0.92, Math.max(0.42, saturation));
+    const ladder = [];
+    for (let value = 0.18; value <= 0.9; value += 0.04) ladder.push(value);
+    ladder.sort((a, b) => Math.abs(a - lightness) - Math.abs(b - lightness));
+    let best = null;
+    let bestScore = Infinity;
+    for (const value of ladder) {
+      const candidate = hslToRgb(hue, sat, value);
+      if (colorContrast(candidate, background) < 3) continue;
+      const minDistance = Math.min(...taken.map((color) => accentDistance(color, candidate)));
+      if (minDistance >= 0.14) return candidate;
+      const score = 0.14 - minDistance + Math.abs(value - lightness) * 0.2;
+      if (score < bestScore) { bestScore = score; best = candidate; }
+    }
+    return best || first;
+  }
   function coverModeValue(value) {
     if (value === true) return 'dark';
     return value === 'light' || value === 'dark' ? value : 'off';
@@ -253,11 +290,12 @@
     const image = new Image();
     image.src = dataUrl;
     await image.decode();
+    const side = 96;
     const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 64;
+    canvas.width = canvas.height = side;
     const context = canvas.getContext('2d', { willReadFrequently: true });
-    context.drawImage(image, 0, 0, 64, 64);
-    const pixels = context.getImageData(0, 0, 64, 64).data;
+    context.drawImage(image, 0, 0, side, side);
+    const pixels = context.getImageData(0, 0, side, side).data;
     const buckets = new Map();
     for (let index = 0; index < pixels.length; index += 4) {
       if (pixels[index + 3] < 160) continue;
@@ -292,53 +330,81 @@
     return clusters.map((cluster) => ({ rgb: cluster.rgb, share: cluster.count / total }));
   }
 
-  // Четыре цвета обложки: доминирующий и три максимально отличимых от него.
+  // Три цвета темы — только те, что реально есть на обложке.
+  // Выбираются сочетающиеся оттенки: близкие по кругу или дополняющие,
+  // заметные по площади и достаточно насыщенные.
   function pickCoverColors(clusters) {
-    const fallback = [[235, 235, 240], [120, 90, 180], [60, 120, 140], [190, 120, 90]];
+    const fallback = [[235, 235, 240], [120, 90, 180], [60, 120, 140]];
     if (!clusters || !clusters.length) return fallback;
+
     const distance = (a, b) => {
       const dr = a[0] - b[0];
       const dg = a[1] - b[1];
       const db = a[2] - b[2];
-      return Math.sqrt(0.3 * dr * dr + 0.59 * dg * dg + 0.11 * db * db);
+      return Math.sqrt(0.3 * dr * dr + 0.59 * dg * dg + 0.11 * db * db) / 255;
     };
-    const chosen = [clusters[0].rgb.slice()];
-    const pool = clusters.slice(1, 14).map((cluster) => ({ rgb: cluster.rgb.slice(), share: cluster.share }));
+    const hueDistance = (a, b) => {
+      const d = Math.abs(a - b) % 1;
+      return Math.min(d, 1 - d);
+    };
+    const harmony = (a, b) => {
+      const d = hueDistance(a.h, b.h);
+      if (d <= 0.10) return 1;
+      if (d <= 0.18) return 0.8;
+      if (d >= 0.28 && d <= 0.38) return 0.72;
+      if (d >= 0.44 && d <= 0.56) return 0.62;
+      return 0.25;
+    };
 
-    while (chosen.length < 4) {
+    const pool = clusters
+      .map((cluster) => {
+        const hsl = rgbToHsl(cluster.rgb);
+        return { rgb: cluster.rgb.slice(), share: cluster.share, h: hsl.hue, s: hsl.saturation, l: hsl.lightness };
+      })
+      // Совсем чёрные и совсем белые пятна — это фон и блики, а не цвет темы.
+      .filter((cluster) => cluster.share >= 0.006 && !(cluster.l < 0.07 && cluster.s < 0.25) && !(cluster.l > 0.97 && cluster.s < 0.15))
+      .sort((a, b) => b.share - a.share);
+    if (!pool.length) return fallback;
+
+    // Цветные пятна в приоритете: у них есть собственный оттенок.
+    const colourful = pool.filter((cluster) => cluster.s >= 0.1 && cluster.l > 0.08 && cluster.l < 0.94);
+    // Если цветных мало — добираем реальными, пусть и приглушёнными цветами обложки.
+    const source = colourful.length >= 3 ? colourful : pool;
+    const base = source.slice().sort((a, b) => (b.s * 2.4 + b.share * 0.8) - (a.s * 2.4 + a.share * 0.8))[0];
+    const chosen = [base];
+
+    while (chosen.length < 3) {
       let best = null;
-      let bestScore = -1;
-      for (const cluster of pool) {
-        if (chosen.some((color) => distance(color, cluster.rgb) < 22)) continue;
-        const minDistance = Math.min(...chosen.map((color) => distance(color, cluster.rgb)));
-        const score = minDistance + Math.min(0.5, cluster.share) * 8;
-        if (score > bestScore) {
-          bestScore = score;
-          best = cluster;
-        }
+      let bestScore = -Infinity;
+      for (const candidate of source) {
+        if (chosen.some((color) => color.rgb.join() === candidate.rgb.join())) continue;
+        const minDistance = Math.min(...chosen.map((color) => distance(color.rgb, candidate.rgb)));
+        if (minDistance < 0.07) continue;
+        const score = harmony(chosen[0], candidate) + candidate.share * 1.2 + candidate.s * 0.35 + Math.min(0.5, minDistance) * 0.8;
+        if (score > bestScore) { bestScore = score; best = candidate; }
       }
       if (!best) break;
-      chosen.push(best.rgb);
-      pool.splice(pool.indexOf(best), 1);
+      chosen.push(best);
     }
 
-    // Если на обложке меньше четырёх различимых цветов — досоздаём оттенки.
-    const { hue, saturation, lightness } = rgbToHsl(chosen[0]);
-    let step = 1;
-    while (chosen.length < 4) {
-      const nextHue = (hue + 0.16 * step) % 1;
-      const nextLight = lightness > 0.55 ? 0.34 : 0.72;
-      chosen.push(hslToRgb(nextHue, Math.min(0.88, Math.max(0.42, saturation)), nextLight));
-      step += 1;
+    // На обложке меньше трёх цветных пятен: берём оттенки уже найденных
+    // цветов — тот же тон, другая светлота, без новых красок.
+    while (chosen.length < 3) {
+      const previous = chosen[chosen.length - 1];
+      const step = chosen.length === 1 ? 0.2 : -0.24;
+      const lightness = Math.max(0.14, Math.min(0.86, previous.l + step));
+      chosen.push({ rgb: hslToRgb(previous.h, previous.s, lightness), h: previous.h, s: previous.s, l: lightness });
     }
-    return chosen;
+
+    return chosen.map((color) => color.rgb);
   }
 
-  // Роли четырёх цветов обложки:
+  // Роли трёх цветов обложки:
   // 1) accent    — главный акцент: play, прогресс, активные элементы;
   // 2) accent-2  — градиенты кнопок, активный пункт, сайдбар;
-  // 3) accent-3  — свечение обоев, подложки обложек, тени;
-  // 4) accent-4  — дополнительные блики и градиенты в постерах.
+  // 3) accent-3  — свечение обоев, подложки обложек, тени.
+  // Четвёртый оттенок приложение получает как светлый тон третьего,
+  // поэтому новых цветов «из головы» не появляется.
   function setCoverColors(colors, mode) {
     const root = document.documentElement;
     const light = mode === 'light';
@@ -346,7 +412,6 @@
     const main = palette[0];
     const second = palette[1] || main;
     const third = palette[2] || second;
-    const fourth = palette[3] || third;
 
     const background = light ? tuneColor(main, 0.94, 0.42) : tuneColor(main, 0.055, 0.55);
     const backgroundAlt = light ? tuneColor(second, 0.87, 0.46) : tuneColor(second, 0.10, 0.55);
@@ -354,10 +419,9 @@
     const surfaceAlt = light ? tuneColor(second, 0.96, 0.34) : tuneColor(second, 0.18, 0.5);
     const player = light ? tuneColor(second, 0.97, 0.36) : tuneColor(second, 0.12, 0.52);
 
-    const accent = vividAccent(main, background, light);
-    const accent2 = vividAccent(second, background, light);
-    const accent3 = vividAccent(third, background, light);
-    const accent4 = vividAccent(fourth, background, light);
+    const accent = vividAccent(main, background, light, 0);
+    const accent2 = distinctAccent(second, background, light, light ? -0.1 : 0.14, [accent]);
+    const accent3 = distinctAccent(third, background, light, light ? 0.12 : -0.16, [accent, accent2]);
     const accentInk = readableTextFor(accent);
     const textRgb = readableTextFor(background);
     const text = 'rgb(' + textRgb.join(', ') + ')';
@@ -367,7 +431,6 @@
     const accentRgb = accent.join(', ');
     const accent2Rgb = accent2.join(', ');
     const accent3Rgb = accent3.join(', ');
-    const accent4Rgb = accent4.join(', ');
     state.coverThemeColors = {
       text,
       textMuted: 'rgb(' + textMutedRgb.join(', ') + ')',
@@ -383,7 +446,6 @@
       accent: 'rgb(' + accentRgb + ')',
       accent2: 'rgb(' + accent2Rgb + ')',
       accent3: 'rgb(' + accent3Rgb + ')',
-      accent4: 'rgb(' + accent4Rgb + ')',
       player: 'rgba(' + player.join(', ') + ', ' + (light ? '0.97' : '0.9') + ')',
       playerText: text,
       lyricsBg: 'rgba(' + third.join(', ') + ', ' + (light ? '0.12' : '0.10') + ')',
@@ -393,7 +455,7 @@
     root.style.setProperty('--cover-rgb', accentRgb);
     root.style.setProperty('--cover-2-rgb', accent2Rgb);
     root.style.setProperty('--cover-3-rgb', accent3Rgb);
-    root.style.setProperty('--cover-4-rgb', accent4Rgb);
+    root.style.setProperty('--cover-4-rgb', accent3Rgb);
     root.style.setProperty('--cover-ink', 'rgb(' + accentInk.join(', ') + ')');
     paletteAppearanceGuard = true;
     try { app.applyAppearance(); } finally { paletteAppearanceGuard = false; }
@@ -422,8 +484,7 @@
       const accent = colorToRgb(derived.accent || derived.average);
       const average = colorToRgb(derived.average || derived.accent);
       const third = colorToRgb(derived.waveText || derived.miniPlayer || derived.accent);
-      const fourth = colorToRgb(derived.miniPlayer || derived.waveText || derived.average || derived.accent);
-      setCoverColors([accent, average, third, fourth], mode);
+      setCoverColors([accent, average, third], mode);
     }
     if (!cover || (cover === lastPaletteCover && !hasDerived && state.coverThemeColors)) return;
     const token = ++paletteToken;
@@ -436,7 +497,6 @@
       setCoverColors(pickCoverColors(clusters), mode);
     } catch (_) {}
   }
-
   function smallButton(action, label, extra) {
     return '<button type="button" class="small-button" data-extra-action="' + escapeAttr(action) + '"' + (extra || '') + '>' + label + '</button>';
   }
@@ -2508,6 +2568,10 @@
   state.hooks.loadLyrics = loadLyrics;
   state.hooks.syncLyrics = syncLyrics;
   state.hooks.armLyricsAutoScroll = armLyricsAutoScroll;
+  // Для проверок и отладки: палитра обложки доступна снаружи.
+  state.hooks.extractPalette = extractPalette;
+  state.hooks.pickCoverColors = pickCoverColors;
+  state.hooks.setCoverColors = setCoverColors;
   state.hooks.coverPalette = applyCoverPalette;
   state.hooks.coverPaletteToggle = () => {
     lastPaletteCover = '';

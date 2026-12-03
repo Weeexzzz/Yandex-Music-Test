@@ -5984,3 +5984,18 @@ body.no-animations .volume-icon .volume-wave { animation: none !important; trans
 }
 .volume-wrap:hover .volume-icon,
 .fs-volume:hover .volume-icon { color: var(--ink); }
+/* Визуализатор замирает, когда трек не играет: никакой анимации и дрожания. */
+body:not(.is-playing) .wave-bars i,
+body:not(.is-playing) .fs-wave i {
+  animation: none !important;
+  transform: none !important;
+}
+body:not(.is-playing) .wave-bars i {
+  height: 22% !important;
+  opacity: .42 !important;
+  transition: none !important;
+}
+body:not(.is-playing) .fs-wave i {
+  transform: scaleY(.55) !important;
+  opacity: .5 !important;
+}
