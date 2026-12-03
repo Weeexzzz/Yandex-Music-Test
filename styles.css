@@ -4321,48 +4321,37 @@ body.cover-rounded .fs-cover { border-radius: 10px !important; }
 .startup-logo {
   z-index: 2;
   will-change: transform, opacity, filter;
-  animation: startup-logo-fly-v5 4.2s cubic-bezier(.22, .8, .18, 1) both;
+  animation: startup-logo-fly-v5 2.85s cubic-bezier(.22, .8, .18, 1) both;
 }
 @keyframes startup-logo-fly-v5 {
-  0%, 5% { opacity: 0; transform: translate(-50%, -50%) scale(.5) rotate(0deg); filter: blur(16px); }
+  0%, 5% { opacity: 0; transform: translate(-50%, -50%) scale(.5); filter: blur(16px); }
   9% { opacity: .5; filter: blur(8px); }
-  13% { opacity: 1; filter: blur(0); transform: translate(-50%, -50%) scale(1.1) rotate(0deg); }
+  13% { opacity: 1; filter: blur(0); transform: translate(-50%, -50%) scale(1.1); }
+  /* Старт: один плавный разгон, без остановок по пути. */
   20% {
     opacity: 1; filter: none;
-    transform: translate(-50%, -50%) scale(1) rotate(0deg);
-    animation-timing-function: cubic-bezier(.18, .8, .4, 1);
+    transform: translate(-50%, -50%) scale(1);
+    animation-timing-function: cubic-bezier(.3, .05, .2, 1);
   }
-  /* Прыжок: летим по дуге, чуть задираем нос на подъёме. */
-  31% {
+  /* Ровный полёт по прямой к логотипу в сайдбаре. */
+  72% {
     opacity: 1;
-    transform: translate(calc(-50% + var(--fly-m1x, 0px)), calc(-50% + var(--fly-m1y, 0px)))
-      scale(calc(1 - (1 - var(--fly-scale, .257)) * .34)) rotate(-3deg);
-    animation-timing-function: cubic-bezier(.3, .55, .5, 1);
+    transform: translate(calc(-50% + var(--fly-dx, 0px)), calc(-50% + var(--fly-dy, 0px))) scale(var(--fly-scale, .257));
+    animation-timing-function: cubic-bezier(.2, .8, .3, 1);
   }
-  /* Верхняя точка: скорость минимальная. */
-  39% {
+  /* Плюх: сплющивание о место посадки. */
+  77% {
+    transform: translate(calc(-50% + var(--fly-dx, 0px)), calc(-50% + var(--fly-dy, 0px)))
+      scale(calc(var(--fly-scale, .257) * 1.12), calc(var(--fly-scale, .257) * .84));
+  }
+  /* Лёгкий отскок. */
+  83% {
+    transform: translate(calc(-50% + var(--fly-dx, 0px)), calc(-50% + var(--fly-dy, 0px)))
+      scale(calc(var(--fly-scale, .257) * .97), calc(var(--fly-scale, .257) * 1.04));
+  }
+  90%, 100% {
     opacity: 1;
-    transform: translate(calc(-50% + var(--fly-m2x, 0px)), calc(-50% + var(--fly-m2y, 0px)))
-      scale(calc(1 - (1 - var(--fly-scale, .257)) * .6)) rotate(-6deg);
-    animation-timing-function: cubic-bezier(.45, 0, .8, .5);
-  }
-  /* Спуск: снова разгоняемся. */
-  50% {
-    opacity: 1;
-    transform: translate(calc(-50% + var(--fly-m3x, 0px)), calc(-50% + var(--fly-m3y, 0px)))
-      scale(calc(1 - (1 - var(--fly-scale, .257)) * .84)) rotate(-3deg);
-    animation-timing-function: cubic-bezier(.4, 0, .82, .6);
-  }
-  58% {
-    opacity: 1; filter: none;
-    transform: translate(calc(-50% + var(--fly-dx, 0px)), calc(-50% + var(--fly-dy, 0px))) scale(var(--fly-scale, .257)) rotate(0deg);
-  }
-  62% {
-    transform: translate(calc(-50% + var(--fly-dx, 0px)), calc(-50% + var(--fly-dy, 0px))) scale(calc(var(--fly-scale, .257) * 1.06)) rotate(0deg);
-  }
-  66%, 100% {
-    opacity: 1;
-    transform: translate(calc(-50% + var(--fly-dx, 0px)), calc(-50% + var(--fly-dy, 0px))) scale(var(--fly-scale, .257)) rotate(0deg);
+    transform: translate(calc(-50% + var(--fly-dx, 0px)), calc(-50% + var(--fly-dy, 0px))) scale(var(--fly-scale, .257));
   }
 }
 
@@ -4453,12 +4442,12 @@ body.cover-rounded .fs-cover { border-radius: 10px !important; }
 .startup-orbit, .startup-ww, .startup-logo, .startup-title,
 .startup-subtitle, .startup-bubble::before, .startup-bubble i { animation: none; }
 
-.startup-splash.is-playing .startup-orbit { animation: startup-orbit-v5 3.2s cubic-bezier(.22, .8, .18, 1) both; }
-.startup-splash.is-playing .startup-ww { animation: startup-ww-v5 3.2s cubic-bezier(.22, .8, .18, 1) both; }
-.startup-splash.is-playing .startup-title { animation: startup-title-v5 3.2s cubic-bezier(.22, .8, .18, 1) both; }
-.startup-splash.is-playing .startup-subtitle { animation: startup-subtitle-v5 3.2s cubic-bezier(.22, .8, .18, 1) both; }
-.startup-splash.is-playing .startup-bubble::before { animation: startup-glow-v5 3.2s ease-out both; }
-.startup-splash.is-playing .startup-bubble i { animation: startup-ring-v5 3.2s cubic-bezier(.16, 1, .3, 1) both; }
+.startup-splash.is-playing .startup-orbit { animation: startup-orbit-v5 2.6s cubic-bezier(.22, .8, .18, 1) both; }
+.startup-splash.is-playing .startup-ww { animation: startup-ww-v5 2.6s cubic-bezier(.22, .8, .18, 1) both; }
+.startup-splash.is-playing .startup-title { animation: startup-title-v5 2.6s cubic-bezier(.22, .8, .18, 1) both; }
+.startup-splash.is-playing .startup-subtitle { animation: startup-subtitle-v5 2.6s cubic-bezier(.22, .8, .18, 1) both; }
+.startup-splash.is-playing .startup-bubble::before { animation: startup-glow-v5 2.6s ease-out both; }
+.startup-splash.is-playing .startup-bubble i { animation: startup-ring-v5 2.6s cubic-bezier(.16, 1, .3, 1) both; }
 /* ================================================================== */
 /* v1.1.7 — волна от «булька» расходится по экрану и открывает интерфейс */
 /* ================================================================== */
@@ -4501,7 +4490,7 @@ body.cover-rounded .fs-cover { border-radius: 10px !important; }
   z-index: 5;
 }
 .startup-splash.is-opening .startup-wave {
-  animation: startup-wave-open .9s cubic-bezier(.22, .8, .18, 1) forwards;
+  animation: startup-wave-open .5s cubic-bezier(.2, .7, .2, 1) forwards;
 }
 @keyframes startup-wave-open {
   0% { opacity: 0; transform: scale(.015); }
@@ -4536,10 +4525,10 @@ body.cover-rounded .fs-cover { border-radius: 10px !important; }
   animation: none;
 }
 .startup-splash.is-playing .startup-logo {
-  animation: startup-logo-fly-v5 4.2s cubic-bezier(.22, .8, .18, 1) both;
+  animation: startup-logo-fly-v5 2.85s cubic-bezier(.22, .8, .18, 1) both;
 }
 .startup-splash.is-playing .startup-logo-glow {
-  animation: startup-logo-fly-v5 4.2s cubic-bezier(.22, .8, .18, 1) both;
+  animation: startup-logo-fly-v5 2.85s cubic-bezier(.22, .8, .18, 1) both;
 }
 .startup-splash:not(.is-playing) .startup-logo-glow { opacity: 0; }
 .startup-splash.is-opening .startup-logo,

@@ -3538,7 +3538,7 @@ function findTrack(id, listName) {
       splash.classList.add('is-playing');
       if (!animations) { hideStartupSplash(); return; }
       positionStartupLogo();
-      setTimeout(playStartupSound, 2460);
+      setTimeout(playStartupSound, 2150);
       const openX = startupGeom.cx;
       const openY = startupGeom.cy;
       const openRadius = startupGeom.radius || Math.round(Math.hypot(window.innerWidth, window.innerHeight));
@@ -3555,8 +3555,8 @@ function findTrack(id, listName) {
         document.body.appendChild(wave);
         const start = performance.now();
         const step = (now) => {
-          const k = Math.min(1, (now - start) / 850);
-          const pHole = k * k;
+          const k = Math.min(1, (now - start) / 560);
+          const pHole = 1 - Math.pow(1 - k, 3);
           if (wave) {
             wave.style.transform = 'scale(' + pHole.toFixed(4) + ')';
             wave.style.opacity = (pHole < 0.78 ? 0.9 : Math.max(0, 0.9 - (pHole - 0.78) / 0.22 * 0.9)).toFixed(3);

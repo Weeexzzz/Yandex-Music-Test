@@ -1,6 +1,6 @@
 param(
   [string]$Repo = 'Weeexzzz/Yandex-Music-Test',
-  [string]$Tag = 'v1.6.7',
+  [string]$Tag = 'v1.6.8',
   [string]$NotesFile = ''
 )
 
@@ -8,8 +8,8 @@ $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $root = Split-Path -Parent $MyInvocation.MyCommand.Definition
-$zip = Join-Path $root 'meoWWave-1.6.7.zip'
-$setup = Join-Path $root '_work\setup-output\meoWWave-Setup-1.6.7.exe'
+$zip = Join-Path $root 'meoWWave-1.6.8.zip'
+$setup = Join-Path $root '_work\setup-output\meoWWave-Setup-1.6.8.exe'
 $git = 'C:\Users\weeexzzz\AppData\Local\GitHubDesktop\app-3.7.1\resources\app\git\cmd\git.exe'
 
 foreach ($path in @($zip, $setup)) {
@@ -36,8 +36,8 @@ foreach ($asset in $release.assets) {
 }
 
 $artifacts = @(
-  @{ name = 'meoWWave-1.6.7.zip'; path = $zip },
-  @{ name = 'meoWWave-Setup-1.6.7.exe'; path = $setup }
+  @{ name = 'meoWWave-1.6.8.zip'; path = $zip },
+  @{ name = 'meoWWave-Setup-1.6.8.exe'; path = $setup }
 )
 foreach ($artifact in $artifacts) {
   $bytes = [IO.File]::ReadAllBytes($artifact.path)
