@@ -5836,3 +5836,40 @@ display: inline-flex;
 }
 /* Главная без очереди не прокручивается */
 #view.is-scroll-locked { overflow: hidden !important; }
+
+/* ================================================================== */
+/* Окно без белых углов: прозрачное окно, скругление у оболочки         */
+/* ================================================================== */
+
+html,
+body {
+  background: transparent !important;
+}
+
+#wallpaper {
+  background: transparent !important;
+  /* Скругление как у оболочки: фон не выглядывает в углах окна. */
+  clip-path: inset(0 round 16px);
+}
+
+.app-shell,
+body.no-glass-blur .app-shell {
+  width: 100vw;
+  height: 100vh;
+  border-radius: 16px !important;
+  overflow: hidden;
+  transform: none;
+  transform-origin: top left;
+  background: var(--color-bg, #050505) !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+body.maximized .app-shell {
+  border-radius: 0 !important;
+  border-color: transparent;
+}
+
+body.maximized #wallpaper {
+  clip-path: none;
+}
