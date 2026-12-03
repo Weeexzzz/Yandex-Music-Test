@@ -1750,22 +1750,28 @@ function findTrack(id, listName) {
     view.classList.toggle('is-scroll-locked', !state.homeQueueMode);
   }
 
-  function homeQueueTracks() {
+  // Окно очереди: один трек до текущего, сам текущий и до 8 следующих.
+  function homeQueueWindow() {
     const queue = Array.isArray(state.queue) ? state.queue : [];
+    if (!queue.length) return { rows: [], next: 0 };
     const currentId = state.current && String(state.current.id);
-    const index = queue.findIndex((track) => String(track.id) === currentId);
-    return index >= 0 ? queue.slice(index + 1) : queue.slice();
+    let index = queue.findIndex((track) => String(track.id) === currentId);
+    if (index < 0) index = 0;
+    const from = Math.max(0, index - 1);
+    const to = Math.min(queue.length, index + 9);
+    const next = Math.max(0, Math.min(8, queue.length - index - 1));
+    return { rows: queue.slice(from, to), next };
   }
 
   function homeListLabel() {
-    const count = homeQueueTracks().length;
-    return count ? 'Очередь · ' + count : 'Очередь';
+    const { next } = homeQueueWindow();
+    return next ? 'Очередь · ' + next : 'Очередь';
   }
 
   function homeListRows() {
-    const next = homeQueueTracks();
-    return next.length
-      ? next.map((track, index) => trackRow(track, index, 'queue')).join('')
+    const { rows } = homeQueueWindow();
+    return rows.length
+      ? rows.map((track, index) => trackRow(track, index, 'queue')).join('')
       : '<p class="home-queue-empty">' + (state.queue.length ? 'Это последний трек в очереди.' : 'Очередь пуста — включите трек или волну.') + '</p>';
   }
 

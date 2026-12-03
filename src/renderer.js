@@ -1747,24 +1747,31 @@ function findTrack(id, listName) {
         emptyState({ icon: icon('note'), title: 'meoWWave пока пуст', text: 'Попробуйте обновить приложение или поискать музыку вручную.' })) +
       '</div>';
     paintRanges(view);
+    view.classList.toggle('is-scroll-locked', !state.homeQueueMode);
   }
 
-  function homeQueueTracks() {
+  // Окно очереди: один трек до текущего, сам текущий и до 8 следующих.
+  function homeQueueWindow() {
     const queue = Array.isArray(state.queue) ? state.queue : [];
+    if (!queue.length) return { rows: [], next: 0 };
     const currentId = state.current && String(state.current.id);
-    const index = queue.findIndex((track) => String(track.id) === currentId);
-    return index >= 0 ? queue.slice(index + 1) : queue.slice();
+    let index = queue.findIndex((track) => String(track.id) === currentId);
+    if (index < 0) index = 0;
+    const from = Math.max(0, index - 1);
+    const to = Math.min(queue.length, index + 9);
+    const next = Math.max(0, Math.min(8, queue.length - index - 1));
+    return { rows: queue.slice(from, to), next };
   }
 
   function homeListLabel() {
-    const count = homeQueueTracks().length;
-    return count ? 'Очередь · ' + count : 'Очередь';
+    const { next } = homeQueueWindow();
+    return next ? 'Очередь · ' + next : 'Очередь';
   }
 
   function homeListRows() {
-    const next = homeQueueTracks();
-    return next.length
-      ? next.map((track, index) => trackRow(track, index, 'queue')).join('')
+    const { rows } = homeQueueWindow();
+    return rows.length
+      ? rows.map((track, index) => trackRow(track, index, 'queue')).join('')
       : '<p class="home-queue-empty">' + (state.queue.length ? 'Это последний трек в очереди.' : 'Очередь пуста — включите трек или волну.') + '</p>';
   }
 
@@ -1780,6 +1787,7 @@ function findTrack(id, listName) {
     list.innerHTML = homeListRows();
     const queueButton = $('#mobile-queue');
     if (queueButton) queueButton.classList.toggle('is-active', Boolean(state.homeQueueMode));
+    view.classList.toggle('is-scroll-locked', !state.homeQueueMode);
     syncCurrentRow(false);
   }
 
@@ -2463,6 +2471,7 @@ function findTrack(id, listName) {
     state.view = viewName;
     setActiveNav(viewName);
     document.body.classList.toggle('is-home-view', viewName === 'home');
+    if (viewName !== 'home') view.classList.remove('is-scroll-locked');
     renderCurrentView();
     if (changed) {
       view.classList.remove('view-enter');
@@ -2728,9 +2737,16 @@ function findTrack(id, listName) {
   }
 
 
-  function toggleHomeQueue() {
-    state.homeQueueMode = !state.homeQueueMode;
+  function toggleHomeQueue(open) {
+    const before = state.homeQueueMode;
+    state.homeQueueMode = open == null ? !state.homeQueueMode : Boolean(open);
     updateHomeList();
+    if (state.homeQueueMode && !before) {
+      const area = $('#home-list-area');
+      if (area) area.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else if (!state.homeQueueMode) {
+      view.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   }
 
   function renderMobileLyrics() {
@@ -2842,7 +2858,7 @@ function findTrack(id, listName) {
     });
     document.addEventListener('keydown', (event) => {
       if (state.view !== 'home' || !$('.mobile-player')) return;
-      if (event.key === 'Escape' && state.homeQueueMode) { state.homeQueueMode = false; updateHomeList(); return; }
+      if (event.key === 'Escape' && state.homeQueueMode) { toggleHomeQueue(false); return; }
       if (event.key === 'ArrowRight' && !event.shiftKey && !event.ctrlKey && !event.metaKey) { playNext(1); updateMobilePlayer(); }
       else if (event.key === 'ArrowLeft' && !event.shiftKey && !event.ctrlKey && !event.metaKey) { playNext(-1); updateMobilePlayer(); }
     });
