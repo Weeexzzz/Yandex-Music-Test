@@ -382,6 +382,20 @@
     thumbsDown: '<path d="M8 13.4V4h6.9a2 2 0 0 1 2 1.7l1.1 6a2 2 0 0 1-2 2.3h-3.2l.9 4.1a1.8 1.8 0 0 1-1.7 2l-4-6.7Z" fill="currentColor" stroke="none"/><rect x="4.1" y="4" width="3" height="9.4" rx="1.4" fill="currentColor" stroke="none"/>',
   };
 
+  // Значок громкости: три волны, число волн зависит от уровня,
+  // каждая волна прорисовывается плавно при изменении громкости.
+  function volumeIcon(level) {
+    const value = Math.min(100, Math.max(0, Math.round(Number(level) || 0)));
+    const waves = value <= 0 ? 0 : value < 35 ? 1 : value < 70 ? 2 : 3;
+    const wavePaths = ['M15 9.4a3.6 3.6 0 0 1 0 5.2', 'M17.6 6.8a7.4 7.4 0 0 1 0 10.4', 'M19.6 4.6a11 11 0 0 1 0 14.8'];
+    const body = value <= 0
+      ? '<path d="M4 10v4h3l4 3.2V6.8L7 10H4Z"/><path d="M15.5 9.5l5 5M20.5 9.5l-5 5"/>'
+      : '<path d="M4 10v4h3l4 3.2V6.8L7 10H4Z"/>' +
+        wavePaths.map((d, index) =>
+          '<path class="volume-wave' + (index < waves ? ' is-on' : '') + '" style="--wave-i:' + index + '" d="' + d + '"/>').join('');
+    return '<svg class="volume-icon" data-icon="' + (value <= 0 ? 'mute' : 'wave' + waves) + '" viewBox="0 0 24 24" fill="none" ' +
+      'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + body + '</svg>';
+  }
   function icon(name) {
     return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
       (ICON_PATHS[name] || ICON_PATHS.note) + '</svg>';
@@ -1118,11 +1132,10 @@
   function updateVolumeLabel(value) {
     const level = Math.round(Math.min(100, Math.max(0, Number(value) || 0)));
     // Значок динамика отражает уровень: выключено / тихо / средне / громко.
-    const iconName = level <= 0 ? 'mute' : level < 35 ? 'speaker' : level < 70 ? 'volume' : 'volumeHigh';
+    const signature = level <= 0 ? 'mute' : 'wave' + (level < 35 ? 1 : level < 70 ? 2 : 3);
     $$('.volume-wrap svg, .fs-volume svg, #mobile-volume-icon').forEach((svg) => {
-      if (!svg || svg.getAttribute('data-icon') === iconName) return;
-      svg.setAttribute('data-icon', iconName);
-      svg.innerHTML = ICON_PATHS[iconName];
+      if (!svg || svg.getAttribute('data-icon') === signature) return;
+      svg.outerHTML = volumeIcon(level);
     });
     const percent = level + '%';
     ['#volume-value', '#mobile-volume-value', '#fs-volume-value'].forEach((selector) => {
@@ -1830,7 +1843,7 @@ function findTrack(id, listName) {
       '<span id="mobile-time-total">' + formatTime(liveDuration * 1000) + '</span>' +
       '</div>' +
       '<div class="fs-volume">' +
-      '<svg id="mobile-volume-icon" data-icon="speaker" viewBox="0 0 24 24"></svg>' +
+      '<svg class="volume-icon" id="mobile-volume-icon" data-icon="speaker" viewBox="0 0 24 24"></svg>' +
       '<input id="mobile-volume" type="range" min="0" max="100" value="' + volume + '" aria-label="Громкость">' +
       '<span class="volume-value" id="mobile-volume-value">' + volume + '%</span>' +
       '</div>' +
