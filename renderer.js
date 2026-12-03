@@ -818,7 +818,11 @@
     root.style.setProperty('--wallpaper-dim', String(dim / 100));
 
     paintRanges(document);
-    if (state.hooks.appearance) state.hooks.appearance(s);
+    // Защита от рекурсии: хук палитры обложки сам вызывает applyAppearance.
+    if (state.hooks.appearance && !state.appearanceHookBusy) {
+      state.appearanceHookBusy = true;
+      try { state.hooks.appearance(s); } finally { state.appearanceHookBusy = false; }
+    }
   }
 
   function allThemePresets() {
@@ -1409,6 +1413,22 @@ audioNext.playbackRate = audio.playbackRate;
     }
   }
 
+  // «Моя волна» по конкретному треку или исполнителю.
+  async function startSeedWave(type, id) {
+    const seed = String(id || '');
+    if (!seed) return;
+    toast(type === 'artist' ? 'Собираю волну по исполнителю…' : 'Собираю волну по треку…');
+    let result = null;
+    try { result = await api.getWaveSeed({ type, id: seed, limit: 30 }); } catch (_) {}
+    const tracks = result && result.ok && Array.isArray(result.tracks) ? result.tracks : [];
+    if (!tracks.length) { toast('Не удалось собрать волну', true); return; }
+    state.myWave = tracks.slice();
+    state.waveVisible = Math.min(state.myWave.length, Math.max(5, state.waveVisible || 5));
+    setQueue(tracks[0], state.myWave);
+    if (state.view !== 'home') switchView('home'); else renderHome();
+    await playTrack(tracks[0], state.myWave, { silent: true });
+    toast(type === 'artist' ? 'Волна по исполнителю включена' : 'Волна по треку включена');
+  }
   function nextTrackIndex(direction, reason) {
     const length = state.queue.length;
     if (!length) return -1;
@@ -1668,7 +1688,16 @@ audioNext.playbackRate = audio.playbackRate;
   }
 
   function artistLink(track) {
-    const id = track && (track.artistId || (track.artistsIds && track.artistsIds[0]));
+    const names = Array.isArray(track && track.artists) ? track.artists : [];
+    const ids = Array.isArray(track && track.artistsIds) ? track.artistsIds : [];
+    if (names.length > 1) {
+      return names.map((name, index) => {
+        const artistId = ids[index] || (index === 0 ? track.artistId : '');
+        if (!artistId) return '<span class="artist-link is-plain">' + escapeHtml(name) + '</span>';
+        return '<button type="button" class="artist-link" data-action="open-artist" data-id="' + escapeAttr(artistId) + '">' + escapeHtml(name) + '</button>';
+      }).join('<span class="artist-sep">, </span>');
+    }
+    const id = track && (track.artistId || (ids && ids[0]));
     const name = track && track.artist;
     if (!id) return '<span class="row-artist">' + escapeHtml(name) + '</span>';
     return '<button type="button" class="artist-link" data-action="open-artist" data-id="' + escapeAttr(id) + '">' + escapeHtml(name) + '</button>';
@@ -1705,6 +1734,7 @@ audioNext.playbackRate = audio.playbackRate;
       '<div class="row-album">' + escapeHtml(track.album || '—') + '</div>' +
       '<div class="row-time">' + formatTime(track.duration) + '</div>' +
       '<div class="row-actions">' +
+      (listName === 'likes' ? '<button type="button" class="icon-button" data-action="wave-track" data-track-id="' + escapeAttr(track.id) + '" data-list="likes" aria-label="Моя волна по треку" title="Моя волна">' + icon('together') + '</button>' : '') +
       (waveRow ? '' :
         '<button type="button" class="icon-button' + (favorite ? ' is-active' : '') + '" data-action="like" data-track-id="' + escapeAttr(track.id) + '" data-list="' + escapeAttr(listName || 'wave') + '" aria-label="В любимое">' + (favorite ? icon('heartFill') : icon('heart')) + '</button>' +
         '<button type="button" class="icon-button" data-action="download" data-track-id="' + escapeAttr(track.id) + '" data-list="' + escapeAttr(listName || 'wave') + '" aria-label="Скачать">' + icon('download') + '</button>') +
@@ -1758,7 +1788,7 @@ function findTrack(id, listName) {
     const remaining = tracks.length - visible.length;
     view.innerHTML = '<div class="wave-page">' +
       '<div class="section-head"><div><div class="eyebrow">Персонально для вас</div><h1 class="page-title">Главное</h1><p class="page-subtitle">' +
-      (state.loadingHome ? 'Подбираю треки…' : tracks.length + ' треков · ' + (state.guest ? 'гостевой режим, превью треков' : 'рекомендации и вся ваша музыка')) + '</p></div>' +
+      (state.loadingHome ? 'Подбираю треки…' : (state.guest ? 'гостевой режим, превью треков' : 'рекомендации и вся ваша музыка')) + '</p></div>' +
       '</div>' +
       renderPlayerBlock(tracks[0]) +
       (tracks.length || state.current ?
@@ -1833,7 +1863,7 @@ function findTrack(id, listName) {
       '<div class="mobile-player fs-stage home-stage">' +
       '<div class="fs-cover" id="mobile-cover" style="' + coverStyleText + '"></div>' +
       '<div class="fs-trackinfo">' +
-      '<div class="fs-eyebrow">Сейчас играет</div>' +
+      '<div class="fs-eyebrow">' + escapeHtml(trackSourceLabel() ? 'Играет ' + trackSourceLabel() : 'Сейчас играет') + '</div>' +
       '<div class="fs-title" id="mobile-title">' + escapeHtml(current.title) + '</div>' +
       '<div class="fs-artist" id="mobile-artist">' + (current.artistId ? '<button type="button" class="artist-link" data-action="open-artist" data-id="' + escapeAttr(current.artistId) + '">' + escapeHtml(current.artist) + '</button>' : escapeHtml(current.artist)) + '</div>' +
       '</div>' +
@@ -1843,7 +1873,7 @@ function findTrack(id, listName) {
       '<span id="mobile-time-total">' + formatTime(liveDuration * 1000) + '</span>' +
       '</div>' +
       '<div class="fs-volume">' +
-      '<svg class="volume-icon" id="mobile-volume-icon" data-icon="speaker" viewBox="0 0 24 24"></svg>' +
+      volumeIcon(volume) +
       '<input id="mobile-volume" type="range" min="0" max="100" value="' + volume + '" aria-label="Громкость">' +
       '<span class="volume-value" id="mobile-volume-value">' + volume + '%</span>' +
       '</div>' +
@@ -1857,7 +1887,7 @@ function findTrack(id, listName) {
       '<div class="fs-actions">' +
       '<button type="button" class="home-icon-action' + (disliked ? ' is-active' : '') + '" id="mobile-dislike" aria-label="Не нравится" title="Не нравится">' + icon('dislike') + '</button>' +
       '<button type="button" class="fs-text-button' + (state.homeQueueMode ? ' is-active' : '') + '" id="mobile-queue" aria-label="Очередь" title="Очередь">' + icon('queue') + '<span>Очередь</span></button>' +
-      '<button type="button" class="home-icon-action' + (favourite ? ' is-active' : '') + '" id="mobile-like" aria-label="В любимое" title="В любимое">' + (favourite ? icon('heartFill') : icon('heart')) + '</button>' +
+      '<button type="button" class="home-icon-action' + (favourite ? ' is-active' : '') + '" id="mobile-like" aria-label="В любимое" title="В любимое">' + icon('heartFill') + '</button>' +
       '</div>' +
       '</div>' +
       '<aside class="mobile-lyrics-panel" id="mobile-lyrics-panel" aria-hidden="true">' +
@@ -2516,7 +2546,12 @@ function findTrack(id, listName) {
     if (action === 'likes') { switchView('likes'); return; }
     if (action === 'show-more-wave') { state.waveVisible += 100; if (state.view === 'home' && $('#home-track-list')) updateHomeList(); else renderHome(); return; }
     if (action === 'show-more-likes') { state.likesVisible += 100; renderLikes(); return; }
-    if (action === 'refresh-wave') { loadHome(); return; }
+    if (action === 'wave-track') {
+      const id = element && element.dataset.trackId;
+      const track = id ? findTrack(id, element.dataset.list || 'likes') : null;
+      startSeedWave('track', (track && track.id) || id);
+      return;
+    }    if (action === 'refresh-wave') { loadHome(); return; }
     if (action === 'more-wave') { loadMoreWave(); return; }
     if (action === 'queue-remove') {
       const id = element && element.dataset.trackId;
@@ -3670,6 +3705,7 @@ function findTrack(id, listName) {
     coverStyle, emptyState, trackRow, trackCard, settingSlider,
     parseLanguageFile, applyTranslations, setCustomLanguage, isDisliked,
     applyAppearance, setWallpaper, updateAuthUI, updatePlayer, setPlayingUi,
+    startSeedWave,
     updatePlaybackButtons, applyAudioSettings, setQueue, playTrack, playNext, startCrossfade,
     listForName, findTrack, savePlayback, restorePlayback, notifyTrack,
     renderCurrentView, renderHome, renderSearch, renderLikes, renderDownloads, renderSettings,

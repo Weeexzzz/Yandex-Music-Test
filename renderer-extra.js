@@ -777,18 +777,47 @@
       '<h2 class="panel-title">' + escapeHtml(title) + '</h2>' + body + '</section>';
   }
 
+  // Лайки коллекций: исполнители, альбомы, плейлисты.
+  function collectionKey(kind, id) { return String(kind || 'artist') + ':' + String(id || ''); }
+  function collectionLikes() {
+    if (!Array.isArray(state.settings.collectionLikes)) state.settings.collectionLikes = [];
+    return state.settings.collectionLikes;
+  }
+  function isCollectionLiked(kind, id) { return collectionLikes().includes(collectionKey(kind, id)); }
+  function toggleCollectionLike(kind, id) {
+    const key = collectionKey(kind, id);
+    if (!id) return false;
+    const list = collectionLikes();
+    const index = list.indexOf(key);
+    const remove = index >= 0;
+    if (remove) list.splice(index, 1); else list.push(key);
+    scheduleSettingsSave();
+    if (state.authed && api.setCollectionLike) {
+      api.setCollectionLike({ kind: kind === 'playlist' ? 'playlists' : kind === 'album' ? 'albums' : 'artists', id, remove }).catch(() => {});
+    }
+    return !remove;
+  }
+  function collectionHeart(kind, id) {
+    const liked = isCollectionLiked(kind, id);
+    return '<button type="button" class="icon-button collection-like' + (liked ? ' is-active' : '') +
+      '" data-extra-action="collection-like" data-kind="' + escapeAttr(kind) + '" data-id="' + escapeAttr(id) +
+      '" aria-label="В любимое" title="В любимое">' + icon(liked ? 'heartFill' : 'heart') + '</button>';
+  }
   function artistCards(items, action) {
+    const kind = action === 'open-album' ? 'album' : action === 'open-playlist' ? 'playlist' : 'artist';
     return '<div class="artist-section-grid">' + items.slice(0, 12).map((item) => {
       const id = item.id || item.artistId || item.kind || '';
       const extra = action === 'open-playlist'
         ? ' data-kind="' + escapeAttr(item.kind || id) + '"'
         : ' data-id="' + escapeAttr(id) + '"';
-      return '<button type="button" class="mood-card" data-extra-action="' + escapeAttr(action) + '"' + extra + ' style="' + coverStyle(item.cover || item.image) + '">' +
+      return '<div class="artist-card-wrap">' +
+        '<button type="button" class="mood-card" data-extra-action="' + escapeAttr(action) + '"' + extra + ' style="' + coverStyle(item.cover || item.image) + '">' +
         '<span class="mood-title">' + escapeHtml(item.title || item.name || '') + '</span>' +
-        '<span class="mood-sub">' + escapeHtml(action === 'open-album' ? (item.artist || 'Альбом') : action === 'open-playlist' ? 'Плейлист' : 'Исполнитель') + '</span></button>';
+        '<span class="mood-sub">' + escapeHtml(action === 'open-album' ? (item.artist || 'Альбом') : action === 'open-playlist' ? 'Плейлист' : 'Исполнитель') + '</span></button>' +
+        (id ? collectionHeart(kind, id) : '') +
+        '</div>';
     }).join('') + '</div>';
   }
-
   function renderArtistPage() {
     const page = state.artistPage || {};
     const item = page.artist || state.catalogItem || {};
@@ -806,15 +835,27 @@
     const genres = Array.isArray(item.genres) ? item.genres : Array.isArray(page.genres) ? page.genres : [];
     const links = Array.isArray(item.links) ? item.links : Array.isArray(page.links) ? page.links : [];
     const statLabels = {
-      lastMonthListeners: 'слушателей за месяц', listeners: 'слушатели', likesCount: 'лайков',
-      albumsCount: 'альбомов', tracksCount: 'треков', followersCount: 'подписчиков',
+      lastMonthListeners: 'слушателей за месяц', listeners: 'слушателей', likesCount: 'лайков',
+      lastMonthListenersDelta: 'прирост за месяц', albumsCount: 'альбомов',
+      tracksCount: 'треков', followersCount: 'подписчиков', likes: 'лайков', tracks: 'треков',
+      albums: 'альбомов', playlistsCount: 'плейлистов', concertsCount: 'концертов',
+    };
+    const statOrder = ['lastMonthListeners', 'listeners', 'lastMonthListenersDelta', 'likesCount', 'followersCount', 'tracksCount', 'albumsCount'];
+    const formatStat = (key, value) => {
+      const number = Number(value);
+      if (!Number.isFinite(number)) return String(value == null ? '' : value);
+      const sign = key === 'lastMonthListenersDelta' && number > 0 ? '+' : '';
+      return sign + number.toLocaleString('ru-RU');
     };
     const profileLabels = {
       name: 'Имя', description: 'Описание', likesCount: 'Лайков',
       country: 'Страна', birthday: 'Дата рождения', genre: 'Жанр',
     };
-    const statHtml = stats ? Object.keys(stats).map((key) =>
-      '<div><strong>' + escapeHtml(String(stats[key])) + '</strong><span>' +
+    const statKeys = stats
+      ? statOrder.filter((key) => stats[key] != null).concat(Object.keys(stats).filter((key) => statOrder.indexOf(key) < 0 && stats[key] != null))
+      : [];
+    const statHtml = statKeys.length ? statKeys.map((key) =>
+      '<div class="artist-stat"><strong>' + escapeHtml(formatStat(key, stats[key])) + '</strong><span>' +
       escapeHtml(statLabels[key] || key) + '</span></div>').join('') : '';
     const genreHtml = genres.length ? '<div class="artist-genres">' + genres.map((genre) =>
       '<span class="chip-toggle">' + escapeHtml(typeof genre === 'string' ? genre : (genre.name || '')) + '</span>').join('') + '</div>' : '';
@@ -838,7 +879,8 @@
       '<div class="artist-hero-copy"><div class="eyebrow">Исполнитель</div>' +
       '<h1 class="page-title">' + escapeHtml(name) + '</h1>' +
       (item.description || page.description ? '<p class="page-subtitle">' + escapeHtml(item.description || page.description) + '</p>' : '') +
-      (statHtml ? '<div class="artist-stats">' + statHtml + '</div>' : '') + genreHtml + linkHtml + '</div></section>';
+      (statHtml ? '<div class="artist-stats">' + statHtml + '</div>' : '') + genreHtml + linkHtml +
+      '<div class="artist-actions">' + (item.id ? smallButton('artist-wave', 'Моя волна', ' data-id="' + escapeAttr(item.id) + '"') + collectionHeart('artist', item.id) : '') + '</div>' + '</div></section>';
     const empty = '<p class="artist-empty">Данных пока нет.</p>';
     const listeners = stats && (stats.lastMonthListeners || stats.listeners);
     return head('Каталог', name, listeners ? String(listeners) + ' слушателей' : 'Страница исполнителя',
@@ -1973,6 +2015,21 @@
   /* ------------------------------------------------------------------ */
 
   function handleAction(action, element) {
+    if (action === 'collection-like') {
+      const kind = element && element.dataset ? element.dataset.kind : '';
+      const id = element && element.dataset ? element.dataset.id : '';
+      const liked = toggleCollectionLike(kind, id);
+      if (element) {
+        element.classList.toggle('is-active', liked);
+        element.innerHTML = icon(liked ? 'heartFill' : 'heart');
+      }
+      return true;
+    }
+    if (action === 'artist-wave') {
+      const id = element && element.dataset ? element.dataset.id : '';
+      if (id && app.startSeedWave) app.startSeedWave('artist', id);
+      return true;
+    }
     if (action === 'open-sound') {
       openSoundModal();
       return true;

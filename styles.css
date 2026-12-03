@@ -3981,11 +3981,11 @@ input[type="range"].is-magnet::-moz-range-thumb {
 #wallpaper {
   filter: blur(calc(var(--wallpaper-blur, 0px) + var(--glass-blur, 0px) * 0.65))
     saturate(var(--wallpaper-saturate, 1.18))
-    brightness(calc(1 - var(--wallpaper-dim, 0.30)));
+    brightness(calc(1 - var(--wallpaper-dim, 0.30) * 0.55));
   transform: scale(1.06);
 }
 body.fullscreen-player-open #wallpaper {
-  filter: blur(48px) saturate(145%) brightness(calc(1 - var(--wallpaper-dim, 0.38)));
+  filter: blur(48px) saturate(145%) brightness(calc(1 - var(--wallpaper-dim, 0.38) * 0.55));
   transform: scale(1.12);
 }
 #wallpaper-shade { display: none !important; }
@@ -5265,13 +5265,15 @@ body {
 }
 
 .app-shell {
-  background: var(--color-bg, #050505) !important;
+  background: var(--material-shell, var(--color-bg, #050505)) !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
 
 .sidebar {
-  background: var(--color-bg-alt, #101010);
+  background: var(--material-chrome, rgba(16, 16, 16, 0.62)) !important;
+  -webkit-backdrop-filter: blur(var(--sidebar-blur, 24px)) saturate(120%);
+  backdrop-filter: blur(var(--sidebar-blur, 24px)) saturate(120%);
 }
 
 .titlebar,
@@ -5837,7 +5839,8 @@ body {
 }
 
 #wallpaper {
-  background: transparent !important;
+  /* Только цвет прозрачный: картинка обоев должна оставаться видимой. */
+  background-color: transparent !important;
   /* Скругление как у оболочки: фон не выглядывает в углах окна. */
   clip-path: inset(0 round 16px);
 }
@@ -5850,7 +5853,7 @@ body.no-glass-blur .app-shell {
   overflow: hidden;
   transform: none;
   transform-origin: top left;
-  background: var(--color-bg, #050505) !important;
+  background: var(--material-shell, var(--color-bg, #050505)) !important;
   border: 0 !important;
   box-shadow: none !important;
 }
@@ -5998,4 +6001,57 @@ body:not(.is-playing) .wave-bars i {
 body:not(.is-playing) .fs-wave i {
   transform: scaleY(.55) !important;
   opacity: .5 !important;
+}
+/* ================================================================== */
+/* v1.7.1 — страница исполнителя: без подложки за песнями и с плитками */
+/* ================================================================== */
+
+/* Секции на странице исполнителя — часть страницы, а не отдельная панель. */
+.artist-section,
+.artist-section.is-wide {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+}
+.artist-section > .panel-title {
+  margin: 0 0 10px;
+}
+.artist-section .track-list {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+}
+
+/* Статистика исполнителя: нейтральные плитки с крупной цифрой. */
+.artist-stats {
+  gap: 8px;
+}
+.artist-stats > div,
+.artist-stats > div.artist-stat {
+  min-width: 92px;
+  padding: 10px 12px;
+  border: 1px solid rgba(var(--text-rgb), 0.12) !important;
+  border-radius: 12px !important;
+  background: rgba(var(--text-rgb), 0.06) !important;
+  color: var(--ink);
+  box-shadow: none !important;
+}
+.artist-stats strong {
+  display: block;
+  color: var(--ink) !important;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.artist-stats span {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted) !important;
+  font-size: 10px;
+  line-height: 1.2;
 }

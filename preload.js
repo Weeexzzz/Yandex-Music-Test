@@ -41,6 +41,7 @@ contextBridge.exposeInMainWorld('volna', {
   search: (text) => invoke('volna:search', text),
   getLikes: () => invoke('volna:get-likes'),
   getMyWave: () => invoke('volna:get-my-wave'),
+  getWaveSeed: (payload) => invoke('volna:get-wave-seed', payload),
   getWaveMore: () => invoke('volna:get-wave-more'),
   resetWaveSession: () => invoke('volna:reset-wave-session'),
   getStream: (payload) => invoke('volna:get-stream', payload),

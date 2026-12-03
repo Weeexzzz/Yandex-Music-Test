@@ -359,7 +359,7 @@ module.exports.register = function register(ctx) {
     const user = uid();
     if (!user) throw new Error('Сначала войдите в аккаунт');
     const action = remove ? 'remove' : 'add-multiple';
-    const field = kind === 'albums' ? 'album-ids' : 'artist-ids';
+    const field = kind === 'albums' ? 'album-ids' : kind === 'playlists' ? 'playlist-ids' : 'artist-ids';
     await postForm('/users/' + user + '/likes/' + kind + '/' + action, { [field]: id });
     return true;
   }

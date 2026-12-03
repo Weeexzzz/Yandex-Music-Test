@@ -614,6 +614,29 @@ async function fetchWaveRecommendations(batches, limit) {
   return tracks;
 }
 
+// Волна по конкретному треку или исполнителю: отдельная сессия с сидом.
+async function fetchSeedWaveTracks(seedType, seedId, limit) {
+  const wanted = Math.max(1, Math.min(50, Number(limit) || 20));
+  if (!seedId) return [];
+  const headers = { 'Content-Type': 'application/json' };
+  const seed = (seedType === 'artist' ? 'artist:' : 'track:') + String(seedId);
+  const json = await apiFetch('/rotor/session/new', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ seeds: [seed], includeTracksInResponse: true }),
+  });
+  const session = unwrap(json) || json || {};
+  const seen = new Set();
+  const tracks = [];
+  (session.sequence || []).forEach((raw) => {
+    const track = normalizeTrack(raw && raw.track ? raw.track : raw);
+    const id = String(track && track.id || '');
+    if (!id || seen.has(id)) return;
+    seen.add(id);
+    tracks.push(track);
+  });
+  return tracks.slice(0, wanted);
+}
 async function getWaveData() {
   if (!authToken) {
     if (!getSettings().guest) return { tracks: [], likes: [] };
@@ -1290,10 +1313,10 @@ function createWindow() {
     minHeight: 660,
     show: false,
     frame: false,
-    transparent: true,
-    backgroundColor: '#00000000',
-    roundedCorners: false,
-    hasShadow: false,
+    transparent: false,
+    backgroundColor: '#050505',
+    roundedCorners: true,
+    hasShadow: true,
     title: APP_NAME,
     icon: LOGO_PATH,
     webPreferences: {
@@ -1536,6 +1559,16 @@ ipcMain.handle('volna:reset-wave-session', async () => {
   waveMoreCache = null;
   guestWaveSession = { batchId: null, radioSessionId: null, seen: new Set() };
   return { ok: true };
+});
+ipcMain.handle('volna:get-wave-seed', async (event, payload) => {
+  try {
+    const type = payload && payload.type === 'artist' ? 'artist' : 'track';
+    const id = payload && payload.id ? String(payload.id) : '';
+    const tracks = await fetchSeedWaveTracks(type, id, payload && payload.limit);
+    return { ok: true, tracks };
+  } catch (error) {
+    return { ok: false, error: error.message || String(error), tracks: [] };
+  }
 });
 ipcMain.handle('volna:get-wave-more', async () => {
   const now = Date.now();
