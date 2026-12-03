@@ -3648,6 +3648,12 @@ function findTrack(id, listName) {
       const bootstrap = await api.getBootstrap();
       state.settings = Object.assign({}, state.settings, bootstrap.settings || {});
       state.version = bootstrap.version || state.version || '1.2.1';
+      // Числа из файла настроек могут прийти строками — приводим к числу,
+      // иначе ползунки и кроссфейд ведут себя непредсказуемо после перезапуска.
+      ['crossfade', 'trimSilence', 'volume', 'speed', 'uiScale', 'cornerRadius'].forEach((key) => {
+        const value = Number(state.settings[key]);
+        if (Number.isFinite(value)) state.settings[key] = value;
+      });
       state.settings.themeColors = Object.assign({}, DEFAULT_THEME_COLORS, state.settings.themeColors || {});
       state.settings.themePresets = state.settings.themePresets && typeof state.settings.themePresets === 'object'
         ? state.settings.themePresets : {};

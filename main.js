@@ -274,7 +274,19 @@ function getSettings() {
   }
   if (result.coverTheme === true) result.coverTheme = 'dark';
   else if (result.coverTheme !== 'light' && result.coverTheme !== 'dark') result.coverTheme = 'off';
+  normalizeSettingsNumbers(result);
   return result;
+}
+
+function normalizeSettingsNumbers(settings) {
+  ['crossfade', 'trimSilence', 'volume', 'speed', 'uiScale', 'cornerRadius',
+   'glassOpacity', 'glassBlur', 'sidebarBlur', 'wallpaperDim', 'wallpaperOpacity',
+   'wallpaperBlur', 'wallpaperSaturate', 'sleepMinutes'].forEach((key) => {
+    if (!(key in settings)) return;
+    const value = Number(settings[key]);
+    if (Number.isFinite(value)) settings[key] = value;
+  });
+  return settings;
 }
 
 function saveSettings(patch) {
@@ -283,7 +295,7 @@ function saveSettings(patch) {
   for (const key of Object.keys(DEFAULT_SETTINGS)) {
     if (Object.prototype.hasOwnProperty.call(source, key)) allowed[key] = source[key];
   }
-  const next = Object.assign(getSettings(), allowed);
+  const next = normalizeSettingsNumbers(Object.assign(getSettings(), allowed));
   writeJson(SETTINGS_PATH, next);
   return next;
 }
