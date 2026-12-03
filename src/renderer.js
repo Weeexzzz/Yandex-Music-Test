@@ -256,6 +256,7 @@
     seekingInput: null,
     seekGuardTimer: null,
     viewEnterTimer: null,
+    homeQueueMode: true,
     previewNotified: new Set(),
     waveAutoLoadNextAt: 0,
     waveAutoLoadFailures: 0,
@@ -1738,39 +1739,48 @@ function findTrack(id, listName) {
       (state.loadingHome ? 'Подбираю треки…' : tracks.length + ' треков · ' + (state.guest ? 'гостевой режим, превью треков' : 'рекомендации и вся ваша музыка')) + '</p></div>' +
       '</div>' +
       renderPlayerBlock(tracks[0]) +
-      (visible.length ? '<div class="home-wave-label">Волна</div><div class="track-list" id="home-wave-list">' + visible.map((track, index) => trackRow(track, index, 'wave')).join('') + '</div>' :
+      (tracks.length || state.current ?
+        '<div id="home-list-area"' + (state.homeQueueMode ? '' : ' hidden') + '>' +
+        '<div class="home-list-head"><span class="home-wave-label" id="home-list-label">' + homeListLabel() + '</span></div>' +
+        '<div class="track-list" id="home-track-list">' + homeListRows() + '</div>' +
+        '</div>' :
         emptyState({ icon: icon('note'), title: 'meoWWave пока пуст', text: 'Попробуйте обновить приложение или поискать музыку вручную.' })) +
-      '<div class="list-more" id="home-wave-more"' + (remaining > 0 ? '' : ' hidden') + '><button type="button" class="small-button" data-action="show-more-wave">Показать ещё ' + Math.min(100, remaining) + ' из ' + remaining + '</button></div>' +
       '</div>';
     paintRanges(view);
   }
 
-  // Догрузка волны не должна перерисовывать плеер и обложку: добавляем только
-  // новые строки в конец списка, поэтому страница не мигает и не скачет.
-  function updateHomeWaveList() {
-    const list = $('#home-wave-list');
-    const more = $('#home-wave-more');
-    const subtitle = view.querySelector('.wave-page .page-subtitle');
-    const tracks = state.myWave;
-    const visible = tracks.slice(0, state.waveVisible);
-    const remaining = tracks.length - visible.length;
-    if (subtitle) {
-      subtitle.textContent = state.loadingHome ? 'Подбираю треки…' : tracks.length + ' треков · ' + (state.guest ? 'гостевой режим, превью треков' : 'рекомендации и вся ваша музыка');
-    }
-    if (list) {
-      const nodes = list.children.length;
-      if (visible.length < nodes) {
-        list.innerHTML = visible.map((track, index) => trackRow(track, index, 'wave')).join('');
-      } else if (visible.length > nodes) {
-        list.insertAdjacentHTML('beforeend', visible.slice(nodes).map((track, index) => trackRow(track, nodes + index, 'wave')).join(''));
-      }
-      syncCurrentRow(false);
-    }
-    if (more) {
-      more.hidden = remaining <= 0;
-      const button = more.querySelector('button');
-      if (button && remaining > 0) button.textContent = 'Показать ещё ' + Math.min(100, remaining) + ' из ' + remaining;
-    }
+  function homeQueueTracks() {
+    const queue = Array.isArray(state.queue) ? state.queue : [];
+    const currentId = state.current && String(state.current.id);
+    const index = queue.findIndex((track) => String(track.id) === currentId);
+    return index >= 0 ? queue.slice(index + 1) : queue.slice();
+  }
+
+  function homeListLabel() {
+    const count = homeQueueTracks().length;
+    return count ? 'Очередь · ' + count : 'Очередь';
+  }
+
+  function homeListRows() {
+    const next = homeQueueTracks();
+    return next.length
+      ? next.map((track, index) => trackRow(track, index, 'queue')).join('')
+      : '<p class="home-queue-empty">' + (state.queue.length ? 'Это последний трек в очереди.' : 'Очередь пуста — включите трек или волну.') + '</p>';
+  }
+
+  // Обновляет очередь на главной без перерисовки плеера.
+  function updateHomeList() {
+    const area = $('#home-list-area');
+    if (!area) return;
+    area.hidden = !state.homeQueueMode;
+    const list = $('#home-track-list');
+    if (!list) return;
+    const label = $('#home-list-label');
+    if (label) label.textContent = homeListLabel();
+    list.innerHTML = homeListRows();
+    const queueButton = $('#mobile-queue');
+    if (queueButton) queueButton.classList.toggle('is-active', Boolean(state.homeQueueMode));
+    syncCurrentRow(false);
   }
 
   function renderPlayerBlock(firstTrack) {
@@ -1824,12 +1834,7 @@ function findTrack(id, listName) {
       '<div class="mobile-lyrics-head"><span>Текст песни</span><button type="button" class="mini-button" id="mobile-lyrics-close" aria-label="Закрыть текст">' + icon('close') + '</button></div>' +
       '<div class="mobile-lyrics-lines" id="mobile-lyrics-lines"></div>' +
       '</aside>' +
-      '</div>' +
-      '<div class="home-queue-backdrop" id="home-queue-backdrop"></div>' +
-      '<aside class="home-queue-panel" id="home-queue-panel" aria-hidden="true">' +
-      '<div class="home-queue-head"><span id="home-queue-title">Очередь</span><button type="button" class="mini-button" id="home-queue-close" aria-label="Закрыть очередь">' + icon('close') + '</button></div>' +
-      '<div class="home-queue-list" id="home-queue-list"></div>' +
-      '</aside>';
+      '</div>';
   }
 
   function greetingForNow() {
@@ -2109,7 +2114,7 @@ function findTrack(id, listName) {
     } catch (_) {}
     state.loadingHome = false;
     if (state.view !== 'home') return;
-    if ($('#home-player') && state.current) updateHomeWaveList();
+    if ($('#home-player') && state.current) updateHomeList();
     else renderHome();
   }
 
@@ -2137,7 +2142,7 @@ function findTrack(id, listName) {
       toast(error.message || 'Не удалось продолжить волну', true);
     } finally {
       state.waveMoreLoading = false;
-      if (state.view === 'home' && $('#home-wave-list')) updateHomeWaveList();
+      if (state.view === 'home' && $('#home-track-list')) updateHomeList();
       else renderCurrentView();
     }
   }
@@ -2181,7 +2186,7 @@ function findTrack(id, listName) {
       state.myWave.push(...added);
       state.waveAutoLoadFailures = 0;
       state.waveAutoLoadNextAt = Date.now() + 2000;
-      if (state.view === 'home' && $('#home-wave-list')) updateHomeWaveList();
+      if (state.view === 'home' && $('#home-track-list')) updateHomeList();
       else if (state.view === 'home') renderHome();
       preloadNextTrack().catch(() => {});
     } catch (_) { fail(); }
@@ -2478,7 +2483,7 @@ function findTrack(id, listName) {
     if (action === 'settings') { switchView('settings'); return; }
     if (action === 'home') { switchView('home'); return; }
     if (action === 'likes') { switchView('likes'); return; }
-    if (action === 'show-more-wave') { state.waveVisible += 100; if (state.view === 'home' && $('#home-wave-list')) updateHomeWaveList(); else renderHome(); return; }
+    if (action === 'show-more-wave') { state.waveVisible += 100; if (state.view === 'home' && $('#home-track-list')) updateHomeList(); else renderHome(); return; }
     if (action === 'show-more-likes') { state.likesVisible += 100; renderLikes(); return; }
     if (action === 'refresh-wave') { loadHome(); return; }
     if (action === 'more-wave') { loadMoreWave(); return; }
@@ -2719,31 +2724,13 @@ function findTrack(id, listName) {
     updateVolumeLabel(volume);
     const play = $('#mobile-play');
     if (play) play.innerHTML = audio.paused ? icon('play') : icon('pause');
-    if ($('#home-queue-panel')) renderHomeQueue();
+    if (state.homeQueueMode && $('#home-track-list')) updateHomeList();
   }
 
-  function renderHomeQueue() {
-    const host = $('#home-queue-list');
-    if (!host) return;
-    const queue = Array.isArray(state.queue) ? state.queue : [];
-    const currentId = state.current && String(state.current.id);
-    const index = queue.findIndex((track) => String(track.id) === currentId);
-    const next = index >= 0 ? queue.slice(index + 1) : queue.slice();
-    const title = $('#home-queue-title');
-    if (title) title.textContent = next.length ? 'Очередь · ' + next.length : 'Очередь';
-    host.innerHTML = next.length
-      ? next.map((track, position) => trackRow(track, position, 'queue')).join('')
-      : '<p class="home-queue-empty">' + (queue.length ? 'Это последний трек в очереди.' : 'Очередь пуста — включите трек или волну.') + '</p>';
-  }
 
-  function toggleHomeQueue(open) {
-    const panel = $('#home-queue-panel');
-    if (!panel) return;
-    const backdrop = $('#home-queue-backdrop');
-    const visible = open == null ? panel.getAttribute('aria-hidden') === 'true' : Boolean(open);
-    panel.setAttribute('aria-hidden', visible ? 'false' : 'true');
-    if (backdrop) backdrop.classList.toggle('is-open', visible);
-    if (visible) renderHomeQueue();
+  function toggleHomeQueue() {
+    state.homeQueueMode = !state.homeQueueMode;
+    updateHomeList();
   }
 
   function renderMobileLyrics() {
@@ -2792,10 +2779,6 @@ function findTrack(id, listName) {
   function bindMobilePlayerControls() {
     document.addEventListener('click', (event) => {
       if (state.hooks.resumeAudioContext) state.hooks.resumeAudioContext();
-      if (event.target && event.target.closest && (event.target.closest('#home-queue-close') || event.target.closest('#home-queue-backdrop'))) {
-        toggleHomeQueue(false);
-        return;
-      }
       const el = event.target && event.target.closest ? event.target.closest('[id^="mobile-"]') : null;
       if (!el) return;
       const id = el.id;
@@ -2859,7 +2842,7 @@ function findTrack(id, listName) {
     });
     document.addEventListener('keydown', (event) => {
       if (state.view !== 'home' || !$('.mobile-player')) return;
-      if (event.key === 'Escape') { toggleHomeQueue(false); return; }
+      if (event.key === 'Escape' && state.homeQueueMode) { state.homeQueueMode = false; updateHomeList(); return; }
       if (event.key === 'ArrowRight' && !event.shiftKey && !event.ctrlKey && !event.metaKey) { playNext(1); updateMobilePlayer(); }
       else if (event.key === 'ArrowLeft' && !event.shiftKey && !event.ctrlKey && !event.metaKey) { playNext(-1); updateMobilePlayer(); }
     });

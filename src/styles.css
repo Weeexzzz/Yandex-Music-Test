@@ -5416,76 +5416,20 @@ body.cover-circle :is(.track-cover, .row-cover, .catalog-cover, .chart-cover,
   margin: 0;
 }
 
-/* Очередь снизу: шторка над нижним плеером */
-.home-queue-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 88;
-  background: rgba(0, 0, 0, 0.45);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.28s ease;
+/* Очередь на главной: список вместо волны */
+.home-queue-empty {
+  color: var(--muted);
+  font-size: 13px;
+  padding: 18px 8px;
+  text-align: center;
 }
 
-.home-queue-backdrop.is-open {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.home-queue-panel {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 88px;
-  z-index: 89;
-  max-height: min(54vh, 460px);
-  display: flex;
-  flex-direction: column;
-  background: rgba(12, 10, 16, 0.97);
-  border-top: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 18px 18px 0 0;
-  box-shadow: 0 -24px 60px rgba(0, 0, 0, 0.45);
-  transform: translateY(calc(100% + 12px));
-  transition: transform 0.34s cubic-bezier(0.22, 0.8, 0.24, 1);
-  overflow: hidden;
-}
-
-.home-queue-panel[aria-hidden="false"] {
-  transform: none;
-}
-
-.home-queue-head {
+.home-list-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 14px 18px 10px;
-  font-size: 15px;
-  font-weight: 800;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
-
-.home-queue-list {
-  flex: 1;
-  overflow-y: auto;
-  padding: 6px 10px 12px;
-}
-
-.home-queue-empty {
-  color: var(--muted);
-  font-size: 13px;
-  padding: 16px 8px;
-  text-align: center;
-}
-
-.home-queue-panel .track-row {
-  grid-template-columns: 40px minmax(0, 1.6fr) 56px auto;
-}
-
-.home-queue-panel .row-album {
-  display: none;
-}
-
 /* v1.5.6 — крестик большого плеера: меньше и кликается всей площадью */
 .fs-close {
   top: 12px;
