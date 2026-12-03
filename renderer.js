@@ -256,7 +256,7 @@
     seekingInput: null,
     seekGuardTimer: null,
     viewEnterTimer: null,
-    homeQueueMode: true,
+    homeQueueMode: false,
     previewNotified: new Set(),
     waveAutoLoadNextAt: 0,
     waveAutoLoadFailures: 0,
@@ -1764,8 +1764,7 @@ function findTrack(id, listName) {
   }
 
   function homeListLabel() {
-    const { next } = homeQueueWindow();
-    return next ? 'Очередь · ' + next : 'Очередь';
+    return 'Очередь';
   }
 
   function homeListRows() {
@@ -1788,7 +1787,9 @@ function findTrack(id, listName) {
     const queueButton = $('#mobile-queue');
     if (queueButton) queueButton.classList.toggle('is-active', Boolean(state.homeQueueMode));
     view.classList.toggle('is-scroll-locked', !state.homeQueueMode);
-    syncCurrentRow(false);
+    // Без forcePlaying: иконка play/pause у текущей строки должна
+    // соответствовать реальному состоянию воспроизведения.
+    syncCurrentRow();
   }
 
   function renderPlayerBlock(firstTrack) {

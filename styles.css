@@ -5873,3 +5873,63 @@ body.maximized .app-shell {
 body.maximized #wallpaper {
   clip-path: none;
 }
+/* ================================================================== */
+/* Кнопки плееров без обводки; play — всегда залит акцентом             */
+/* ================================================================== */
+
+.mini-button,
+.icon-button,
+.action-button,
+.control-button,
+.toggle-button,
+.repeat-button,
+.home-icon-action,
+.row-play,
+.player-controls button:not(.play-button),
+.player-right .mini-button,
+.fs-controls button:not(.fs-play),
+.fullscreen-player .fs-actions button:not(.fs-text-button),
+.track-row .row-actions .icon-button,
+.track-card .row-actions .icon-button {
+  border: 0 !important;
+}
+
+.fs-text-button {
+  border: 0 !important;
+}
+
+.mini-button.is-active,
+.icon-button.is-active,
+.action-button.is-active,
+.control-button.is-active,
+.toggle-button.is-active,
+.repeat-button.is-active,
+.home-icon-action.is-active,
+.player-controls button.is-active,
+.fs-controls button.is-active,
+.fullscreen-player .fs-actions button.is-active,
+.fullscreen-player .fs-actions button.is-on {
+  border-color: transparent !important;
+  color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.16);
+}
+
+.play-button,
+.fs-play,
+.fs-controls .fs-play,
+.row-play,
+.track-card-play {
+  border: 0 !important;
+  background: var(--accent) !important;
+  color: var(--accent-ink) !important;
+}
+
+.play-button:hover,
+.fs-play:hover,
+.fs-controls .fs-play:hover,
+.row-play:hover,
+.track-card-play:hover {
+  background: var(--accent) !important;
+  color: var(--accent-ink) !important;
+  filter: brightness(1.08);
+}
