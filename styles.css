@@ -5834,3 +5834,5 @@ display: inline-flex;
   aspect-ratio: 1 / 1;
   object-fit: cover;
 }
+/* Главная без очереди не прокручивается */
+#view.is-scroll-locked { overflow: hidden !important; }

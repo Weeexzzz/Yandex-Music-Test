@@ -1747,6 +1747,7 @@ function findTrack(id, listName) {
         emptyState({ icon: icon('note'), title: 'meoWWave пока пуст', text: 'Попробуйте обновить приложение или поискать музыку вручную.' })) +
       '</div>';
     paintRanges(view);
+    view.classList.toggle('is-scroll-locked', !state.homeQueueMode);
   }
 
   function homeQueueTracks() {
@@ -1780,6 +1781,7 @@ function findTrack(id, listName) {
     list.innerHTML = homeListRows();
     const queueButton = $('#mobile-queue');
     if (queueButton) queueButton.classList.toggle('is-active', Boolean(state.homeQueueMode));
+    view.classList.toggle('is-scroll-locked', !state.homeQueueMode);
     syncCurrentRow(false);
   }
 
@@ -2463,6 +2465,7 @@ function findTrack(id, listName) {
     state.view = viewName;
     setActiveNav(viewName);
     document.body.classList.toggle('is-home-view', viewName === 'home');
+    if (viewName !== 'home') view.classList.remove('is-scroll-locked');
     renderCurrentView();
     if (changed) {
       view.classList.remove('view-enter');
@@ -2728,9 +2731,16 @@ function findTrack(id, listName) {
   }
 
 
-  function toggleHomeQueue() {
-    state.homeQueueMode = !state.homeQueueMode;
+  function toggleHomeQueue(open) {
+    const before = state.homeQueueMode;
+    state.homeQueueMode = open == null ? !state.homeQueueMode : Boolean(open);
     updateHomeList();
+    if (state.homeQueueMode && !before) {
+      const area = $('#home-list-area');
+      if (area) area.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else if (!state.homeQueueMode) {
+      view.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   }
 
   function renderMobileLyrics() {
@@ -2842,7 +2852,7 @@ function findTrack(id, listName) {
     });
     document.addEventListener('keydown', (event) => {
       if (state.view !== 'home' || !$('.mobile-player')) return;
-      if (event.key === 'Escape' && state.homeQueueMode) { state.homeQueueMode = false; updateHomeList(); return; }
+      if (event.key === 'Escape' && state.homeQueueMode) { toggleHomeQueue(false); return; }
       if (event.key === 'ArrowRight' && !event.shiftKey && !event.ctrlKey && !event.metaKey) { playNext(1); updateMobilePlayer(); }
       else if (event.key === 'ArrowLeft' && !event.shiftKey && !event.ctrlKey && !event.metaKey) { playNext(-1); updateMobilePlayer(); }
     });
