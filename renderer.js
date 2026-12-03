@@ -1342,6 +1342,11 @@ audioNext.playbackRate = audio.playbackRate;
     if (!track) return;
     const opts = options || {};
     if (state.current && String(state.current.id) === String(track.id) && audio.src && !opts.force) {
+      // Даже если трек уже играет, нажатие на строку должно пересобрать
+      // очередь из выбранного списка — иначе панель показывает старую очередь.
+      if (Array.isArray(list) && list.length && list !== state.queue) {
+        setQueue(track, list, opts.keepOrder);
+      }
       if (audio.ended) audio.currentTime = 0;
       if (audio.paused) {
         await audio.play().catch((error) => toast(error.message, true));
@@ -1797,7 +1802,7 @@ function findTrack(id, listName) {
       '<span id="mobile-time-total">' + formatTime(liveDuration * 1000) + '</span>' +
       '</div>' +
       '<div class="fs-volume">' +
-      '<svg id="mobile-volume-icon" data-icon="volume" viewBox="0 0 24 24"></svg>' +
+      '<svg id="mobile-volume-icon" data-icon="speaker" viewBox="0 0 24 24"></svg>' +
       '<input id="mobile-volume" type="range" min="0" max="100" value="' + volume + '" aria-label="Громкость">' +
       '<span class="volume-value" id="mobile-volume-value">' + volume + '%</span>' +
       '</div>' +
@@ -1822,7 +1827,7 @@ function findTrack(id, listName) {
       '</div>' +
       '<div class="home-queue-backdrop" id="home-queue-backdrop"></div>' +
       '<aside class="home-queue-panel" id="home-queue-panel" aria-hidden="true">' +
-      '<div class="home-queue-head"><span>Очередь</span><button type="button" class="mini-button" id="home-queue-close" aria-label="Закрыть очередь">' + icon('close') + '</button></div>' +
+      '<div class="home-queue-head"><span id="home-queue-title">Очередь</span><button type="button" class="mini-button" id="home-queue-close" aria-label="Закрыть очередь">' + icon('close') + '</button></div>' +
       '<div class="home-queue-list" id="home-queue-list"></div>' +
       '</aside>';
   }
@@ -2723,10 +2728,12 @@ function findTrack(id, listName) {
     const queue = Array.isArray(state.queue) ? state.queue : [];
     const currentId = state.current && String(state.current.id);
     const index = queue.findIndex((track) => String(track.id) === currentId);
-    const next = index >= 0 ? queue.slice(index + 1) : queue;
+    const next = index >= 0 ? queue.slice(index + 1) : queue.slice();
+    const title = $('#home-queue-title');
+    if (title) title.textContent = next.length ? 'Очередь · ' + next.length : 'Очередь';
     host.innerHTML = next.length
       ? next.map((track, position) => trackRow(track, position, 'queue')).join('')
-      : '<p class="home-queue-empty">' + (queue.length ? 'Это последний трек в очереди.' : 'Очередь пуста.') + '</p>';
+      : '<p class="home-queue-empty">' + (queue.length ? 'Это последний трек в очереди.' : 'Очередь пуста — включите трек или волну.') + '</p>';
   }
 
   function toggleHomeQueue(open) {

@@ -5416,12 +5416,12 @@ body.cover-circle :is(.track-cover, .row-cover, .catalog-cover, .chart-cover,
   margin: 0;
 }
 
-/* Шторка очереди */
+/* Очередь снизу: шторка над нижним плеером */
 .home-queue-backdrop {
   position: fixed;
   inset: 0;
   z-index: 88;
-  background: rgba(0, 0, 0, 0.5);
+  background: rgba(0, 0, 0, 0.45);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.28s ease;
@@ -5434,18 +5434,20 @@ body.cover-circle :is(.track-cover, .row-cover, .catalog-cover, .chart-cover,
 
 .home-queue-panel {
   position: fixed;
-  top: 0;
+  left: 0;
   right: 0;
-  bottom: 0;
+  bottom: 88px;
   z-index: 89;
-  width: min(420px, 92vw);
+  max-height: min(54vh, 460px);
   display: flex;
   flex-direction: column;
   background: rgba(12, 10, 16, 0.97);
-  border-left: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: -30px 0 80px rgba(0, 0, 0, 0.45);
-  transform: translateX(102%);
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 18px 18px 0 0;
+  box-shadow: 0 -24px 60px rgba(0, 0, 0, 0.45);
+  transform: translateY(calc(100% + 12px));
   transition: transform 0.34s cubic-bezier(0.22, 0.8, 0.24, 1);
+  overflow: hidden;
 }
 
 .home-queue-panel[aria-hidden="false"] {
@@ -5456,29 +5458,31 @@ body.cover-circle :is(.track-cover, .row-cover, .catalog-cover, .chart-cover,
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 18px 18px 12px;
-  font-size: 16px;
+  gap: 12px;
+  padding: 14px 18px 10px;
+  font-size: 15px;
   font-weight: 800;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .home-queue-list {
   flex: 1;
   overflow-y: auto;
-  padding: 0 12px 18px;
+  padding: 6px 10px 12px;
 }
 
 .home-queue-empty {
   color: var(--muted);
   font-size: 13px;
-  padding: 12px 6px;
+  padding: 16px 8px;
+  text-align: center;
 }
 
 .home-queue-panel .track-row {
-  grid-template-columns: 36px minmax(0, 1fr) auto;
+  grid-template-columns: 40px minmax(0, 1.6fr) 56px auto;
 }
 
-.home-queue-panel .row-album,
-.home-queue-panel .row-time {
+.home-queue-panel .row-album {
   display: none;
 }
 
