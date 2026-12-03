@@ -355,6 +355,8 @@
     volume: '<path d="M4 10v4h3l4 3.2V6.8L7 10H4Z"/><path d="M15 9.4a3.6 3.6 0 0 1 0 5.2M17.6 6.8a7.4 7.4 0 0 1 0 10.4"/>',
     mute: '<path d="M4 10v4h3l4 3.2V6.8L7 10H4Z"/><path d="M15.5 9.5l5 5M20.5 9.5l-5 5"/>',
     speaker: '<path d="M4 10v4h3l4 3.2V6.8L7 10H4Z"/>',
+    volumeLow: '<path d="M4 10v4h3l4 3.2V6.8L7 10H4Z"/><path d="M15 9.6a3.4 3.4 0 0 1 0 4.8"/>',
+    volumeHigh: '<path d="M4 10v4h3l4 3.2V6.8L7 10H4Z"/><path d="M14.6 7.2a6.6 6.6 0 0 1 0 9.6M17.6 4.5a10.4 10.4 0 0 1 0 15"/>',
     eq: '<path d="M6 4v16M12 4v16M18 4v16"/><circle cx="6" cy="9" r="2" fill="currentColor" stroke="none"/><circle cx="12" cy="15" r="2" fill="currentColor" stroke="none"/><circle cx="18" cy="10" r="2" fill="currentColor" stroke="none"/>',
     list: '<circle cx="4.6" cy="7" r="1.3" fill="currentColor" stroke="none"/><circle cx="4.6" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="4.6" cy="17" r="1.3" fill="currentColor" stroke="none"/><path d="M8.5 7H20M8.5 12H20M8.5 17h8"/>',
     queue: '<path d="M4 6h12M4 10h12M4 14h7"/><path d="M19 7v8"/><circle cx="16.8" cy="16.5" r="2.2"/>',
@@ -1115,6 +1117,13 @@
 
   function updateVolumeLabel(value) {
     const level = Math.round(Math.min(100, Math.max(0, Number(value) || 0)));
+    // Значок динамика отражает уровень: выключено / тихо / средне / громко.
+    const iconName = level <= 0 ? 'mute' : level < 35 ? 'speaker' : level < 70 ? 'volume' : 'volumeHigh';
+    $$('.volume-wrap svg, .fs-volume svg, #mobile-volume-icon').forEach((svg) => {
+      if (!svg || svg.getAttribute('data-icon') === iconName) return;
+      svg.setAttribute('data-icon', iconName);
+      svg.innerHTML = ICON_PATHS[iconName];
+    });
     const percent = level + '%';
     ['#volume-value', '#mobile-volume-value', '#fs-volume-value'].forEach((selector) => {
       const label = $(selector);
@@ -1834,9 +1843,8 @@ function findTrack(id, listName) {
       '</div>' +
       '<div class="fs-actions">' +
       '<button type="button" class="home-icon-action' + (disliked ? ' is-active' : '') + '" id="mobile-dislike" aria-label="Не нравится" title="Не нравится">' + icon('dislike') + '</button>' +
-      '<button type="button" class="fs-text-button" id="mobile-text" aria-label="Текст песни">Текст песни</button>' +
+      '<button type="button" class="fs-text-button' + (state.homeQueueMode ? ' is-active' : '') + '" id="mobile-queue" aria-label="Очередь" title="Очередь">' + icon('queue') + '<span>Очередь</span></button>' +
       '<button type="button" class="home-icon-action' + (favourite ? ' is-active' : '') + '" id="mobile-like" aria-label="В любимое" title="В любимое">' + (favourite ? icon('heartFill') : icon('heart')) + '</button>' +
-      '<button type="button" class="home-icon-action" id="mobile-queue" aria-label="Очередь" title="Очередь">' + icon('queue') + '</button>' +
       '</div>' +
       '</div>' +
       '<aside class="mobile-lyrics-panel" id="mobile-lyrics-panel" aria-hidden="true">' +
@@ -3045,7 +3053,7 @@ function findTrack(id, listName) {
     });
     updateRangeFill($('#progress'));
 
-    audio.addEventListener('play', () => { setPlayingUi(true); syncCurrentRow(true); updateMobilePlayer(); });
+    audio.addEventListener('play', () => { state.pendingPlay = false; setPlayingUi(true); syncCurrentRow(true); updateMobilePlayer(); });
     audio.addEventListener('pause', () => {
       if (state.crossfading && !state.crossfadeSwapping && !audio.ended) revertCrossfade();
       setPlayingUi(false);
@@ -3080,7 +3088,7 @@ function findTrack(id, listName) {
         const remaining = audio.duration - audio.currentTime;
         const trim = Math.min(Number(state.settings.trimSilence) || 0, audio.duration / 4);
         const fade = Math.min(Number(state.settings.crossfade) || 0, audio.duration / 2);
-        if (fade > 0.4 && remaining <= fade + 0.25) startCrossfade();
+        if (fade >= 0.4 && remaining <= fade + 0.3) startCrossfade();
         else if (trim > 0 && remaining <= trim && state.settings.repeat !== 'one') playNext(1, 'ended');
       }
       if (state.hooks.timeupdate) state.hooks.timeupdate(viewTime * 1000);
@@ -3105,6 +3113,7 @@ function findTrack(id, listName) {
       playNext(1, 'ended');
     });
     audio.addEventListener('error', () => {
+      state.pendingPlay = false;
       if (audio.src) toast('Не удалось воспроизвести файл', true);
     });
 
@@ -3289,12 +3298,7 @@ function findTrack(id, listName) {
       const key = target.dataset.setting;
       if (!key) return;
       if (target.type === 'range') {
-        const raw = Number(target.value);
-        const value = magneticRangeValue(key, target, raw);
-        if (value !== raw) {
-          target.value = String(value);
-          markMagnet(target);
-        }
+        const value = Number(target.value);
         state.settings[key] = settingValue(key, value, target);
         const output = container.querySelector('[data-value-for="' + key + '"]');
         if (output) output.textContent = settingLabel(key, value);
