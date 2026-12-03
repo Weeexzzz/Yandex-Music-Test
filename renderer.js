@@ -630,9 +630,9 @@
     if (coverThemeMode(s.coverTheme) !== 'off' && state.coverThemeColors) Object.assign(colors, state.coverThemeColors);
     const accent = colors.accent || s.accent || '#a9a4ff';
     const accentRgb = colorToRgb(accent, '169, 164, 255');
-    const accent2 = mixHex(accent, '#ffffff', 0.35);
-    const accent3 = mixHex(accent, '#000000', 0.28);
-    const accent4 = mixHex(accent3, '#ffffff', 0.16);
+    const accent2 = colors.accent2 || mixHex(accent, '#ffffff', 0.35);
+    const accent3 = colors.accent3 || mixHex(accent, '#000000', 0.28);
+    const accent4 = colors.accent4 || mixHex(accent3, '#ffffff', 0.16);
     const channels = accentRgb.split(',').map((value) => Number(value) / 255);
     const luminance = 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
     const radius = Math.min(44, Math.max(8, Number(s.cornerRadius) || 28));

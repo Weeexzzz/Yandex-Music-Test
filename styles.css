@@ -2211,6 +2211,7 @@ body.text-gradient .fs-lyric-line.is-active { transform: translateX(6px); }
   --cover-rgb: 255, 255, 255;
   --cover-2-rgb: 235, 235, 235;
   --cover-3-rgb: 190, 190, 190;
+  --cover-4-rgb: 200, 200, 200;
   --contrast-ink: var(--color-text, #f5f5f5);
   --contrast-muted: rgba(var(--text-rgb), 0.66);
   --contrast-faint: rgba(var(--text-rgb), 0.44);

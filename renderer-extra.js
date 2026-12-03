@@ -292,35 +292,61 @@
     return clusters.map((cluster) => ({ rgb: cluster.rgb, share: cluster.count / total }));
   }
 
-  function pickCoverPair(clusters) {
-    if (!clusters || !clusters.length) return [[235, 235, 240], [60, 60, 70]];
-    const dominant = clusters[0];
-    let partner = null;
-    let bestScore = -1;
-    clusters.slice(1, 7).forEach((cluster) => {
-      const contrast = colorContrast(dominant.rgb, cluster.rgb);
-      const score = contrast + Math.min(0.45, cluster.share) * 6;
-      if (score > bestScore) {
-        bestScore = score;
-        partner = cluster;
+  // Четыре цвета обложки: доминирующий и три максимально отличимых от него.
+  function pickCoverColors(clusters) {
+    const fallback = [[235, 235, 240], [120, 90, 180], [60, 120, 140], [190, 120, 90]];
+    if (!clusters || !clusters.length) return fallback;
+    const distance = (a, b) => {
+      const dr = a[0] - b[0];
+      const dg = a[1] - b[1];
+      const db = a[2] - b[2];
+      return Math.sqrt(0.3 * dr * dr + 0.59 * dg * dg + 0.11 * db * db);
+    };
+    const chosen = [clusters[0].rgb.slice()];
+    const pool = clusters.slice(1, 14).map((cluster) => ({ rgb: cluster.rgb.slice(), share: cluster.share }));
+
+    while (chosen.length < 4) {
+      let best = null;
+      let bestScore = -1;
+      for (const cluster of pool) {
+        if (chosen.some((color) => distance(color, cluster.rgb) < 22)) continue;
+        const minDistance = Math.min(...chosen.map((color) => distance(color, cluster.rgb)));
+        const score = minDistance + Math.min(0.5, cluster.share) * 8;
+        if (score > bestScore) {
+          bestScore = score;
+          best = cluster;
+        }
       }
-    });
-    if (!partner) {
-      const { hue, saturation, lightness } = rgbToHsl(dominant.rgb);
-      partner = {
-        rgb: hslToRgb(hue + 0.5, Math.min(0.9, Math.max(0.35, saturation)), lightness > 0.5 ? 0.28 : 0.74),
-        share: 0,
-      };
+      if (!best) break;
+      chosen.push(best.rgb);
+      pool.splice(pool.indexOf(best), 1);
     }
-    return [dominant.rgb, partner.rgb];
+
+    // Если на обложке меньше четырёх различимых цветов — досоздаём оттенки.
+    const { hue, saturation, lightness } = rgbToHsl(chosen[0]);
+    let step = 1;
+    while (chosen.length < 4) {
+      const nextHue = (hue + 0.16 * step) % 1;
+      const nextLight = lightness > 0.55 ? 0.34 : 0.72;
+      chosen.push(hslToRgb(nextHue, Math.min(0.88, Math.max(0.42, saturation)), nextLight));
+      step += 1;
+    }
+    return chosen;
   }
 
-  function setCoverColors(dominant, partner, third, mode) {
+  // Роли четырёх цветов обложки:
+  // 1) accent    — главный акцент: play, прогресс, активные элементы;
+  // 2) accent-2  — градиенты кнопок, активный пункт, сайдбар;
+  // 3) accent-3  — свечение обоев, подложки обложек, тени;
+  // 4) accent-4  — дополнительные блики и градиенты в постерах.
+  function setCoverColors(colors, mode) {
     const root = document.documentElement;
     const light = mode === 'light';
-    const main = Array.isArray(dominant) ? dominant : colorToRgb(dominant);
-    const second = Array.isArray(partner) ? partner : colorToRgb(partner);
-    const extra = Array.isArray(third) ? third : colorToRgb(third);
+    const palette = (Array.isArray(colors) ? colors : [colors]).map((color) => (Array.isArray(color) ? color : colorToRgb(color)));
+    const main = palette[0];
+    const second = palette[1] || main;
+    const third = palette[2] || second;
+    const fourth = palette[3] || third;
 
     const background = light ? tuneColor(main, 0.94, 0.42) : tuneColor(main, 0.055, 0.55);
     const backgroundAlt = light ? tuneColor(second, 0.87, 0.46) : tuneColor(second, 0.10, 0.55);
@@ -330,6 +356,8 @@
 
     const accent = vividAccent(main, background, light);
     const accent2 = vividAccent(second, background, light);
+    const accent3 = vividAccent(third, background, light);
+    const accent4 = vividAccent(fourth, background, light);
     const accentInk = readableTextFor(accent);
     const textRgb = readableTextFor(background);
     const text = 'rgb(' + textRgb.join(', ') + ')';
@@ -338,6 +366,8 @@
 
     const accentRgb = accent.join(', ');
     const accent2Rgb = accent2.join(', ');
+    const accent3Rgb = accent3.join(', ');
+    const accent4Rgb = accent4.join(', ');
     state.coverThemeColors = {
       text,
       textMuted: 'rgb(' + textMutedRgb.join(', ') + ')',
@@ -351,15 +381,19 @@
       sidebarButtonHover: 'rgba(' + accent2Rgb + ', ' + (light ? '0.16' : '0.14') + ')',
       sidebarButtonActive: 'rgb(' + accentRgb + ')',
       accent: 'rgb(' + accentRgb + ')',
+      accent2: 'rgb(' + accent2Rgb + ')',
+      accent3: 'rgb(' + accent3Rgb + ')',
+      accent4: 'rgb(' + accent4Rgb + ')',
       player: 'rgba(' + player.join(', ') + ', ' + (light ? '0.97' : '0.9') + ')',
       playerText: text,
-      lyricsBg: 'rgba(' + extra.join(', ') + ', ' + (light ? '0.12' : '0.10') + ')',
+      lyricsBg: 'rgba(' + third.join(', ') + ', ' + (light ? '0.12' : '0.10') + ')',
       lyricsText: 'rgba(' + textRgb.join(', ') + ', 0.42)',
       lyricsActive: 'rgb(' + accentRgb + ')',
     };
     root.style.setProperty('--cover-rgb', accentRgb);
     root.style.setProperty('--cover-2-rgb', accent2Rgb);
-    root.style.setProperty('--cover-3-rgb', extra.join(', '));
+    root.style.setProperty('--cover-3-rgb', accent3Rgb);
+    root.style.setProperty('--cover-4-rgb', accent4Rgb);
     root.style.setProperty('--cover-ink', 'rgb(' + accentInk.join(', ') + ')');
     paletteAppearanceGuard = true;
     try { app.applyAppearance(); } finally { paletteAppearanceGuard = false; }
@@ -380,6 +414,7 @@
       root.style.removeProperty('--cover-rgb');
       root.style.removeProperty('--cover-2-rgb');
       root.style.removeProperty('--cover-3-rgb');
+      root.style.removeProperty('--cover-4-rgb');
       app.applyAppearance();
       return;
     }
@@ -387,7 +422,8 @@
       const accent = colorToRgb(derived.accent || derived.average);
       const average = colorToRgb(derived.average || derived.accent);
       const third = colorToRgb(derived.waveText || derived.miniPlayer || derived.accent);
-      setCoverColors(accent, average, third, mode);
+      const fourth = colorToRgb(derived.miniPlayer || derived.waveText || derived.average || derived.accent);
+      setCoverColors([accent, average, third, fourth], mode);
     }
     if (!cover || (cover === lastPaletteCover && !hasDerived && state.coverThemeColors)) return;
     const token = ++paletteToken;
@@ -397,9 +433,7 @@
       if (!result || !result.ok || token !== paletteToken) return;
       const clusters = await extractPalette(result.dataUrl);
       if (token !== paletteToken) return;
-      const [main, second] = pickCoverPair(clusters);
-      const third = clusters[2] ? clusters[2].rgb : second;
-      setCoverColors(main, second, third, mode);
+      setCoverColors(pickCoverColors(clusters), mode);
     } catch (_) {}
   }
 
