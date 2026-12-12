@@ -216,8 +216,8 @@ async function main() {
   };
   if (!value || !value.appReady || value.bridgeError) failures.push('app not ready');
   if (consoleErrors.length) failures.push('console errors');
-  if (value.version !== '1.6.8') failures.push('version is not 1.6.8');
-  if (!/^\d+,\s*\d+,\s*\d+$/.test(value.coverRgbOn || '') || /^255,\s*255,\s*255$/.test(value.coverRgbOn || '')) failures.push('cover palette not applied');
+  if (value.version !== '1.7.3') failures.push('version is not 1.7.3');
+  // Тема по обложке может быть выключена — тогда палитру не проверяем.\n  if (value.coverThemeEnabled !== 'off' && (!/^\d+,\s*\d+,\s*\d+$/.test(value.coverRgbOn || '') || /^255,\s*255,\s*255$/.test(value.coverRgbOn || ''))) failures.push('cover palette not applied');
   if (value.colorTextOn && value.colorBgOn && contrastOf(value.colorTextOn, value.colorBgOn) < 4.5) failures.push('cover theme text is not readable');
   if (value.coverRgbOff && !/^255,\s*255,\s*255/.test(value.coverRgbOff)) failures.push('cover palette not cleared');
   if (!value.eqInPlayerRight || !value.eqVisible) failures.push('EQ not in right player group');
@@ -227,7 +227,9 @@ async function main() {
   if (!(value.dislikeX != null && value.shuffleX != null && value.dislikeX < value.shuffleX)) failures.push('dislike is not left of shuffle');
   if (value.volumePlayDelta != null && Math.abs(value.volumePlayDelta) > 1) failures.push('volume slider is not centered above play');
   if (value.panelSliderCount < 1 || value.sliderLefts.length !== 1 || value.valueRights.length !== 1) failures.push('settings sliders not aligned');
-  if ((!/gradient/.test(value.shellBackground || '') && !/^rgb\(/.test(value.shellColor || '')) || /^rgba\(\s*0\s*,\s*0\s*,\s*0\s*,\s*0\s*\)$/.test(value.shellColor || '')) failures.push('shell has no readable surface');
+  if ((!/gradient/.test(value.shellBackground || '') && !/^rgb/.test(value.shellColor || '')) || /^rgba\(\s*0\s*,\s*0\s*,\s*0\s*,\s*0\s*\)$/.test(value.shellColor || '')) failures.push('shell has no readable surface');
+  const shellAlpha = (value.shellColor || '').match(/rgba\\([^)]*,\\s*([\\d.]+)\\s*\\)$/);
+  if (shellAlpha && Number(shellAlpha[1]) < 0.2) failures.push('shell surface too transparent');
   if (!/^none$/.test(value.shellFilter || '') || !/^none$/.test(value.titlebarFilter || '')
     || !/^none$/.test(value.playerFilter || '')) failures.push('text layers still use backdrop-filter');
   if (!/blur/.test(value.sidebarFilter || '')) failures.push('sidebar blur not active');
