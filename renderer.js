@@ -129,7 +129,7 @@
       startupAnimation: true,
       startupSound: true,
       glassOpacity: 0.9,
-      glassBlur: 24,
+      glassBlur: 12,
       sidebarBlur: 24,
       glassTint: '#0d0d0d',
       accent: '#ffffff',
@@ -1517,50 +1517,82 @@ audioNext.playbackRate = audio.playbackRate;
           state.crossfadeTimer = null;
         }
 
-        const position = audioNext.currentTime;
         const url = audioNext.src;
         let swapped = false;
 
-        // Основной элемент загружается и запускается, пока audioNext ещё звучит.
-        // Пауза и сброс audioNext происходят только после успешного play().
+        // Готовим основной элемент, но НЕ трогаем audioNext: он продолжает
+        // звучать, пока новый источник не готов. Позицию снимаем прямо перед
+        // свопом — иначе трек откатывается на время загрузки и слышен стык.
         state.crossfadeSwapping = true;
-        setOutputVolume(0);
         audio.src = url;
         audio.load();
 
-        const finish = () => {
+        const swap = () => {
           if (swapped || !state.crossfading || request !== playRequest) return;
-          if (!audio.duration || !Number.isFinite(audio.duration)) return;
+          if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
+          if (audio.readyState < 3) return;
           swapped = true;
 
-          if (position > 0) {
-            audio.currentTime = Math.min(position, Math.max(0, audio.duration - 0.25));
-          }
+          // Позицию снимаем прямо перед свопом: входящий всё это время
+          // продолжает играть, поэтому она совпадает с реально слышимым
+          // местом. Иначе трек откатывается назад и стык слышно.
+          const position = Number.isFinite(audioNext.currentTime) ? audioNext.currentTime : 0;
+          const target = Math.min(Math.max(0, position), Math.max(0, audio.duration - 0.1));
+
+          // Гасим входящий и в том же тике ставим основной на ту же точку.
+          // Никакого повтора: звук продолжается с последнего слышимого места.
+          audioNext.pause();
+          setNextOutputVolume(0);
+          try {
+            audio.currentTime = target;
+          } catch (_) {}
+          setOutputVolume(from);
 
           audio.play().then(() => {
-            audioNext.pause();
             audioNext.removeAttribute('src');
-            setNextOutputVolume(0);
             state.audioNextReadyId = null;
-            setOutputVolume(from);
-
             state.crossfading = false;
             state.crossfadeFrom = null;
             state.crossfadeSwapping = false;
             preloadNextTrack();
           }).catch(() => {
+            // Основной элемент не стартовал — не теряем трек: продолжаем
+            // играть его во втором элементе.
             state.crossfadeSwapping = false;
+            setOutputVolume(0);
             setNextOutputVolume(from);
             audioNext.play().catch(() => {});
-            abort();
+            state.crossfading = false;
+            state.crossfadeFrom = null;
+            state.current = incoming;
+            state.queueIndex = index;
+            updatePlayer(incoming);
+            syncCurrentRow(true);
+            savePlayback();
+            preloadNextTrack();
           });
         };
 
-        if (audio.readyState >= 1 && Number.isFinite(audio.duration)) finish();
+        const onReady = () => {
+          if (audio.readyState >= 3 && Number.isFinite(audio.duration)) {
+            audio.removeEventListener('canplay', onReady);
+            audio.removeEventListener('canplaythrough', onReady);
+            audio.removeEventListener('loadeddata', onReady);
+            swap();
+          }
+        };
+
+        if (audio.readyState >= 3 && Number.isFinite(audio.duration)) swap();
         else {
-          audio.addEventListener('canplay', finish, { once: true });
-          audio.addEventListener('loadedmetadata', finish, { once: true });
-          setTimeout(() => { if (state.crossfading && !swapped) abort(); }, 4000);
+          audio.addEventListener('canplay', onReady);
+          audio.addEventListener('canplaythrough', onReady);
+          audio.addEventListener('loadeddata', onReady);
+          setTimeout(() => {
+            audio.removeEventListener('canplay', onReady);
+            audio.removeEventListener('canplaythrough', onReady);
+            audio.removeEventListener('loadeddata', onReady);
+            if (state.crossfading && !swapped) abort();
+          }, 4000);
         }
       }, 60);
     };
@@ -2010,7 +2042,7 @@ function findTrack(id, listName) {
         '<div class="wallpaper-preview" id="wallpaper-preview" style="' + wallpaperStyle + '"><span>' + (s.wallpaperPath ? escapeHtml(s.wallpaperPath.split(/[\\/]/).pop()) : 'Стандартный градиент') + '</span></div>' +
         '<div class="action-row"><button type="button" class="small-button" data-action="pick-wallpaper">Выбрать</button><button type="button" class="small-button danger" data-action="clear-wallpaper">Убрать</button></div>' +
         textSlider('Прозрачность', 'glassOpacity', 0, 100, Math.round((1 - Math.min(1, Math.max(0, s.glassOpacity == null || !Number.isFinite(Number(s.glassOpacity)) ? 0.9 : Number(s.glassOpacity)))) * 100), '%') +
-        textSlider('Размытие', 'glassBlur', 0, 48, Math.min(48, Math.max(0, s.glassBlur == null || !Number.isFinite(Number(s.glassBlur)) ? 24 : Number(s.glassBlur))), 'px') +
+        textSlider('Размытие', 'glassBlur', 0, 48, Math.min(48, Math.max(0, s.glassBlur == null || !Number.isFinite(Number(s.glassBlur)) ? 12 : Number(s.glassBlur))), 'px') +
         textSlider('Размытие сайдбара', 'sidebarBlur', 0, 48, Number(s.sidebarBlur == null ? 24 : s.sidebarBlur) || 0, 'px') +
         textSlider('Насыщенность обоев', 'wallpaperSaturate', 40, 240, Number(s.wallpaperSaturate == null ? 118 : s.wallpaperSaturate) || 118, '%')) +
 
@@ -3253,7 +3285,7 @@ function findTrack(id, listName) {
       wallpaperScale: 100, wallpaperScaleX: 100, wallpaperScaleY: 100,
       wallpaperPositionX: 50, wallpaperPositionY: 50,
       wallpaperBlur: 0, wallpaperOpacity: 100, wallpaperDim: 38, wallpaperSaturate: 118,
-      glassOpacity: 10, glassBlur: 24,
+      glassOpacity: 10, glassBlur: 12,
       speed: 100, crossfade: 0, trimSilence: 0, sleepMinutes: 0,
     };
 
@@ -3503,13 +3535,15 @@ function findTrack(id, listName) {
     const length = Math.hypot(dx, dy) || 1;
     // Прыжок по дуге: квадратичная кривая из центра к логотипу в сайдбаре.
     // Контрольная точка вынесена в сторону и вверх, чтобы котик «подлетал».
-    const arc = 150;
+    const arc = 190;
     const controlX = dx * 0.5 + (-dy / length) * arc;
     const controlY = dy * 0.5 + (dx / length) * arc;
     const pointAt = (t) => [
       2 * (1 - t) * t * controlX + t * t * dx,
       2 * (1 - t) * t * controlY + t * t * dy,
     ];
+    const targetScale = rect.width / sourceSize;
+    const scaleAt = (t) => 1 + (targetScale - 1) * t;
     const [m1x, m1y] = pointAt(0.29);
     const [m2x, m2y] = pointAt(0.5);
     const [m3x, m3y] = pointAt(0.79);
@@ -3521,7 +3555,10 @@ function findTrack(id, listName) {
     splash.style.setProperty('--fly-m2y', m2y.toFixed(1) + 'px');
     splash.style.setProperty('--fly-m3x', m3x.toFixed(1) + 'px');
     splash.style.setProperty('--fly-m3y', m3y.toFixed(1) + 'px');
-    splash.style.setProperty('--fly-scale', (rect.width / sourceSize).toFixed(4));
+    splash.style.setProperty('--fly-s1', scaleAt(0.29).toFixed(4));
+    splash.style.setProperty('--fly-s2', scaleAt(0.5).toFixed(4));
+    splash.style.setProperty('--fly-s3', scaleAt(0.79).toFixed(4));
+    splash.style.setProperty('--fly-scale', targetScale.toFixed(4));
     splash.style.setProperty('--fly-size', rect.width + 'px');
     startupGeom.cx = Math.round(rect.left + rect.width / 2);
     startupGeom.cy = Math.round(rect.top + rect.height / 2);

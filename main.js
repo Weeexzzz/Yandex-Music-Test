@@ -71,6 +71,7 @@ const DEFAULT_SETTINGS = {
   wallpaperRepeat: false,
   wallpaperBlur: 0,
   wallpaperOpacity: 100,
+  wallpaperSaturate: 118,
   startupAnimation: true,
   startupSound: true,
   glassOpacity: 0.9,
@@ -278,13 +279,43 @@ function getSettings() {
   return result;
 }
 
+const NUMERIC_SETTING_RANGES = {
+  crossfade: [0, 12],
+  trimSilence: [0, 15],
+  volume: [0, 100],
+  speed: [0.25, 3],
+  uiScale: [80, 150],
+  cornerRadius: [8, 44],
+  glassOpacity: [0, 1],
+  glassBlur: [0, 48],
+  sidebarBlur: [0, 48],
+  wallpaperDim: [0, 90],
+  wallpaperOpacity: [0, 100],
+  wallpaperBlur: [0, 40],
+  wallpaperSaturate: [40, 240],
+  wallpaperScale: [20, 400],
+  wallpaperScaleX: [20, 400],
+  wallpaperScaleY: [20, 400],
+  wallpaperPositionX: [0, 100],
+  wallpaperPositionY: [0, 100],
+  textFontSize: [70, 160],
+  textWeight: [300, 900],
+  textLetterSpacing: [-2, 8],
+  textLineHeight: [80, 180],
+  textShadow: [0, 24],
+  textGlow: [0, 40],
+  textGradientAngle: [0, 360],
+  sleepMinutes: [0, 180],
+};
+
 function normalizeSettingsNumbers(settings) {
-  ['crossfade', 'trimSilence', 'volume', 'speed', 'uiScale', 'cornerRadius',
-   'glassOpacity', 'glassBlur', 'sidebarBlur', 'wallpaperDim', 'wallpaperOpacity',
-   'wallpaperBlur', 'wallpaperSaturate', 'sleepMinutes'].forEach((key) => {
+  Object.keys(NUMERIC_SETTING_RANGES).forEach((key) => {
     if (!(key in settings)) return;
+    const range = NUMERIC_SETTING_RANGES[key];
     const value = Number(settings[key]);
-    if (Number.isFinite(value)) settings[key] = value;
+    const fallback = Number(DEFAULT_SETTINGS[key]);
+    const base = Number.isFinite(value) ? value : (Number.isFinite(fallback) ? fallback : range[0]);
+    settings[key] = Math.min(range[1], Math.max(range[0], base));
   });
   return settings;
 }
@@ -1327,7 +1358,7 @@ function createWindow() {
     frame: false,
     transparent: false,
     backgroundColor: '#050505',
-    roundedCorners: true,
+    roundedCorners: false,
     hasShadow: true,
     title: APP_NAME,
     icon: LOGO_PATH,

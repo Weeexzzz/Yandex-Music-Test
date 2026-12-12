@@ -4331,12 +4331,33 @@ body.cover-rounded .fs-cover { border-radius: 10px !important; }
   20% {
     opacity: 1; filter: none;
     transform: translate(-50%, -50%) scale(1);
-    animation-timing-function: cubic-bezier(.3, .05, .2, 1);
+    animation-timing-function: linear;
   }
-  /* Ровный полёт по прямой к логотипу в сайдбаре. */
+  /* Полёт по дуге: точки квадратичной кривой считает renderer.js
+     (--fly-m1/m2/m3), поэтому кот подлетает, а не едет по прямой. */
+  35% {
+    opacity: 1; filter: none;
+    transform: translate(calc(-50% + var(--fly-m1x, 0px)), calc(-50% + var(--fly-m1y, 0px)))
+      scale(var(--fly-s1, .7)) rotate(-7deg);
+    animation-timing-function: linear;
+  }
+  46% {
+    opacity: 1; filter: none;
+    transform: translate(calc(-50% + var(--fly-m2x, 0px)), calc(-50% + var(--fly-m2y, 0px)))
+      scale(var(--fly-s2, .55)) rotate(-3deg);
+    animation-timing-function: linear;
+  }
+  61% {
+    opacity: 1; filter: none;
+    transform: translate(calc(-50% + var(--fly-m3x, 0px)), calc(-50% + var(--fly-m3y, 0px)))
+      scale(var(--fly-s3, .38)) rotate(4deg);
+    animation-timing-function: cubic-bezier(.3, .1, .2, 1);
+  }
+  /* Приземление в логотип сайдбара. */
   72% {
     opacity: 1;
-    transform: translate(calc(-50% + var(--fly-dx, 0px)), calc(-50% + var(--fly-dy, 0px))) scale(var(--fly-scale, .257));
+    transform: translate(calc(-50% + var(--fly-dx, 0px)), calc(-50% + var(--fly-dy, 0px)))
+      scale(var(--fly-scale, .257)) rotate(0deg);
     animation-timing-function: cubic-bezier(.2, .8, .3, 1);
   }
   /* Плюх: сплющивание о место посадки. */
@@ -5841,15 +5862,15 @@ body {
 #wallpaper {
   /* Только цвет прозрачный: картинка обоев должна оставаться видимой. */
   background-color: transparent !important;
-  /* Скругление как у оболочки: фон не выглядывает в углах окна. */
-  clip-path: inset(0 round 16px);
+  /* Окно прямоугольное — обои не обрезаем по углам. */
+  clip-path: none;
 }
 
 .app-shell,
 body.no-glass-blur .app-shell {
   width: 100vw;
   height: 100vh;
-  border-radius: 16px !important;
+  border-radius: 0 !important;
   overflow: hidden;
   transform: none;
   transform-origin: top left;
