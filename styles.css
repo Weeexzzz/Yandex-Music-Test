@@ -7774,3 +7774,38 @@ body.cover-heart :is(.track-cover, .row-cover, .catalog-cover, .chart-cover, .pl
   border-color: rgba(var(--accent-rgb), 0.36) !important;
   color: var(--ink) !important;
 }
+
+/* ================================================================== */
+/* v1.8.9 — отступы .action-row и независимое размытие сайдбара       */
+/* ================================================================== */
+
+.panel > .action-row {
+  margin-top: 14px;
+  margin-bottom: 14px;
+}
+.panel > .action-row:last-child {
+  margin-bottom: 0;
+}
+.setting-row .action-row {
+  margin: 0 !important;
+}
+
+/* Независимое размытие сайдбара (var(--sidebar-blur)) работает во всех
+   темах и даже когда общее «Размытие» панелей стоит на 0px. */
+body:not(.low-spec) .sidebar,
+html[data-ui-theme="liquid-glass"] body:not(.low-spec) .sidebar,
+html[data-ui-theme="glass-md3e"] body:not(.low-spec) .sidebar,
+html[data-ui-theme="md3e"] body:not(.low-spec) .sidebar {
+  -webkit-backdrop-filter: blur(var(--sidebar-blur, 24px)) saturate(155%) !important;
+  backdrop-filter: blur(var(--sidebar-blur, 24px)) saturate(155%) !important;
+}
+/* Чтобы размытие сайдбара было видно и в MD3E при выбранных обоях. */
+html[data-ui-theme="md3e"] body:not(.low-spec) .sidebar {
+  background: var(--material-chrome, rgba(29, 27, 32, 0.72));
+}
+/* В стеклянных темах ползунок «Размытие» управляет --glass-blur. */
+html[data-ui-theme="liquid-glass"] body:not(.low-spec) :is(.panel, .panel-wide, .hero, .modal, .sound-modal, .account-modal, .settings-index, .player),
+html[data-ui-theme="glass-md3e"] body:not(.low-spec) :is(.panel, .panel-wide, .hero, .modal, .sound-modal, .account-modal, .settings-index, .player) {
+  -webkit-backdrop-filter: blur(var(--glass-blur, 18px)) saturate(180%);
+  backdrop-filter: blur(var(--glass-blur, 18px)) saturate(180%);
+}
