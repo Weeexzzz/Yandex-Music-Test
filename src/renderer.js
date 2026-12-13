@@ -91,6 +91,58 @@
         lyricsText: 'rgba(43, 33, 48, 0.45)', lyricsActive: '#a06a92',
       },
     },
+    'liquid-glass': {
+      label: 'Apple Liquid Glass (Тёмная)',
+      style: 'liquid-glass',
+      colors: {
+        text: '#f5f7fa', textMuted: '#9ea8b8', background: '#090b10', backgroundAlt: '#111622',
+        surface: 'rgba(28, 34, 48, 0.44)', surfaceAlt: 'rgba(36, 44, 62, 0.68)',
+        border: 'rgba(255, 255, 255, 0.16)', sidebar: 'rgba(24, 30, 42, 0.42)',
+        sidebarButton: 'transparent', sidebarButtonHover: 'rgba(255, 255, 255, 0.11)',
+        sidebarButtonActive: '#4ea8ff', accent: '#4ea8ff', player: 'rgba(20, 25, 36, 0.72)',
+        playerText: '#f5f7fa', lyricsBg: 'rgba(78, 168, 255, 0.08)',
+        lyricsText: 'rgba(245, 247, 250, 0.42)', lyricsActive: '#4ea8ff',
+      },
+    },
+    'liquid-glass-light': {
+      label: 'Apple Liquid Glass (Светлая)',
+      style: 'liquid-glass',
+      colors: {
+        text: '#1c1c1e', textMuted: '#636366', background: '#eef2f7', backgroundAlt: '#dfe6f0',
+        surface: 'rgba(255, 255, 255, 0.64)', surfaceAlt: 'rgba(255, 255, 255, 0.86)',
+        border: 'rgba(0, 0, 0, 0.09)', sidebar: 'rgba(255, 255, 255, 0.52)',
+        sidebarButton: 'transparent', sidebarButtonHover: 'rgba(0, 0, 0, 0.06)',
+        sidebarButtonActive: '#007aff', accent: '#007aff', player: 'rgba(255, 255, 255, 0.78)',
+        playerText: '#1c1c1e', lyricsBg: 'rgba(0, 122, 255, 0.07)',
+        lyricsText: 'rgba(28, 28, 30, 0.45)', lyricsActive: '#007aff',
+      },
+    },
+    'md3e-dark': {
+      label: 'MD3E (Тёмная)',
+      style: 'md3e',
+      colors: {
+        text: '#e6e0e9', textMuted: '#cac4d0', background: '#141218', backgroundAlt: '#1d1b20',
+        surface: '#211f26', surfaceAlt: '#2b2930',
+        border: 'rgba(202, 196, 208, 0.18)', sidebar: '#1d1b20',
+        sidebarButton: 'transparent', sidebarButtonHover: 'rgba(208, 188, 255, 0.12)',
+        sidebarButtonActive: '#d0bcff', accent: '#d0bcff', player: '#211f26',
+        playerText: '#e6e0e9', lyricsBg: '#2b2930',
+        lyricsText: 'rgba(230, 224, 233, 0.48)', lyricsActive: '#d0bcff',
+      },
+    },
+    md3e: {
+      label: 'MD3E (Светлая)',
+      style: 'md3e',
+      colors: {
+        text: '#1d1b20', textMuted: '#49454f', background: '#fef7ff', backgroundAlt: '#f7f2fa',
+        surface: '#f3edf7', surfaceAlt: '#ece6f0',
+        border: 'rgba(121, 116, 126, 0.24)', sidebar: '#f7f2fa',
+        sidebarButton: 'transparent', sidebarButtonHover: 'rgba(103, 80, 164, 0.10)',
+        sidebarButtonActive: '#6750a4', accent: '#6750a4', player: '#ece6f0',
+        playerText: '#1d1b20', lyricsBg: '#f3edf7',
+        lyricsText: 'rgba(29, 27, 32, 0.45)', lyricsActive: '#6750a4',
+      },
+    },
   };
 
   const SETTINGS_CATEGORIES = [
@@ -129,13 +181,15 @@
       startupAnimation: true,
       startupSound: true,
       glassOpacity: 0.9,
-      glassBlur: 24,
+      glassBlur: 12,
       sidebarBlur: 24,
       glassTint: '#0d0d0d',
       accent: '#ffffff',
       theme: 'dark',
       themeMode: 'custom',
       themePreset: 'mono',
+      uiTheme: 'classic',
+      onboardingDone: false,
       themePresets: {},
       themeColors: Object.assign({}, DEFAULT_THEME_COLORS),
       coverTheme: 'off',
@@ -144,7 +198,6 @@
       uiScale: 100,
       listDensity: 'comfortable',
       coverShape: 'rounded',
-      cornerRadius: 28,
       showCovers: true,
       wallpaperDim: 38,
       textColor: '',
@@ -168,12 +221,8 @@
       actionPlacement: 'controls',
       actionOrder: 'dislike-first',
       appleMaterialsMigrationDone: false,
-      visualizerMode: 'bars',
       settingsCategory: 'all',
       playerLayout: { cover: true, title: true, artist: true, progress: true, controls: true, volume: true, like: true, dislike: true, shuffle: true, repeat: true, eq: true },
-      miniLayout: { cover: true, title: true, artist: true, controls: true, progress: true },
-      miniPlayerEnabled: false,
-      miniPlayerAlwaysOnTop: true,
       equalizerEnabled: false,
       equalizerPreset: 'flat',
       equalizerBands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
@@ -249,8 +298,7 @@
     audioNextReadyId: null,
     crossfading: false,
     crossfadeTimer: null,
-    crossfadeFrom: null,
-    crossfadeSwapping: false,
+    crossfadeOut: null,
     pendingPlay: false,
     seekingProgress: false,
     seekingInput: null,
@@ -274,8 +322,63 @@
     hooks: {},
   };
 
-  const audio = $('#audio');
-  const audioNext = $('#audio-next');
+  /* Два аудио-элемента работают как «деки» диджейского пульта.
+     Кроссфейд больше не перекладывает трек обратно в основной элемент
+     (это и давало слышимый стык и повторы): после перехода деки просто
+     меняются ролями. `audio` — всегда активная дека, `audioNext` — запасная.
+     Слушатели событий вешаются на обе деки, но срабатывают только для
+     той, что сейчас активна. */
+  const audioEls = [$('#audio'), $('#audio-next')];
+  const deck = { active: 0, levels: [1, 0] };
+  const activeDeckEl = () => audioEls[deck.active];
+  const standbyDeckEl = () => audioEls[1 - deck.active];
+
+  function makeDeckFacade(resolve) {
+    const wrappers = new Map();
+    const facade = {
+      get element() { return resolve(); },
+      play() { return resolve().play(); },
+      pause() { return resolve().pause(); },
+      load() { return resolve().load(); },
+      removeAttribute(name) { return resolve().removeAttribute(name); },
+      setAttribute(name, value) { return resolve().setAttribute(name, value); },
+      getAttribute(name) { return resolve().getAttribute(name); },
+      addEventListener(type, fn, options) {
+        if (typeof fn !== 'function') return;
+        let byType = wrappers.get(type);
+        if (!byType) { byType = new Map(); wrappers.set(type, byType); }
+        if (byType.has(fn)) return;
+        const once = Boolean(options && typeof options === 'object' && options.once);
+        const wrapper = (event) => {
+          if (event.target !== resolve()) return;
+          if (once) facade.removeEventListener(type, fn);
+          fn.call(facade, event);
+        };
+        byType.set(fn, wrapper);
+        audioEls.forEach((el) => el.addEventListener(type, wrapper));
+      },
+      removeEventListener(type, fn) {
+        const byType = wrappers.get(type);
+        const wrapper = byType && byType.get(fn);
+        if (!wrapper) return;
+        byType.delete(fn);
+        audioEls.forEach((el) => el.removeEventListener(type, wrapper));
+      },
+    };
+    ['currentTime', 'duration', 'paused', 'ended', 'src', 'currentSrc', 'volume', 'muted',
+      'playbackRate', 'readyState', 'networkState', 'preload', 'buffered', 'seeking', 'error']
+      .forEach((prop) => {
+        Object.defineProperty(facade, prop, {
+          enumerable: true,
+          get() { return resolve()[prop]; },
+          set(value) { try { resolve()[prop] = value; } catch (_) {} },
+        });
+      });
+    return facade;
+  }
+
+  const audio = makeDeckFacade(activeDeckEl);
+  const audioNext = makeDeckFacade(standbyDeckEl);
   const view = $('#view');
   const searchInput = $('#search-input');
   let decodeEffectRaf = 0;
@@ -355,6 +458,8 @@
     volume: '<path d="M4 10v4h3l4 3.2V6.8L7 10H4Z"/><path d="M15 9.4a3.6 3.6 0 0 1 0 5.2M17.6 6.8a7.4 7.4 0 0 1 0 10.4"/>',
     mute: '<path d="M4 10v4h3l4 3.2V6.8L7 10H4Z"/><path d="M15.5 9.5l5 5M20.5 9.5l-5 5"/>',
     speaker: '<path d="M4 10v4h3l4 3.2V6.8L7 10H4Z"/>',
+    volumeLow: '<path d="M4 10v4h3l4 3.2V6.8L7 10H4Z"/><path d="M15 9.6a3.4 3.4 0 0 1 0 4.8"/>',
+    volumeHigh: '<path d="M4 10v4h3l4 3.2V6.8L7 10H4Z"/><path d="M14.6 7.2a6.6 6.6 0 0 1 0 9.6M17.6 4.5a10.4 10.4 0 0 1 0 15"/>',
     eq: '<path d="M6 4v16M12 4v16M18 4v16"/><circle cx="6" cy="9" r="2" fill="currentColor" stroke="none"/><circle cx="12" cy="15" r="2" fill="currentColor" stroke="none"/><circle cx="18" cy="10" r="2" fill="currentColor" stroke="none"/>',
     list: '<circle cx="4.6" cy="7" r="1.3" fill="currentColor" stroke="none"/><circle cx="4.6" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="4.6" cy="17" r="1.3" fill="currentColor" stroke="none"/><path d="M8.5 7H20M8.5 12H20M8.5 17h8"/>',
     queue: '<path d="M4 6h12M4 10h12M4 14h7"/><path d="M19 7v8"/><circle cx="16.8" cy="16.5" r="2.2"/>',
@@ -380,6 +485,20 @@
     thumbsDown: '<path d="M8 13.4V4h6.9a2 2 0 0 1 2 1.7l1.1 6a2 2 0 0 1-2 2.3h-3.2l.9 4.1a1.8 1.8 0 0 1-1.7 2l-4-6.7Z" fill="currentColor" stroke="none"/><rect x="4.1" y="4" width="3" height="9.4" rx="1.4" fill="currentColor" stroke="none"/>',
   };
 
+  // Значок громкости: три волны, число волн зависит от уровня,
+  // каждая волна прорисовывается плавно при изменении громкости.
+  function volumeIcon(level) {
+    const value = Math.min(100, Math.max(0, Math.round(Number(level) || 0)));
+    const waves = value <= 0 ? 0 : value < 35 ? 1 : value < 70 ? 2 : 3;
+    const wavePaths = ['M15 9.4a3.6 3.6 0 0 1 0 5.2', 'M17.6 6.8a7.4 7.4 0 0 1 0 10.4', 'M19.6 4.6a11 11 0 0 1 0 14.8'];
+    const body = value <= 0
+      ? '<path d="M4 10v4h3l4 3.2V6.8L7 10H4Z"/><path d="M15.5 9.5l5 5M20.5 9.5l-5 5"/>'
+      : '<path d="M4 10v4h3l4 3.2V6.8L7 10H4Z"/>' +
+        wavePaths.map((d, index) =>
+          '<path class="volume-wave' + (index < waves ? ' is-on' : '') + '" style="--wave-i:' + index + '" d="' + d + '"/>').join('');
+    return '<svg class="volume-icon" data-icon="' + (value <= 0 ? 'mute' : 'wave' + waves) + '" viewBox="0 0 24 24" fill="none" ' +
+      'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + body + '</svg>';
+  }
   function icon(name) {
     return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
       (ICON_PATHS[name] || ICON_PATHS.note) + '</svg>';
@@ -635,7 +754,6 @@
     const accent4 = colors.accent4 || mixHex(accent3, '#ffffff', 0.16);
     const channels = accentRgb.split(',').map((value) => Number(value) / 255);
     const luminance = 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
-    const radius = Math.min(44, Math.max(8, Number(s.cornerRadius) || 28));
 
     root.style.setProperty('--glass-opacity', String(opacity));
     root.style.setProperty('--glass-blur', blur + 'px');
@@ -742,12 +860,9 @@
       : 'none');
     document.body.classList.toggle('text-gradient', !!s.textGradient);
 
-    root.style.setProperty('--r-xl', radius + 'px');
-    root.style.setProperty('--r-lg', Math.round(radius * 0.78) + 'px');
-    root.style.setProperty('--r-md', Math.round(radius * 0.58) + 'px');
-    root.style.setProperty('--r-sm', Math.round(radius * 0.42) + 'px');
-
     root.setAttribute('data-theme', mode);
+    root.setAttribute('data-surface-tone', lightMaterial ? 'light' : 'dark');
+    root.setAttribute('data-ui-theme', ['liquid-glass', 'md3e'].includes(s.uiTheme) ? s.uiTheme : 'classic');
     document.body.classList.toggle('no-animations', s.animations === false);
     document.body.classList.toggle('thin-scrollbars', !!s.thinScrollbars);
     document.body.classList.toggle('no-glass-blur', blur === 0);
@@ -802,7 +917,11 @@
     root.style.setProperty('--wallpaper-dim', String(dim / 100));
 
     paintRanges(document);
-    if (state.hooks.appearance) state.hooks.appearance(s);
+    // Защита от рекурсии: хук палитры обложки сам вызывает applyAppearance.
+    if (state.hooks.appearance && !state.appearanceHookBusy) {
+      state.appearanceHookBusy = true;
+      try { state.hooks.appearance(s); } finally { state.appearanceHookBusy = false; }
+    }
   }
 
   function allThemePresets() {
@@ -817,6 +936,7 @@
     state.settings.themePreset = id;
     state.settings.themeColors = colors;
     state.settings.accent = colors.accent;
+    state.settings.uiTheme = preset.style === 'liquid-glass' || preset.style === 'md3e' ? preset.style : 'classic';
     state.settings.coverTheme = 'off';
     applyAppearance();
     scheduleSettingsSave();
@@ -1115,6 +1235,12 @@
 
   function updateVolumeLabel(value) {
     const level = Math.round(Math.min(100, Math.max(0, Number(value) || 0)));
+    // Значок динамика отражает уровень: выключено / тихо / средне / громко.
+    const signature = level <= 0 ? 'mute' : 'wave' + (level < 35 ? 1 : level < 70 ? 2 : 3);
+    $$('.volume-wrap svg, .fs-volume svg, #mobile-volume-icon').forEach((svg) => {
+      if (!svg || svg.getAttribute('data-icon') === signature) return;
+      svg.outerHTML = volumeIcon(level);
+    });
     const percent = level + '%';
     ['#volume-value', '#mobile-volume-value', '#fs-volume-value'].forEach((selector) => {
       const label = $(selector);
@@ -1129,57 +1255,96 @@
     });
   }
 
+  /* Громкость = мастер (ползунок пользователя) × уровень деки (огибающая
+     кроссфейда). С Web Audio графом уровни дек — это GainNode и плавные
+     AudioParam-кривые, которые не зависят от троттлинга таймеров. */
+  function applyFallbackDeckVolumes() {
+    if (state.hooks.setDeckLevel) return;
+    const master = currentVolume();
+    audioEls.forEach((el, index) => {
+      el.volume = Math.min(1, Math.max(0, master * deck.levels[index]));
+    });
+  }
+
+  function setDeckLevel(index, value) {
+    deck.levels[index] = Math.min(1, Math.max(0, Number(value) || 0));
+    if (state.hooks.setDeckLevel) state.hooks.setDeckLevel(index, deck.levels[index]);
+    else applyFallbackDeckVolumes();
+  }
+
   function setOutputVolume(value) {
     const volume = Math.min(1, Math.max(0, Number(value) || 0));
     if (state.hooks.setGraphVolume) {
-      audio.volume = 1;
+      audioEls.forEach((el) => { el.volume = 1; });
       state.hooks.setGraphVolume(volume);
     } else {
-      audio.volume = volume;
+      applyFallbackDeckVolumes();
     }
   }
 
-  function setNextOutputVolume(value) {
-    audioNext.volume = Math.min(1, Math.max(0, Number(value) || 0));
+  // Совместимость со старыми вызовами: громкость обеих дек задаёт мастер.
+  function setNextOutputVolume() {}
+
+  let fallbackFadeFrame = 0;
+  function fadeDecks(outIndex, inIndex, seconds) {
+    if (state.hooks.fadeDecks) {
+      deck.levels[outIndex] = 0;
+      deck.levels[inIndex] = 1;
+      state.hooks.fadeDecks(outIndex, inIndex, seconds);
+      return;
+    }
+    cancelAnimationFrame(fallbackFadeFrame);
+    const start = performance.now();
+    const step = (now) => {
+      const progress = Math.min(1, (now - start) / (seconds * 1000));
+      deck.levels[outIndex] = Math.cos(progress * 0.5 * Math.PI);
+      deck.levels[inIndex] = Math.sin(progress * 0.5 * Math.PI);
+      applyFallbackDeckVolumes();
+      if (progress < 1) fallbackFadeFrame = requestAnimationFrame(step);
+    };
+    fallbackFadeFrame = requestAnimationFrame(step);
   }
 
-  function cancelCrossfade() {
+  function resetStandbyDeck() {
+    const el = standbyDeckEl();
+    try { el.pause(); } catch (_) {}
+    el.removeAttribute('src');
+    try { el.load(); } catch (_) {}
+    state.audioNextReadyId = null;
+  }
+
+  // Завершает переход: уходящая дека останавливается, активная — на 100%.
+  function finishCrossfade() {
     if (state.crossfadeTimer) {
-      clearInterval(state.crossfadeTimer);
+      clearTimeout(state.crossfadeTimer);
       state.crossfadeTimer = null;
     }
+    cancelAnimationFrame(fallbackFadeFrame);
     const wasFading = state.crossfading;
     state.crossfading = false;
-    state.crossfadeSwapping = false;
-    audioNext.pause();
-    audioNext.removeAttribute('src');
-    state.audioNextReadyId = null;
-    if (wasFading) {
-      setOutputVolume(currentVolume());
-      setNextOutputVolume(0);
-    }
+    state.crossfadeOut = null;
+    resetStandbyDeck();
+    setDeckLevel(deck.active, 1);
+    setDeckLevel(1 - deck.active, 0);
+    if (wasFading) preloadNextTrack();
   }
 
-  function revertCrossfade() {
-    const info = state.crossfadeFrom;
-    state.crossfadeFrom = null;
-    const wasCrossfading = state.crossfading;
-    cancelCrossfade();
-    if (!wasCrossfading || !info) return;
-    state.current = info.track;
-    state.queueIndex = info.index;
-    updatePlayer(info.track);
-    syncCurrentRow(false);
-    updateMobilePlayer();
-    savePlayback();
+  // Любой ручной переход (клик по треку, «назад», пауза до начала
+  // перехода) просто обрывает кроссфейд — без отката и без повторов.
+  function cancelCrossfade() {
+    if (!state.crossfading && !state.crossfadeTimer) {
+      setDeckLevel(deck.active, 1);
+      return;
+    }
+    state.crossfadeRequest = 0;
+    finishCrossfade();
   }
 
   function applyAudioSettings() {
     const speed = Number(state.settings.speed);
-    audio.playbackRate = Number.isFinite(speed) && speed > 0 ? Math.min(3, Math.max(0.25, speed)) : 1;
-audioNext.playbackRate = audio.playbackRate;
+    const rate = Number.isFinite(speed) && speed > 0 ? Math.min(3, Math.max(0.25, speed)) : 1;
+    audioEls.forEach((el) => { el.playbackRate = rate; });
     setOutputVolume(currentVolume());
-    if (!state.crossfading) setNextOutputVolume(currentVolume());
   }
 
   function applyEqualizerSettings() {
@@ -1387,13 +1552,42 @@ audioNext.playbackRate = audio.playbackRate;
     }
   }
 
+  // «Моя волна» по конкретному треку или исполнителю.
+  async function startSeedWave(type, id) {
+    const seed = String(id || '');
+    if (!seed) return;
+    toast(type === 'artist' ? 'Собираю волну по исполнителю…' : 'Собираю волну по треку…');
+    let result = null;
+    try { result = await api.getWaveSeed({ type, id: seed, limit: 30 }); } catch (_) {}
+    const tracks = result && result.ok && Array.isArray(result.tracks) ? result.tracks : [];
+    if (!tracks.length) { toast('Не удалось собрать волну', true); return; }
+    state.myWave = tracks.slice();
+    state.waveVisible = Math.min(state.myWave.length, Math.max(5, state.waveVisible || 5));
+    setQueue(tracks[0], state.myWave);
+    if (state.view !== 'home') switchView('home'); else renderHome();
+    await playTrack(tracks[0], state.myWave, { silent: true });
+    toast(type === 'artist' ? 'Волна по исполнителю включена' : 'Волна по треку включена');
+  }
   function nextTrackIndex(direction, reason) {
     const length = state.queue.length;
     if (!length) return -1;
     const repeat = state.settings.repeat || 'off';
     if (reason === 'ended' && repeat === 'one') return state.queueIndex;
-    if (reason === 'ended' && repeat === 'off' && state.queueIndex === length - 1) return -1;
-    return (state.queueIndex + direction + length) % length;
+    if (reason === 'ended' && repeat === 'off' && state.queueIndex >= length - 1) return -1;
+    const step = direction >= 0 ? 1 : -1;
+    let idx = (state.queueIndex + step + length) % length;
+    // Защита от дубликата подряд: если в очереди случайно два одинаковых трека подряд,
+    // перескакиваем дальше, чтобы одна и та же песня не играла дважды.
+    if (reason === 'ended' && repeat !== 'one' && length > 1 && state.current) {
+      let guard = 0;
+      while (guard < length - 1 && state.queue[idx] && String(state.queue[idx].id) === String(state.current.id)) {
+        const nextIdx = (idx + step + length) % length;
+        if (repeat === 'off' && nextIdx <= idx) return -1;
+        idx = nextIdx;
+        guard += 1;
+      }
+    }
+    return idx;
   }
 
   function playNext(direction, reason) {
@@ -1415,131 +1609,137 @@ audioNext.playbackRate = audio.playbackRate;
     syncCurrentRow(false);
     const track = state.queue[index];
     if (state.hooks.beforeNext) state.hooks.beforeNext(track, reason);
-    playTrack(track, state.queue, { keepOrder: true, silent: reason === 'crossfade' || reason === 'together' });
+    playTrack(track, state.queue, { keepOrder: true, force: true, silent: reason === 'crossfade' || reason === 'together' });
+  }
+
+  function togglePlayPause() {
+    if (state.hooks.resumeAudioContext) state.hooks.resumeAudioContext();
+    if (!state.current) {
+      if (state.myWave && state.myWave.length) playTrack(state.myWave[0], state.myWave);
+      return;
+    }
+    if (audio.ended) audio.currentTime = 0;
+    if (audio.paused) {
+      audio.play().catch((error) => toast((error && error.message) || 'Не удалось воспроизвести трек', true));
+      notifyTrack(true);
+    } else {
+      audio.pause();
+      notifyTrack(false);
+    }
+    updateMobilePlayer();
+  }
+
+  function toggleShuffleMode() {
+    const enabled = !state.settings.shuffle;
+    if (enabled && state.queue.length > 1) {
+      const current = state.current;
+      const rest = state.queue.filter((track) => String(track.id) !== String(current && current.id));
+      for (let i = rest.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const temp = rest[i]; rest[i] = rest[j]; rest[j] = temp;
+      }
+      state.queue = current ? [current].concat(rest) : rest;
+      state.queueIndex = 0;
+    } else if (!enabled) {
+      const current = state.current;
+      const original = state.queueSource.length ? state.queueSource.slice() : state.queue.slice();
+      const index = original.findIndex((track) => String(track.id) === String(current && current.id));
+      state.queue = original;
+      state.queueIndex = index >= 0 ? index : 0;
+    }
+    state.settings.shuffle = enabled;
+    updatePlaybackButtons();
+    updateMobilePlayer();
+    scheduleSettingsSave();
+    preloadNextTrack().catch(() => {});
+  }
+
+  function cycleRepeatMode() {
+    const modes = ['off', 'all', 'one'];
+    const index = modes.indexOf(state.settings.repeat || 'off');
+    state.settings.repeat = modes[(index + 1) % modes.length];
+    updatePlaybackButtons();
+    updateMobilePlayer();
+    scheduleSettingsSave();
   }
 
   function startCrossfade() {
     if (state.crossfading || state.pendingPlay || !audio.duration || audio.paused) return;
     if (state.settings.repeat === 'one') return;
-    const duration = Math.min(Number(state.settings.crossfade) || 0, audio.duration / 2, audio.duration - audio.currentTime);
-    if (duration <= 0 || duration <= 0.4) return;
+    const remaining = audio.duration - audio.currentTime;
+    const duration = Math.min(Number(state.settings.crossfade) || 0, audio.duration / 2, remaining);
+    if (duration <= 0.4) return;
     const index = nextTrackIndex(1, 'ended');
     if (index < 0) return;
     const incoming = state.queue[index];
     if (!incoming) return;
-    // Кроссфейд «сам в себя» (очередь из одного трека, повтор всех или дубликат
-    // подряд) звучит как наложение двух копий — в этом случае просто ждём ended.
+    // Кроссфейд «сам в себя» звучит как наложение двух копий — просто ждём ended.
     if (state.current && String(incoming.id) === String(state.current.id)) return;
-    const request = playRequest;
-    const from = currentVolume();
-    state.crossfading = true;
-    state.crossfadeFrom = { track: state.current, index: state.queueIndex };
 
-    const abort = () => {
-      if (state.crossfadeTimer) {
-        clearInterval(state.crossfadeTimer);
-        state.crossfadeTimer = null;
-      }
-      const wasSwapping = state.crossfadeSwapping;
-      const previous = state.crossfadeFrom && state.crossfadeFrom.track;
-      revertCrossfade();
-      applyAudioSettings();
-      // Если своп уже начался, в основном элементе лежит URL следующего трека.
-      // Запускать его нельзя — перезапускаем текущий трек заново.
-      if (wasSwapping && previous) {
-        playTrack(previous, state.queue, { keepOrder: true, silent: true, force: true });
-      } else if (state.current && audio.paused) {
-        audio.play().catch(() => {});
-      }
+    const request = playRequest;
+    const outIndex = deck.active;
+    const inIndex = 1 - deck.active;
+    const standbyEl = audioEls[inIndex];
+    const outgoingEl = audioEls[outIndex];
+    state.crossfading = true;
+    state.crossfadeOut = outIndex;
+
+    const abortBeforeSwitch = () => {
+      if (!state.crossfading) return;
+      state.crossfading = false;
+      state.crossfadeOut = null;
+      resetStandbyDeck();
+      setDeckLevel(outIndex, 1);
+      setDeckLevel(inIndex, 0);
     };
 
     const beginFade = () => {
-      if (!state.crossfading || request !== playRequest) { abort(); return; }
+      if (!state.crossfading || request !== playRequest) { abortBeforeSwitch(); return; }
+      const remNow = Number.isFinite(outgoingEl.duration) ? Math.max(0.35, outgoingEl.duration - outgoingEl.currentTime) : duration;
+      const fadeSec = Math.min(duration, remNow);
+
+      // Переключаем активную деку сразу: входящий трек играет в своей деке без
+      // перекладывания src и без перемотки — никакого стыка и повтора.
+      deck.active = inIndex;
       state.queueIndex = index;
       state.current = incoming;
+      state.history = [incoming].concat((state.history || []).filter((item) => item && String(item.id) !== String(incoming.id))).slice(0, 60);
       updatePlayer(incoming);
       syncCurrentRow(true);
+      updateMobilePlayer();
       notifyTrack(true);
       savePlayback();
-      const start = performance.now();
-      state.crossfadeTimer = setInterval(() => {
-        if (!state.crossfading || request !== playRequest) { abort(); return; }
-        const progress = Math.min(1, (performance.now() - start) / (duration * 1000));
-        const fadeOut = Math.cos(progress * 0.5 * Math.PI);
-        const fadeIn = Math.sin(progress * 0.5 * Math.PI);
-        setOutputVolume(from * fadeOut);
-        setNextOutputVolume(from * fadeIn);
-        if (progress < 1) return;
-        if (state.crossfadeTimer) {
-          clearInterval(state.crossfadeTimer);
-          state.crossfadeTimer = null;
-        }
 
-        const position = audioNext.currentTime;
-        const url = audioNext.src;
-        let swapped = false;
-
-        // Основной элемент загружается и запускается, пока audioNext ещё звучит.
-        // Пауза и сброс audioNext происходят только после успешного play().
-        state.crossfadeSwapping = true;
-        setOutputVolume(0);
-        audio.src = url;
-        audio.load();
-
-        const finish = () => {
-          if (swapped || !state.crossfading || request !== playRequest) return;
-          if (!audio.duration || !Number.isFinite(audio.duration)) return;
-          swapped = true;
-
-          if (position > 0) {
-            audio.currentTime = Math.min(position, Math.max(0, audio.duration - 0.25));
-          }
-
-          audio.play().then(() => {
-            audioNext.pause();
-            audioNext.removeAttribute('src');
-            setNextOutputVolume(0);
-            state.audioNextReadyId = null;
-            setOutputVolume(from);
-
-            state.crossfading = false;
-            state.crossfadeFrom = null;
-            state.crossfadeSwapping = false;
-            preloadNextTrack();
-          }).catch(() => {
-            state.crossfadeSwapping = false;
-            setNextOutputVolume(from);
-            audioNext.play().catch(() => {});
-            abort();
-          });
-        };
-
-        if (audio.readyState >= 1 && Number.isFinite(audio.duration)) finish();
-        else {
-          audio.addEventListener('canplay', finish, { once: true });
-          audio.addEventListener('loadedmetadata', finish, { once: true });
-          setTimeout(() => { if (state.crossfading && !swapped) abort(); }, 4000);
-        }
-      }, 60);
+      fadeDecks(outIndex, inIndex, fadeSec);
+      state.crossfadeTimer = setTimeout(() => {
+        if (request !== playRequest) return;
+        finishCrossfade();
+      }, Math.round(fadeSec * 1000) + 120);
     };
 
-    const playIncoming = (source) => {
-      if (!state.crossfading || request !== playRequest) return;
-      audioNext.src = source;
-      audioNext.currentTime = 0;
-      setNextOutputVolume(0);
+    const startStandby = (source) => {
+      if (!state.crossfading || request !== playRequest) { abortBeforeSwitch(); return; }
+      if (standbyEl.src !== source) {
+        standbyEl.src = source;
+        standbyEl.preload = 'auto';
+        standbyEl.load();
+      }
+      standbyEl.currentTime = 0;
+      standbyEl.playbackRate = outgoingEl.playbackRate || 1;
+      setDeckLevel(inIndex, 0);
       state.audioNextReadyId = String(incoming.id);
-      audioNext.play().then(beginFade).catch(abort);
+      standbyEl.play().then(beginFade).catch(abortBeforeSwitch);
     };
 
-    if (state.audioNextReadyId === String(incoming.id) && audioNext.src) {
-      audioNext.currentTime = 0;
-      setNextOutputVolume(0);
-      audioNext.play().then(beginFade).catch(abort);
+    if (state.audioNextReadyId === String(incoming.id) && standbyEl.src) {
+      standbyEl.currentTime = 0;
+      standbyEl.playbackRate = outgoingEl.playbackRate || 1;
+      setDeckLevel(inIndex, 0);
+      standbyEl.play().then(beginFade).catch(abortBeforeSwitch);
       return;
     }
 
-    resolveAudioSource(incoming).then(playIncoming).catch(abort);
+    resolveAudioSource(incoming).then(startStandby).catch(abortBeforeSwitch);
   }
 
   async function downloadTrack(track) {
@@ -1646,7 +1846,16 @@ audioNext.playbackRate = audio.playbackRate;
   }
 
   function artistLink(track) {
-    const id = track && (track.artistId || (track.artistsIds && track.artistsIds[0]));
+    const names = Array.isArray(track && track.artists) ? track.artists : [];
+    const ids = Array.isArray(track && track.artistsIds) ? track.artistsIds : [];
+    if (names.length > 1) {
+      return names.map((name, index) => {
+        const artistId = ids[index] || (index === 0 ? track.artistId : '');
+        if (!artistId) return '<span class="artist-link is-plain">' + escapeHtml(name) + '</span>';
+        return '<button type="button" class="artist-link" data-action="open-artist" data-id="' + escapeAttr(artistId) + '">' + escapeHtml(name) + '</button>';
+      }).join('<span class="artist-sep">, </span>');
+    }
+    const id = track && (track.artistId || (ids && ids[0]));
     const name = track && track.artist;
     if (!id) return '<span class="row-artist">' + escapeHtml(name) + '</span>';
     return '<button type="button" class="artist-link" data-action="open-artist" data-id="' + escapeAttr(id) + '">' + escapeHtml(name) + '</button>';
@@ -1683,6 +1892,7 @@ audioNext.playbackRate = audio.playbackRate;
       '<div class="row-album">' + escapeHtml(track.album || '—') + '</div>' +
       '<div class="row-time">' + formatTime(track.duration) + '</div>' +
       '<div class="row-actions">' +
+      (listName === 'likes' ? '<button type="button" class="icon-button" data-action="wave-track" data-track-id="' + escapeAttr(track.id) + '" data-list="likes" aria-label="Моя волна по треку" title="Моя волна">' + icon('together') + '</button>' : '') +
       (waveRow ? '' :
         '<button type="button" class="icon-button' + (favorite ? ' is-active' : '') + '" data-action="like" data-track-id="' + escapeAttr(track.id) + '" data-list="' + escapeAttr(listName || 'wave') + '" aria-label="В любимое">' + (favorite ? icon('heartFill') : icon('heart')) + '</button>' +
         '<button type="button" class="icon-button" data-action="download" data-track-id="' + escapeAttr(track.id) + '" data-list="' + escapeAttr(listName || 'wave') + '" aria-label="Скачать">' + icon('download') + '</button>') +
@@ -1736,7 +1946,7 @@ function findTrack(id, listName) {
     const remaining = tracks.length - visible.length;
     view.innerHTML = '<div class="wave-page">' +
       '<div class="section-head"><div><div class="eyebrow">Персонально для вас</div><h1 class="page-title">Главное</h1><p class="page-subtitle">' +
-      (state.loadingHome ? 'Подбираю треки…' : tracks.length + ' треков · ' + (state.guest ? 'гостевой режим, превью треков' : 'рекомендации и вся ваша музыка')) + '</p></div>' +
+      (state.loadingHome ? 'Подбираю треки…' : (state.guest ? 'гостевой режим, превью треков' : 'рекомендации и вся ваша музыка')) + '</p></div>' +
       '</div>' +
       renderPlayerBlock(tracks[0]) +
       (tracks.length || state.current ?
@@ -1811,7 +2021,7 @@ function findTrack(id, listName) {
       '<div class="mobile-player fs-stage home-stage">' +
       '<div class="fs-cover" id="mobile-cover" style="' + coverStyleText + '"></div>' +
       '<div class="fs-trackinfo">' +
-      '<div class="fs-eyebrow">Сейчас играет</div>' +
+      '<div class="fs-eyebrow">' + escapeHtml(trackSourceLabel() ? 'Играет ' + trackSourceLabel() : 'Сейчас играет') + '</div>' +
       '<div class="fs-title" id="mobile-title">' + escapeHtml(current.title) + '</div>' +
       '<div class="fs-artist" id="mobile-artist">' + (current.artistId ? '<button type="button" class="artist-link" data-action="open-artist" data-id="' + escapeAttr(current.artistId) + '">' + escapeHtml(current.artist) + '</button>' : escapeHtml(current.artist)) + '</div>' +
       '</div>' +
@@ -1821,7 +2031,7 @@ function findTrack(id, listName) {
       '<span id="mobile-time-total">' + formatTime(liveDuration * 1000) + '</span>' +
       '</div>' +
       '<div class="fs-volume">' +
-      '<svg id="mobile-volume-icon" data-icon="speaker" viewBox="0 0 24 24"></svg>' +
+      volumeIcon(volume) +
       '<input id="mobile-volume" type="range" min="0" max="100" value="' + volume + '" aria-label="Громкость">' +
       '<span class="volume-value" id="mobile-volume-value">' + volume + '%</span>' +
       '</div>' +
@@ -1834,9 +2044,8 @@ function findTrack(id, listName) {
       '</div>' +
       '<div class="fs-actions">' +
       '<button type="button" class="home-icon-action' + (disliked ? ' is-active' : '') + '" id="mobile-dislike" aria-label="Не нравится" title="Не нравится">' + icon('dislike') + '</button>' +
-      '<button type="button" class="fs-text-button" id="mobile-text" aria-label="Текст песни">Текст песни</button>' +
-      '<button type="button" class="home-icon-action' + (favourite ? ' is-active' : '') + '" id="mobile-like" aria-label="В любимое" title="В любимое">' + (favourite ? icon('heartFill') : icon('heart')) + '</button>' +
-      '<button type="button" class="home-icon-action" id="mobile-queue" aria-label="Очередь" title="Очередь">' + icon('queue') + '</button>' +
+      '<button type="button" class="fs-text-button' + (state.homeQueueMode ? ' is-active' : '') + '" id="mobile-queue" aria-label="Очередь" title="Очередь">' + icon('queue') + '<span>Очередь</span></button>' +
+      '<button type="button" class="home-icon-action' + (favourite ? ' is-active' : '') + '" id="mobile-like" aria-label="В любимое" title="В любимое">' + icon('heartFill') + '</button>' +
       '</div>' +
       '</div>' +
       '<aside class="mobile-lyrics-panel" id="mobile-lyrics-panel" aria-hidden="true">' +
@@ -1959,7 +2168,7 @@ function findTrack(id, listName) {
         '<div class="wallpaper-preview" id="wallpaper-preview" style="' + wallpaperStyle + '"><span>' + (s.wallpaperPath ? escapeHtml(s.wallpaperPath.split(/[\\/]/).pop()) : 'Стандартный градиент') + '</span></div>' +
         '<div class="action-row"><button type="button" class="small-button" data-action="pick-wallpaper">Выбрать</button><button type="button" class="small-button danger" data-action="clear-wallpaper">Убрать</button></div>' +
         textSlider('Прозрачность', 'glassOpacity', 0, 100, Math.round((1 - Math.min(1, Math.max(0, s.glassOpacity == null || !Number.isFinite(Number(s.glassOpacity)) ? 0.9 : Number(s.glassOpacity)))) * 100), '%') +
-        textSlider('Размытие', 'glassBlur', 0, 48, Math.min(48, Math.max(0, s.glassBlur == null || !Number.isFinite(Number(s.glassBlur)) ? 24 : Number(s.glassBlur))), 'px') +
+        textSlider('Размытие', 'glassBlur', 0, 48, Math.min(48, Math.max(0, s.glassBlur == null || !Number.isFinite(Number(s.glassBlur)) ? 12 : Number(s.glassBlur))), 'px') +
         textSlider('Размытие сайдбара', 'sidebarBlur', 0, 48, Number(s.sidebarBlur == null ? 24 : s.sidebarBlur) || 0, 'px') +
         textSlider('Насыщенность обоев', 'wallpaperSaturate', 40, 240, Number(s.wallpaperSaturate == null ? 118 : s.wallpaperSaturate) || 118, '%')) +
 
@@ -2134,16 +2343,28 @@ function findTrack(id, listName) {
       const result = await api.getWaveMore();
       if (result.ok && result.tracks.length) {
         const known = new Set(state.myWave.map((track) => String(track.id)));
+        const knownQueue = new Set(state.queue.map((track) => String(track.id)));
+        const currentId = String(state.current && state.current.id || '');
+        const isWaveQueue = state.myWave.some((track) => String(track.id) === currentId);
         let added = 0;
         for (const track of result.tracks) {
-          if (!known.has(String(track.id))) {
-            known.add(String(track.id));
-            state.myWave.push(track);
-            added += 1;
+          const id = String(track && track.id);
+          if (!id || known.has(id)) continue;
+          known.add(id);
+          state.myWave.push(track);
+          if (isWaveQueue && !knownQueue.has(id)) {
+            knownQueue.add(id);
+            state.queue.push(track);
+            state.queueSource.push(track);
           }
+          added += 1;
         }
-        if (added) toast('Волна продолжена: +' + added + ' треков');
-        else toast('Новые треки не найдены — попробуйте ещё раз');
+        if (added) {
+          toast('Волна продолжена: +' + added + ' треков');
+          if (isWaveQueue) preloadNextTrack().catch(() => {});
+        } else {
+          toast('Новые треки не найдены — попробуйте ещё раз');
+        }
       } else if (result.error) {
         toast(result.error, true);
       }
@@ -2495,7 +2716,12 @@ function findTrack(id, listName) {
     if (action === 'likes') { switchView('likes'); return; }
     if (action === 'show-more-wave') { state.waveVisible += 100; if (state.view === 'home' && $('#home-track-list')) updateHomeList(); else renderHome(); return; }
     if (action === 'show-more-likes') { state.likesVisible += 100; renderLikes(); return; }
-    if (action === 'refresh-wave') { loadHome(); return; }
+    if (action === 'wave-track') {
+      const id = element && element.dataset.trackId;
+      const track = id ? findTrack(id, element.dataset.list || 'likes') : null;
+      startSeedWave('track', (track && track.id) || id);
+      return;
+    }    if (action === 'refresh-wave') { loadHome(); return; }
     if (action === 'more-wave') { loadMoreWave(); return; }
     if (action === 'queue-remove') {
       const id = element && element.dataset.trackId;
@@ -2800,14 +3026,7 @@ function findTrack(id, listName) {
       if (!el) return;
       const id = el.id;
       if (id === 'mobile-play') {
-        if (state.current) {
-          if (state.hooks.resumeAudioContext) state.hooks.resumeAudioContext();
-          if (audio.paused) { audio.play().catch(() => {}); notifyTrack(true); }
-          else { audio.pause(); notifyTrack(false); }
-          updateMobilePlayer();
-        } else if (state.myWave.length) {
-          playTrack(state.myWave[0], state.myWave);
-        }
+        togglePlayPause();
       } else if (id === 'mobile-next') {
         playNext(1); updateMobilePlayer();
       } else if (id === 'mobile-prev') {
@@ -2817,16 +3036,10 @@ function findTrack(id, listName) {
       } else if (id === 'mobile-dislike') {
         if (state.current) { toggleDislike(state.current); updateMobilePlayer(); }
       } else if (id === 'mobile-repeat') {
-        const modes = ['off', 'all', 'one'];
-        state.settings.repeat = modes[(modes.indexOf(state.settings.repeat || 'off') + 1) % modes.length];
-        updatePlaybackButtons(); scheduleSettingsSave(); updateMobilePlayer();
+        cycleRepeatMode();
         closeMobileLyrics();
       } else if (id === 'mobile-shuffle') {
-        const enabled = !state.settings.shuffle;
-        state.settings.shuffle = enabled;
-        updatePlaybackButtons();
-        scheduleSettingsSave();
-        updateMobilePlayer();
+        toggleShuffleMode();
         closeMobileLyrics();
       } else if (id === 'mobile-queue') {
         closeMobileLyrics();
@@ -2841,10 +3054,9 @@ function findTrack(id, listName) {
       const el = event.target;
       if (el && el.id === 'mobile-progress') {
         const value = Number(el.value) || 0;
-        const target = state.crossfading && Number.isFinite(audioNext.duration) && audioNext.duration > 0 ? audioNext : audio;
-        if (Number.isFinite(target.duration) && target.duration > 0) {
-          const seconds = (target.duration * value) / 1000;
-          target.currentTime = seconds;
+        if (Number.isFinite(audio.duration) && audio.duration > 0) {
+          const seconds = (audio.duration * value) / 1000;
+          audio.currentTime = seconds;
           const label = $('#mobile-time-current');
           if (label) label.textContent = formatTime(seconds * 1000);
         }
@@ -2859,6 +3071,8 @@ function findTrack(id, listName) {
     });
     document.addEventListener('keydown', (event) => {
       if (state.view !== 'home' || !$('.mobile-player')) return;
+      const tag = event.target && event.target.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (event.target && event.target.isContentEditable)) return;
       if (event.key === 'Escape' && state.homeQueueMode) { toggleHomeQueue(false); return; }
       if (event.key === 'ArrowRight' && !event.shiftKey && !event.ctrlKey && !event.metaKey) { playNext(1); updateMobilePlayer(); }
       else if (event.key === 'ArrowLeft' && !event.shiftKey && !event.ctrlKey && !event.metaKey) { playNext(-1); updateMobilePlayer(); }
@@ -2957,14 +3171,7 @@ function findTrack(id, listName) {
     $('.win-btn[data-win="max"]').addEventListener('click', () => api.toggleMaximize());
     $('.win-btn[data-win="close"]').addEventListener('click', () => api.close());
 
-    $('#play-button').addEventListener('click', () => {
-      if (!state.current) {
-        if (state.myWave[0]) playTrack(state.myWave[0], state.myWave);
-        return;
-      }
-      if (audio.paused) audio.play().catch((error) => toast(error.message, true));
-      else audio.pause();
-    });
+    $('#play-button').addEventListener('click', togglePlayPause);
     $('#next-button').addEventListener('click', () => playNext(1));
     $('#prev-button').addEventListener('click', () => playNext(-1));
     var likeBtn = document.querySelector('[data-player-action="like"]');
@@ -2972,35 +3179,8 @@ function findTrack(id, listName) {
     var dislikeBtn = $('#dislike-button');
     if (dislikeBtn) dislikeBtn.addEventListener('click', () => { if (state.current) toggleDislike(state.current); });
     $('#download-current').addEventListener('click', () => downloadTrack(state.current));
-    if ($('#shuffle-button')) $('#shuffle-button').addEventListener('click', () => {
-      const enabled = !state.settings.shuffle;
-      if (enabled && state.queue.length > 1) {
-        const current = state.current;
-        const rest = state.queue.filter((track) => String(track.id) !== String(current && current.id));
-        for (let i = rest.length - 1; i > 0; i -= 1) {
-          const j = Math.floor(Math.random() * (i + 1));
-          const temp = rest[i]; rest[i] = rest[j]; rest[j] = temp;
-        }
-        state.queue = current ? [current].concat(rest) : rest;
-        state.queueIndex = current ? 0 : 0;
-      } else if (!enabled) {
-        const current = state.current;
-        const original = state.queueSource.length ? state.queueSource : state.queue;
-        const index = original.findIndex((track) => String(track.id) === String(current && current.id));
-        state.queue = original;
-        state.queueIndex = index >= 0 ? index : 0;
-      }
-      state.settings.shuffle = enabled;
-      updatePlaybackButtons();
-      scheduleSettingsSave();
-    });
-    if ($('#repeat-button')) $('#repeat-button').addEventListener('click', () => {
-      const modes = ['off', 'all', 'one'];
-      const index = modes.indexOf(state.settings.repeat || 'off');
-      state.settings.repeat = modes[(index + 1) % modes.length];
-      updatePlaybackButtons();
-      scheduleSettingsSave();
-    });
+    if ($('#shuffle-button')) $('#shuffle-button').addEventListener('click', toggleShuffleMode);
+    if ($('#repeat-button')) $('#repeat-button').addEventListener('click', cycleRepeatMode);
     var playerEqBtn = $('#player-eq');
     if (playerEqBtn) playerEqBtn.addEventListener('click', () => { if (state.hooks.openSoundModal) state.hooks.openSoundModal(); });
     if ($('#player-cover')) $('#player-cover').addEventListener('click', () => {
@@ -3036,26 +3216,24 @@ function findTrack(id, listName) {
 
     $('#progress').addEventListener('input', (event) => {
       updateRangeFill(event.target);
-      const target = state.crossfading && Number.isFinite(audioNext.duration) && audioNext.duration > 0 ? audioNext : audio;
-      if (!Number.isFinite(target.duration) || target.duration <= 0) return;
-      const seconds = (Number(event.target.value) / 1000) * target.duration;
-      target.currentTime = seconds;
+      if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
+      const seconds = (Number(event.target.value) / 1000) * audio.duration;
+      audio.currentTime = seconds;
       const label = $('#time-current');
       if (label) label.textContent = formatTime(seconds * 1000);
     });
     updateRangeFill($('#progress'));
 
-    audio.addEventListener('play', () => { setPlayingUi(true); syncCurrentRow(true); updateMobilePlayer(); });
+    audio.addEventListener('play', () => { state.pendingPlay = false; setPlayingUi(true); syncCurrentRow(true); updateMobilePlayer(); });
     audio.addEventListener('pause', () => {
-      if (state.crossfading && !state.crossfadeSwapping && !audio.ended) revertCrossfade();
+      if (state.crossfading && !audio.ended) finishCrossfade();
       setPlayingUi(false);
       syncCurrentRow(false);
       updateMobilePlayer();
     });
     audio.addEventListener('timeupdate', () => {
-      const viewing = state.crossfading && Number.isFinite(audioNext.duration) && audioNext.duration > 0 ? audioNext : audio;
-      const viewTime = viewing.currentTime;
-      const viewDuration = viewing.duration;
+      const viewTime = audio.currentTime;
+      const viewDuration = audio.duration;
       const current = $('#time-current');
       const total = $('#time-total');
       const progress = $('#progress');
@@ -3080,7 +3258,7 @@ function findTrack(id, listName) {
         const remaining = audio.duration - audio.currentTime;
         const trim = Math.min(Number(state.settings.trimSilence) || 0, audio.duration / 4);
         const fade = Math.min(Number(state.settings.crossfade) || 0, audio.duration / 2);
-        if (fade > 0.4 && remaining <= fade + 0.25) startCrossfade();
+        if (fade >= 0.4 && remaining <= fade + 0.35) startCrossfade();
         else if (trim > 0 && remaining <= trim && state.settings.repeat !== 'one') playNext(1, 'ended');
       }
       if (state.hooks.timeupdate) state.hooks.timeupdate(viewTime * 1000);
@@ -3105,6 +3283,7 @@ function findTrack(id, listName) {
       playNext(1, 'ended');
     });
     audio.addEventListener('error', () => {
+      state.pendingPlay = false;
       if (audio.src) toast('Не удалось воспроизвести файл', true);
     });
 
@@ -3138,10 +3317,31 @@ function findTrack(id, listName) {
       if (state.view === 'settings') queueSettingsSpy(true);
     });
 
+    function parseCensorWords(raw) {
+      if (Array.isArray(raw)) return raw.map((item) => String(item).trim()).filter(Boolean);
+      return String(raw || '').split(',').map((item) => item.trim()).filter(Boolean);
+    }
+
+    function parseCensorReplacements(raw) {
+      if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw;
+      const map = {};
+      String(raw || '').split(',').forEach((pair) => {
+        const idx = pair.indexOf('=');
+        if (idx <= 0) return;
+        const left = pair.slice(0, idx).trim();
+        const right = pair.slice(idx + 1).trim();
+        if (left) map[left] = right;
+      });
+      return map;
+    }
+
     function settingValue(key, value, input) {
       if (key === 'glassOpacity') return 1 - Number(value) / 100;
       if (input && input.type === 'checkbox') return Boolean(input.checked);
-      if (key === 'speed') return value / 100;
+      if (key === 'speed') return Number(value) / 100;
+      if (key === 'censorWords') return parseCensorWords(value);
+      if (key === 'censorReplacements') return parseCensorReplacements(value);
+      if (input && input.type === 'range') return Number(value);
       return value;
     }
 
@@ -3151,7 +3351,7 @@ function findTrack(id, listName) {
       if (['glassOpacity', 'uiScale', 'wallpaperDim', 'textFontSize', 'textLineHeight',
         'wallpaperPositionX', 'wallpaperPositionY', 'wallpaperScale', 'wallpaperScaleX',
         'wallpaperScaleY', 'wallpaperOpacity', 'wallpaperSaturate'].includes(key)) return value + '%';
-      if (['glassBlur', 'sidebarBlur', 'cornerRadius', 'wallpaperBlur', 'textShadow', 'textGlow'].includes(key)) return value + 'px';
+      if (['glassBlur', 'sidebarBlur', 'wallpaperBlur', 'textShadow', 'textGlow'].includes(key)) return value + 'px';
       if (key === 'textLetterSpacing') return value + 'px';
       if (key === 'textWeight') return String(value);
       if (key === 'textGradientAngle') return value + '°';
@@ -3179,7 +3379,15 @@ function findTrack(id, listName) {
           const percent = max === min ? 0 : ((Number(labelValue) - min) / (max - min)) * 100;
           control.style.setProperty('--fill', Math.max(0, Math.min(100, percent)) + '%');
         } else {
-          control.value = String(value);
+          if (control === document.activeElement && (control.tagName === 'INPUT' || control.tagName === 'TEXTAREA')) return;
+          if (key === 'censorWords') {
+            control.value = Array.isArray(value) ? value.join(', ') : String(value || '');
+          } else if (key === 'censorReplacements') {
+            const obj = value && typeof value === 'object' ? value : {};
+            control.value = Object.keys(obj).map((k) => k + '=' + obj[k]).join(', ');
+          } else {
+            control.value = String(value == null ? '' : value);
+          }
         }
         if (control.tagName === 'SELECT' && state.hooks.syncThemedSelect) state.hooks.syncThemedSelect(control);
       });
@@ -3190,13 +3398,13 @@ function findTrack(id, listName) {
 
     /* Значения по умолчанию: к ним ползунок притягивается рядом с ними. */
     const SLIDER_DEFAULTS = {
-      uiScale: 100, cornerRadius: 28, textFontSize: 100, textWeight: 600,
+      uiScale: 100, textFontSize: 100, textWeight: 600,
       textLetterSpacing: 0, textLineHeight: 100, textGradientAngle: 120,
       textShadow: 0, textGlow: 0,
       wallpaperScale: 100, wallpaperScaleX: 100, wallpaperScaleY: 100,
       wallpaperPositionX: 50, wallpaperPositionY: 50,
       wallpaperBlur: 0, wallpaperOpacity: 100, wallpaperDim: 38, wallpaperSaturate: 118,
-      glassOpacity: 10, glassBlur: 24,
+      glassOpacity: 10, glassBlur: 12,
       speed: 100, crossfade: 0, trimSilence: 0, sleepMinutes: 0,
     };
 
@@ -3244,7 +3452,7 @@ function findTrack(id, listName) {
         if (coverToggle) coverToggle.value = 'off';
         if (alphaInput) {
           const label = container.querySelector('[data-color-hex="' + colorKey + '"]');
-          if (label) label.textContent = value;
+          if (label) label.textContent = String(target.value || '').toUpperCase() + ' · ' + Math.round(alpha * 100) + '%';
         }
         applyAppearance();
         scheduleSettingsSave();
@@ -3258,7 +3466,7 @@ function findTrack(id, listName) {
           [colorKey]: hexToRgba(hex, Number(target.value) / 100),
         });
         const label = container.querySelector('[data-color-hex="' + colorKey + '"]');
-        if (label) label.textContent = state.settings.themeColors[colorKey];
+        if (label) label.textContent = String(hex).toUpperCase() + ' · ' + Math.round(Number(target.value) || 0) + '%';
         applyAppearance();
         scheduleSettingsSave();
         return;
@@ -3289,12 +3497,7 @@ function findTrack(id, listName) {
       const key = target.dataset.setting;
       if (!key) return;
       if (target.type === 'range') {
-        const raw = Number(target.value);
-        const value = magneticRangeValue(key, target, raw);
-        if (value !== raw) {
-          target.value = String(value);
-          markMagnet(target);
-        }
+        const value = Number(target.value);
         state.settings[key] = settingValue(key, value, target);
         const output = container.querySelector('[data-value-for="' + key + '"]');
         if (output) output.textContent = settingLabel(key, value);
@@ -3305,7 +3508,7 @@ function findTrack(id, listName) {
       } else if (target.type === 'color' || target.type === 'checkbox') {
         state.settings[key] = settingValue(key, target.value, target);
       } else {
-        state.settings[key] = target.value;
+        state.settings[key] = settingValue(key, target.value, target);
       }
       if (key === 'accent') {
         state.settings.themeColors = Object.assign({}, state.settings.themeColors || {}, { accent: target.value });
@@ -3315,8 +3518,12 @@ function findTrack(id, listName) {
         state.settings.themeColors = Object.assign({}, state.settings.themeColors || {}, { text: target.value });
         state.settings.coverTheme = 'off';
       }
-      if (key === 'volume') applyAudioSettings();
-      if (key === 'speed') applyAudioSettings();
+      if (key === 'volume' || key === 'speed') applyAudioSettings();
+      if (key === 'sleepMinutes') {
+        const mins = Math.max(0, Number(state.settings.sleepMinutes) || 0);
+        state.sleepUntil = mins > 0 ? Date.now() + mins * 60000 : 0;
+        checkSleepTimer();
+      }
       if (key === 'equalizerEnabled') {
         applyEqualizerSettings();
         if (state.hooks.syncEqPresetUI) state.hooks.syncEqPresetUI();
@@ -3329,19 +3536,26 @@ function findTrack(id, listName) {
 
     function settingsChangeHandler(event) {
       const target = event.target;
-      if (!target.dataset.setting) return;
-      state.settings[target.dataset.setting] = settingValue(target.dataset.setting, target.value, target);
-      syncSettingControls(target.dataset.setting, state.settings[target.dataset.setting], target.value);
-      if (target.dataset.setting === 'themePreset') applyThemePreset(target.value);
-      if (target.dataset.setting === 'equalizerPreset') {
+      const key = target.dataset.setting;
+      if (!key) return;
+      state.settings[key] = settingValue(key, target.value, target);
+      syncSettingControls(key, state.settings[key], target.value);
+      if (key === 'themePreset') applyThemePreset(target.value);
+      if (key === 'volume' || key === 'speed') applyAudioSettings();
+      if (key === 'sleepMinutes') {
+        const mins = Math.max(0, Number(state.settings.sleepMinutes) || 0);
+        state.sleepUntil = mins > 0 ? Date.now() + mins * 60000 : 0;
+        checkSleepTimer();
+      }
+      if (key === 'equalizerPreset') {
         state.settings.equalizerBands = (EQ_PRESETS[target.value] || EQ_PRESETS.flat).slice();
         syncEqualizerSliders();
         applyEqualizerSettings();
       }
-      if (target.dataset.setting === 'coverTheme' && state.hooks.coverPaletteToggle) {
+      if (key === 'coverTheme' && state.hooks.coverPaletteToggle) {
         state.hooks.coverPaletteToggle();
       }
-      if (target.dataset.setting !== 'themePreset' && target.dataset.setting !== 'equalizerPreset') {
+      if (key !== 'themePreset' && key !== 'equalizerPreset') {
         applyAppearance();
       }
       scheduleSettingsSave();
@@ -3449,18 +3663,20 @@ function findTrack(id, listName) {
     const dx = rect.left + rect.width / 2 - window.innerWidth / 2;
     const dy = rect.top + rect.height / 2 - window.innerHeight / 2;
     const length = Math.hypot(dx, dy) || 1;
-    // Прыжок по дуге: квадратичная кривая из центра к логотипу в сайдбаре.
-    // Контрольная точка вынесена в сторону и вверх, чтобы котик «подлетал».
-    const arc = 150;
+    // Прыжок по выразительной дуге: квадратичная кривая из центра к логотипу в сайдбаре.
+    // Высота дуги адаптируется под размер окна, чтобы кот красиво подлетал и быстро приземлялся.
+    const arc = Math.max(180, Math.min(300, length * 0.44));
     const controlX = dx * 0.5 + (-dy / length) * arc;
     const controlY = dy * 0.5 + (dx / length) * arc;
     const pointAt = (t) => [
       2 * (1 - t) * t * controlX + t * t * dx,
       2 * (1 - t) * t * controlY + t * t * dy,
     ];
-    const [m1x, m1y] = pointAt(0.29);
+    const targetScale = rect.width / sourceSize;
+    const scaleAt = (t) => 1 + (targetScale - 1) * t;
+    const [m1x, m1y] = pointAt(0.25);
     const [m2x, m2y] = pointAt(0.5);
-    const [m3x, m3y] = pointAt(0.79);
+    const [m3x, m3y] = pointAt(0.75);
     splash.style.setProperty('--fly-dx', dx.toFixed(1) + 'px');
     splash.style.setProperty('--fly-dy', dy.toFixed(1) + 'px');
     splash.style.setProperty('--fly-m1x', m1x.toFixed(1) + 'px');
@@ -3469,7 +3685,10 @@ function findTrack(id, listName) {
     splash.style.setProperty('--fly-m2y', m2y.toFixed(1) + 'px');
     splash.style.setProperty('--fly-m3x', m3x.toFixed(1) + 'px');
     splash.style.setProperty('--fly-m3y', m3y.toFixed(1) + 'px');
-    splash.style.setProperty('--fly-scale', (rect.width / sourceSize).toFixed(4));
+    splash.style.setProperty('--fly-s1', scaleAt(0.25).toFixed(4));
+    splash.style.setProperty('--fly-s2', scaleAt(0.5).toFixed(4));
+    splash.style.setProperty('--fly-s3', scaleAt(0.75).toFixed(4));
+    splash.style.setProperty('--fly-scale', targetScale.toFixed(4));
     splash.style.setProperty('--fly-size', rect.width + 'px');
     startupGeom.cx = Math.round(rect.left + rect.width / 2);
     startupGeom.cy = Math.round(rect.top + rect.height / 2);
@@ -3533,12 +3752,12 @@ function findTrack(id, listName) {
     }
     const animations = state.settings.startupAnimation !== false;
     const elapsed = bootStartedAt ? performance.now() - bootStartedAt : 0;
-    const wait = Math.max(animations ? 650 : 450, 1100 - elapsed);
+    const wait = Math.max(animations ? 220 : 140, 420 - elapsed);
     setTimeout(() => {
       splash.classList.add('is-playing');
       if (!animations) { hideStartupSplash(); return; }
       positionStartupLogo();
-      setTimeout(playStartupSound, 2150);
+      setTimeout(playStartupSound, 1040);
       const openX = startupGeom.cx;
       const openY = startupGeom.cy;
       const openRadius = startupGeom.radius || Math.round(Math.hypot(window.innerWidth, window.innerHeight));
@@ -3555,11 +3774,11 @@ function findTrack(id, listName) {
         document.body.appendChild(wave);
         const start = performance.now();
         const step = (now) => {
-          const k = Math.min(1, (now - start) / 560);
+          const k = Math.min(1, (now - start) / 380);
           const pHole = 1 - Math.pow(1 - k, 3);
           if (wave) {
             wave.style.transform = 'scale(' + pHole.toFixed(4) + ')';
-            wave.style.opacity = (pHole < 0.78 ? 0.9 : Math.max(0, 0.9 - (pHole - 0.78) / 0.22 * 0.9)).toFixed(3);
+            wave.style.opacity = (pHole < 0.9 ? 0.95 : Math.max(0, 0.95 - (pHole - 0.9) / 0.1 * 0.95)).toFixed(3);
           }
           if (!splash.parentNode) return;
           if (k < 1) {
@@ -3571,10 +3790,10 @@ function findTrack(id, listName) {
           splash.classList.add('is-done');
           if (wave.parentNode) wave.parentNode.removeChild(wave);
           window.removeEventListener('resize', positionStartupLogo);
-          setTimeout(() => { if (splash.parentNode) splash.parentNode.removeChild(splash); }, 450);
+          setTimeout(() => { if (splash.parentNode) splash.parentNode.removeChild(splash); }, 320);
         };
         requestAnimationFrame(step);
-      }, 2520);
+      }, 1050);
     }, wait);
   }
 
@@ -3596,6 +3815,13 @@ function findTrack(id, listName) {
       const bootstrap = await api.getBootstrap();
       state.settings = Object.assign({}, state.settings, bootstrap.settings || {});
       state.version = bootstrap.version || state.version || '1.2.1';
+      // Числа из файла настроек могут прийти строками — приводим к числу,
+      // иначе ползунки и кроссфейд ведут себя непредсказуемо после перезапуска.
+      ['crossfade', 'trimSilence', 'volume', 'speed', 'uiScale'].forEach((key) => {
+        const value = Number(state.settings[key]);
+        if (Number.isFinite(value)) state.settings[key] = value;
+      });
+      if (!['liquid-glass', 'md3e', 'classic'].includes(state.settings.uiTheme)) state.settings.uiTheme = 'classic';
       state.settings.themeColors = Object.assign({}, DEFAULT_THEME_COLORS, state.settings.themeColors || {});
       state.settings.themePresets = state.settings.themePresets && typeof state.settings.themePresets === 'object'
         ? state.settings.themePresets : {};
@@ -3640,6 +3866,7 @@ function findTrack(id, listName) {
         }, 4000);
       }
       finishStartup();
+      if (state.hooks.afterBoot) state.hooks.afterBoot();
     } catch (error) {
       toast('Ошибка запуска: ' + (error.message || error), true);
       renderHome();
@@ -3648,12 +3875,14 @@ function findTrack(id, listName) {
   }
 
   window.__volnaApp = {
-    state, api, audio, audioNext, $, $$,
+    state, api, audio, audioNext, audioEls, deck, $, $$,
     icon, escapeHtml, escapeAttr, toast, formatTime, formatBytes,
     coverStyle, emptyState, trackRow, trackCard, settingSlider,
     parseLanguageFile, applyTranslations, setCustomLanguage, isDisliked,
     applyAppearance, setWallpaper, updateAuthUI, updatePlayer, setPlayingUi,
+    startSeedWave,
     updatePlaybackButtons, applyAudioSettings, setQueue, playTrack, playNext, startCrossfade,
+    togglePlayPause, toggleShuffleMode, cycleRepeatMode, updateMobilePlayer,
     listForName, findTrack, savePlayback, restorePlayback, notifyTrack,
     renderCurrentView, renderHome, renderSearch, renderLikes, renderDownloads, renderSettings,
     switchView, setActiveNav, loadHome, loadLikes, loadMoreWave, autoAppendWaveMoreIfNeeded, refreshDownloads,

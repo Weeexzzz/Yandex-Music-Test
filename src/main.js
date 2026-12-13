@@ -71,6 +71,7 @@ const DEFAULT_SETTINGS = {
   wallpaperRepeat: false,
   wallpaperBlur: 0,
   wallpaperOpacity: 100,
+  wallpaperSaturate: 118,
   startupAnimation: true,
   startupSound: true,
   glassOpacity: 0.9,
@@ -80,6 +81,8 @@ const DEFAULT_SETTINGS = {
   accent: '#ffffff',
   themeMode: 'custom',
   themePreset: 'mono',
+  uiTheme: 'classic',
+  onboardingDone: false,
   themePresets: {},
   themeColors: {
     text: '#f5f5f5', textMuted: '#a6a6a6', background: '#050505', backgroundAlt: '#121212',
@@ -101,7 +104,6 @@ const DEFAULT_SETTINGS = {
   uiScale: 100,
   listDensity: 'comfortable',
   coverShape: 'rounded',
-  cornerRadius: 28,
   showCovers: true,
   wallpaperDim: 38,
 
@@ -131,14 +133,10 @@ const DEFAULT_SETTINGS = {
   splitMigrationDone: false,
   appleMaterialsMigrationDone: false,
   glassRangeV104Done: false,
-  visualizerMode: 'bars',
   playerLayout: {
     cover: true, title: true, artist: true, progress: true,
     controls: true, volume: true, like: true, dislike: true, shuffle: true, repeat: true,
   },
-  miniLayout: { cover: true, title: true, artist: true, controls: true, progress: true },
-  miniPlayerEnabled: false,
-  miniPlayerAlwaysOnTop: true,
 
   // Воспроизведение
   volume: 82,
@@ -230,8 +228,17 @@ function getDeviceId() {
 
 function getSettings() {
   const stored = readJson(SETTINGS_PATH, {});
+  const existingSettings = Boolean(stored && Object.keys(stored).length);
   const result = Object.assign({}, DEFAULT_SETTINGS, stored || {});
+  delete result.cornerRadius;
   result.actionOrder = 'dislike-first';
+  /* Онбординг показываем только на чистой установке. У тех, кто уже
+     пользовался приложением, окно настроек не должно всплывать после
+     обновления — просто помечаем миграцию завершённой. */
+  if (!Object.prototype.hasOwnProperty.call(stored || {}, 'onboardingDone')) {
+    result.onboardingDone = existingSettings;
+  }
+  if (!['classic', 'liquid-glass', 'md3e'].includes(result.uiTheme)) result.uiTheme = 'classic';
   if (!result.splitMigrationDone) {
     if (!stored || !stored.actionPlacement || stored.actionPlacement === 'right') result.actionPlacement = 'split';
     result.splitMigrationDone = true;
@@ -240,7 +247,6 @@ function getSettings() {
   if (!result.appleMaterialsMigrationDone) {
     if (Number(result.glassOpacity) < 0.42) result.glassOpacity = DEFAULT_SETTINGS.glassOpacity;
     if (Number(result.glassBlur) < 16) result.glassBlur = DEFAULT_SETTINGS.glassBlur;
-    if (Number(result.cornerRadius) < 20) result.cornerRadius = DEFAULT_SETTINGS.cornerRadius;
     delete result.wallpaperTheme;
     result.appleMaterialsMigrationDone = true;
     writeJson(SETTINGS_PATH, result);
@@ -274,7 +280,48 @@ function getSettings() {
   }
   if (result.coverTheme === true) result.coverTheme = 'dark';
   else if (result.coverTheme !== 'light' && result.coverTheme !== 'dark') result.coverTheme = 'off';
+  normalizeSettingsNumbers(result);
   return result;
+}
+
+const NUMERIC_SETTING_RANGES = {
+  crossfade: [0, 12],
+  trimSilence: [0, 15],
+  volume: [0, 100],
+  speed: [0.25, 3],
+  uiScale: [80, 150],
+  glassOpacity: [0, 1],
+  glassBlur: [0, 48],
+  sidebarBlur: [0, 48],
+  wallpaperDim: [0, 90],
+  wallpaperOpacity: [0, 100],
+  wallpaperBlur: [0, 40],
+  wallpaperSaturate: [40, 240],
+  wallpaperScale: [20, 400],
+  wallpaperScaleX: [20, 400],
+  wallpaperScaleY: [20, 400],
+  wallpaperPositionX: [0, 100],
+  wallpaperPositionY: [0, 100],
+  textFontSize: [70, 160],
+  textWeight: [300, 900],
+  textLetterSpacing: [-2, 8],
+  textLineHeight: [80, 180],
+  textShadow: [0, 24],
+  textGlow: [0, 40],
+  textGradientAngle: [0, 360],
+  sleepMinutes: [0, 180],
+};
+
+function normalizeSettingsNumbers(settings) {
+  Object.keys(NUMERIC_SETTING_RANGES).forEach((key) => {
+    if (!(key in settings)) return;
+    const range = NUMERIC_SETTING_RANGES[key];
+    const value = Number(settings[key]);
+    const fallback = Number(DEFAULT_SETTINGS[key]);
+    const base = Number.isFinite(value) ? value : (Number.isFinite(fallback) ? fallback : range[0]);
+    settings[key] = Math.min(range[1], Math.max(range[0], base));
+  });
+  return settings;
 }
 
 function saveSettings(patch) {
@@ -283,7 +330,7 @@ function saveSettings(patch) {
   for (const key of Object.keys(DEFAULT_SETTINGS)) {
     if (Object.prototype.hasOwnProperty.call(source, key)) allowed[key] = source[key];
   }
-  const next = Object.assign(getSettings(), allowed);
+  const next = normalizeSettingsNumbers(Object.assign(getSettings(), allowed));
   writeJson(SETTINGS_PATH, next);
   return next;
 }
@@ -614,6 +661,29 @@ async function fetchWaveRecommendations(batches, limit) {
   return tracks;
 }
 
+// Волна по конкретному треку или исполнителю: отдельная сессия с сидом.
+async function fetchSeedWaveTracks(seedType, seedId, limit) {
+  const wanted = Math.max(1, Math.min(50, Number(limit) || 20));
+  if (!seedId) return [];
+  const headers = { 'Content-Type': 'application/json' };
+  const seed = (seedType === 'artist' ? 'artist:' : 'track:') + String(seedId);
+  const json = await apiFetch('/rotor/session/new', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ seeds: [seed], includeTracksInResponse: true }),
+  });
+  const session = unwrap(json) || json || {};
+  const seen = new Set();
+  const tracks = [];
+  (session.sequence || []).forEach((raw) => {
+    const track = normalizeTrack(raw && raw.track ? raw.track : raw);
+    const id = String(track && track.id || '');
+    if (!id || seen.has(id)) return;
+    seen.add(id);
+    tracks.push(track);
+  });
+  return tracks.slice(0, wanted);
+}
 async function getWaveData() {
   if (!authToken) {
     if (!getSettings().guest) return { tracks: [], likes: [] };
@@ -1290,10 +1360,10 @@ function createWindow() {
     minHeight: 660,
     show: false,
     frame: false,
-    transparent: true,
-    backgroundColor: '#00000000',
+    transparent: false,
+    backgroundColor: '#050505',
     roundedCorners: false,
-    hasShadow: false,
+    hasShadow: true,
     title: APP_NAME,
     icon: LOGO_PATH,
     webPreferences: {
@@ -1536,6 +1606,16 @@ ipcMain.handle('volna:reset-wave-session', async () => {
   waveMoreCache = null;
   guestWaveSession = { batchId: null, radioSessionId: null, seen: new Set() };
   return { ok: true };
+});
+ipcMain.handle('volna:get-wave-seed', async (event, payload) => {
+  try {
+    const type = payload && payload.type === 'artist' ? 'artist' : 'track';
+    const id = payload && payload.id ? String(payload.id) : '';
+    const tracks = await fetchSeedWaveTracks(type, id, payload && payload.limit);
+    return { ok: true, tracks };
+  } catch (error) {
+    return { ok: false, error: error.message || String(error), tracks: [] };
+  }
 });
 ipcMain.handle('volna:get-wave-more', async () => {
   const now = Date.now();

@@ -100,8 +100,6 @@ contextBridge.exposeInMainWorld('volna', {
     }
   },
   discordUpdate: (payload) => invoke('volna:discord-update', payload),
-  toggleMiniPlayer: (enabled) => invoke('volna:mini-toggle', { enabled }),
-  updateMiniPlayer: (payload) => invoke('volna:mini-update', payload),
 
   minimize: () => invoke('volna:window-minimize'),
   toggleMaximize: () => invoke('volna:window-toggle-maximize'),
@@ -114,5 +112,4 @@ contextBridge.exposeInMainWorld('volna', {
   onTogetherStatus: (callback) => listen('volna:together-status', callback),
   onTogetherMessage: (callback) => listen('volna:together-message', callback),
   onTogetherLog: (callback) => listen('volna:together-log', callback),
-  onMiniStateChanged: (callback) => listen('volna:mini-state-changed', callback),
 });

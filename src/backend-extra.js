@@ -359,7 +359,7 @@ module.exports.register = function register(ctx) {
     const user = uid();
     if (!user) throw new Error('Сначала войдите в аккаунт');
     const action = remove ? 'remove' : 'add-multiple';
-    const field = kind === 'albums' ? 'album-ids' : 'artist-ids';
+    const field = kind === 'albums' ? 'album-ids' : kind === 'playlists' ? 'playlist-ids' : 'artist-ids';
     await postForm('/users/' + user + '/likes/' + kind + '/' + action, { [field]: id });
     return true;
   }
@@ -1075,13 +1075,6 @@ module.exports.register = function register(ctx) {
     return { ok: true, enabled: true };
   }
 
-  /* -------------------------- Мини-плеер (отключён) -------------------------- */
-
-  function ensureMini() {
-    send('volna:mini-state-changed', { enabled: false });
-    return { enabled: false };
-  }
-
   /* -------------------------- Трей и горячие клавиши -------------------------- */
 
   let tray = null;
@@ -1233,10 +1226,6 @@ module.exports.register = function register(ctx) {
   handle('volna:together-send', async (payload) => togetherSend(payload));
   handle('volna:together-handoff', async (payload) => togetherSend(Object.assign({}, payload, { t: 'handoff' })));
   handle('volna:together-log-path', async () => ok(TOGETHER_LOG));
-
-  handle('volna:mini-toggle', async () => ok(ensureMini()));
-  handle('volna:mini-update', async () => ok(true));
-  handle('volna:mini-command', async () => ok(true));
 
   handle('volna:discord-update', async (payload) => ok(discordUpdate(payload)));
   handle('volna:open-log', async (payload) => {

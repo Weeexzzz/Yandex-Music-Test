@@ -5,7 +5,7 @@
   if (!app) return;
 
   const {
-    state, api, audio, $, $$, icon, escapeHtml, escapeAttr, toast, formatTime, formatBytes, coverStyle,
+    state, api, audio, audioEls, deck, $, $$, icon, escapeHtml, escapeAttr, toast, formatTime, formatBytes, coverStyle,
     emptyState, trackRow, applyAppearance, switchView, playTrack, playNext, findTrack,
     toggleFavorite, toggleDislike, scheduleSettingsSave, renderCurrentView, renderSearch, closeDeviceModal,
     applyTranslations, setCustomLanguage, isDisliked, updateRangeFill,
@@ -540,8 +540,20 @@
       const AudioContextClass = window.AudioContext || window.webkitAudioContext;
       if (!AudioContextClass) return null;
       const context = new AudioContextClass();
-      const source = context.createMediaElementSource(audio);
+      const elements = Array.isArray(audioEls) && audioEls.length ? audioEls : [audio.element || audio];
       const gain = context.createGain();
+      const deckSources = [];
+      const deckGains = [];
+      elements.forEach((el, idx) => {
+        const src = context.createMediaElementSource(el);
+        const dg = context.createGain();
+        const initial = deck && Array.isArray(deck.levels) ? Number(deck.levels[idx] ?? (idx === 0 ? 1 : 0)) : (idx === 0 ? 1 : 0);
+        dg.gain.value = clampNumber(initial, idx === 0 ? 1 : 0, 0, 1);
+        src.connect(dg);
+        dg.connect(gain);
+        deckSources.push(src);
+        deckGains.push(dg);
+      });
       const filters = EQ_FREQUENCIES.map((frequency) => {
         const filter = context.createBiquadFilter();
         filter.type = 'peaking';
@@ -553,12 +565,11 @@
       const analyser = context.createAnalyser();
       analyser.fftSize = 1024;
       analyser.smoothingTimeConstant = 0.8;
-      source.connect(gain);
       let tail = gain;
       filters.forEach((filter) => { tail.connect(filter); tail = filter; });
       tail.connect(analyser);
       analyser.connect(context.destination);
-      state.audioGraph = { context, source, gain, filters, analyser };
+      state.audioGraph = { context, source: deckSources[0], deckSources, deckGains, gain, filters, analyser };
       state.visualizer.analyser = analyser;
       if (context.state === 'suspended') context.resume().catch(() => {});
       setEqualizer(state.settings.equalizerEnabled, state.settings.equalizerBands);
@@ -577,6 +588,50 @@
       graphParam(graph.gain.gain, level, graph.context);
     } else {
       audio.volume = level;
+    }
+  }
+
+  function setDeckLevel(index, value) {
+    const level = clampNumber(value, 1, 0, 1);
+    const graph = applyAudioGraph();
+    if (!graph || !graph.deckGains || !graph.deckGains[index]) return;
+    if (graph.context.state === 'suspended') graph.context.resume().catch(() => {});
+    const param = graph.deckGains[index].gain;
+    const now = graph.context.currentTime;
+    try {
+      param.cancelScheduledValues(now);
+      param.setValueAtTime(level, now);
+    } catch (_) {
+      param.value = level;
+    }
+  }
+
+  function fadeDecks(outIndex, inIndex, seconds) {
+    const graph = applyAudioGraph();
+    if (!graph || !graph.deckGains || !graph.deckGains[outIndex] || !graph.deckGains[inIndex]) return;
+    if (graph.context.state === 'suspended') graph.context.resume().catch(() => {});
+    const duration = Math.max(0.25, Number(seconds) || 1);
+    const steps = 64;
+    const outCurve = new Float32Array(steps);
+    const inCurve = new Float32Array(steps);
+    for (let i = 0; i < steps; i += 1) {
+      const p = i / (steps - 1);
+      outCurve[i] = Math.cos(p * 0.5 * Math.PI);
+      inCurve[i] = Math.sin(p * 0.5 * Math.PI);
+    }
+    const now = graph.context.currentTime;
+    const outParam = graph.deckGains[outIndex].gain;
+    const inParam = graph.deckGains[inIndex].gain;
+    try {
+      outParam.cancelScheduledValues(now);
+      inParam.cancelScheduledValues(now);
+      outParam.setValueAtTime(outCurve[0], now);
+      inParam.setValueAtTime(inCurve[0], now);
+      outParam.setValueCurveAtTime(outCurve, now, duration);
+      inParam.setValueCurveAtTime(inCurve, now, duration);
+    } catch (_) {
+      outParam.linearRampToValueAtTime(0, now + duration);
+      inParam.linearRampToValueAtTime(1, now + duration);
     }
   }
 
@@ -1556,7 +1611,7 @@
         '<span class="color-hex" data-color-hex="' + escapeAttr(key) + '">' + parsed.hex.toUpperCase() + ' · ' + parsed.alpha + '%</span></div></div>';
     };
     const presetList = app.allThemePresets ? app.allThemePresets() : {};
-    const presetOrder = ['mono', 'mono-light', 'dark', 'violet', 'mint', 'cream'];
+    const presetOrder = ['mono', 'mono-light', 'liquid-glass', 'liquid-glass-light', 'md3e-dark', 'md3e', 'dark', 'violet', 'mint', 'cream'];
     const presetKeys = Object.keys(presetList).sort((a, b) => {
       const left = presetOrder.indexOf(a);
       const right = presetOrder.indexOf(b);
@@ -1572,9 +1627,22 @@
     const layoutToggles = layoutKeys.map(([key, label]) => '<label class="chip-toggle" title="Показать или скрыть: ' + escapeAttr(label) + '">' +
       '<input type="checkbox" data-layout="' + key + '"' + (s.playerLayout && s.playerLayout[key] !== false ? ' checked' : '') + '> ' + label + '</label>').join('');
 
-    return panel('Темы и пресеты',
-      '<p class="panel-text">По умолчанию — строго чёрно-белая тема. Выберите готовый пресет или настройте каждый цвет отдельно; пресеты сохраняются.</p>' +
-      select('Пресет темы', 'themePreset', presetOptions) +
+    const uiStyleCurrent = ['liquid-glass', 'md3e'].includes(s.uiTheme) ? s.uiTheme : 'classic';
+    const uiStyleCards = [
+      ['classic', 'Классический', 'Строгий чёрно-белый стиль meoWWave'],
+      ['liquid-glass', 'Apple Liquid Glass', 'Полупрозрачное стекло, блики и парящий плеер в стиле Apple'],
+      ['md3e', 'MD3E (Material 3)', 'Тональные поверхности и выразительные формы Google Material 3'],
+    ].map(([id, title, sub]) =>
+      '<button type="button" class="ui-style-card' + (uiStyleCurrent === id ? ' is-on' : '') +
+      '" data-extra-action="set-ui-theme" data-ui-theme="' + id + '">' +
+      '<span class="ui-style-preview ui-style-preview-' + id + '"><i></i><i></i></span>' +
+      '<span class="ui-style-name">' + title + '</span>' +
+      '<span class="ui-style-sub">' + sub + '</span></button>').join('');
+
+    return panel('Темы и стиль интерфейса',
+      '<p class="panel-text">Выберите дизайн-систему — классическую, Apple Liquid Glass или Material Design 3 Expressive (MD3E) — и при желании настройте цветовую палитру.</p>' +
+      '<div class="ui-style-grid">' + uiStyleCards + '</div>' +
+      select('Цветовой пресет', 'themePreset', presetOptions) +
       '<div class="action-row">' + smallButton('theme-apply', 'Применить') +
       smallButton('theme-save', 'Сохранить как…') + smallButton('theme-delete', 'Удалить') + '</div>' +
       select('Тема по обложке', 'coverTheme',
@@ -1604,7 +1672,6 @@
       toggle('Плавные анимации', 'animations', 'Отключите для максимальной отзывчивости') +
       toggle('Звук запуска', 'startupSound', 'Короткий аккорд при старте приложения') +
       toggle('Тонкие полосы прокрутки', 'thinScrollbars', 'Компактный вид скроллбаров') +
-      slider('Скругление интерфейса', 'cornerRadius', 8, 44, clampNumber(s.cornerRadius, 28, 8, 44), settingLabel('cornerRadius', clampNumber(s.cornerRadius, 28, 8, 44))) +
       select('Форма обложек', 'coverShape', options(['square', 'rounded', 'circle'],
         { square: 'Квадрат', rounded: 'Скруглённые', circle: 'Круг' }, s.coverShape || 'rounded')) +
       select('Плотность списков', 'listDensity', options(['comfortable', 'compact'],
@@ -1622,7 +1689,7 @@
         toggle('Скрывать AI-музыку', 'hideAiMusic', 'Скрывать треки с меткой slopless') +
         toggle('Автодизлайк AI', 'aiAutoDislike', 'Ставить дизлайк и переключать') +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Слова для замены</div><div class="setting-hint">Через запятую</div></div>' +
-        '<input class="text-input" data-setting="censorWords" value="' + escapeAttr((s.censorWords || []).join(', ')) + '"></div>' +
+        '<input class="text-input" data-setting="censorWords" value="' + escapeAttr(Array.isArray(s.censorWords) ? s.censorWords.join(', ') : String(s.censorWords || '')) + '"></div>' +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Замены</div><div class="setting-hint">Слово = замена или id = https://… для своей аудиозамены</div></div>' +
         '<input class="text-input" data-setting="censorReplacements" value="' + escapeAttr(Object.keys(s.censorReplacements || {}).map((key) => key + '=' + s.censorReplacements[key]).join(', ')) + '"></div>' +
         '<div class="action-row">' + smallButton('apply-censor', 'Применить замены') + '</div>', false, 'library') +
@@ -1677,7 +1744,7 @@
     let title = String(track.title || '');
     let artist = String(track.artist || '');
     const replacements = state.settings.censorReplacements || {};
-    const words = (state.settings.censorWords || []).filter(Boolean);
+    const words = (Array.isArray(state.settings.censorWords) ? state.settings.censorWords : String(state.settings.censorWords || '').split(',')).map((w) => String(w).trim()).filter(Boolean);
     let marked = state.censorIds.has(String(track.id));
     words.forEach((word) => {
       const clean = String(word).trim();
@@ -2015,6 +2082,52 @@
   /* ------------------------------------------------------------------ */
 
   function handleAction(action, element) {
+    if (action === 'set-ui-theme') {
+      const styleId = String((element && element.dataset ? element.dataset.uiTheme : '') || 'classic');
+      const normalized = ['liquid-glass', 'md3e'].includes(styleId) ? styleId : 'classic';
+      const currentPreset = String(state.settings.themePreset || 'mono');
+      const isMatchingPreset =
+        (normalized === 'liquid-glass' && (currentPreset === 'liquid-glass' || currentPreset === 'liquid-glass-light')) ||
+        (normalized === 'md3e' && (currentPreset === 'md3e' || currentPreset === 'md3e-dark')) ||
+        (normalized === 'classic' && !['liquid-glass', 'liquid-glass-light', 'md3e', 'md3e-dark'].includes(currentPreset));
+      if (!isMatchingPreset && app.applyThemePreset) {
+        const targetPreset = normalized === 'liquid-glass' ? 'liquid-glass' : (normalized === 'md3e' ? 'md3e-dark' : 'mono');
+        app.applyThemePreset(targetPreset);
+      } else {
+        state.settings.uiTheme = normalized;
+        applyAppearance();
+        scheduleSettingsSave();
+        if (state.view === 'settings') {
+          const top = view.scrollTop;
+          renderCurrentView();
+          view.scrollTop = top;
+        }
+      }
+      return true;
+    }
+    if (action === 'onboarding-next') {
+      if (onboardingStepIndex >= 2) { finishOnboarding(); return true; }
+      onboardingStepIndex += 1;
+      onboardingRender();
+      return true;
+    }
+    if (action === 'onboarding-theme') {
+      const id = String((element && element.dataset ? element.dataset.onboardingTheme : '') || 'classic');
+      const presetId = id === 'classic' ? 'mono' : id;
+      if (app.applyThemePreset && app.applyThemePreset(presetId)) {
+        onboardingStepIndex = 2;
+        onboardingRender();
+      }
+      return true;
+    }
+    if (action === 'onboarding-skip' || action === 'onboarding-finish') {
+      finishOnboarding();
+      return true;
+    }
+    if (action === 'onboarding-close') {
+      fadeOutOverlay();
+      return true;
+    }
     if (action === 'collection-like') {
       const kind = element && element.dataset ? element.dataset.kind : '';
       const id = element && element.dataset ? element.dataset.id : '';
@@ -2527,9 +2640,7 @@
     const host = $('#fullscreen-player');
     const fsPlay = $('#fs-play');
     if (fsPlay) fsPlay.addEventListener('click', () => {
-      if (!state.current) return;
-      if (audio.paused) audio.play().then(() => app.notifyTrack(true)).catch(() => {});
-      else { audio.pause(); app.notifyTrack(false); }
+      if (app.togglePlayPause) app.togglePlayPause();
       renderFullscreen();
     });
     const fsPrev = $('#fs-prev');
@@ -2553,14 +2664,13 @@
     if (fsText) fsText.addEventListener('click', toggleFullscreenLyrics);
     const fsShuffle = $('#fs-shuffle');
     if (fsShuffle) fsShuffle.addEventListener('click', () => {
-      state.settings.shuffle = !state.settings.shuffle;
-      scheduleSettingsSave(); renderFullscreen();
+      if (app.toggleShuffleMode) app.toggleShuffleMode();
+      renderFullscreen();
     });
     const fsRepeat = $('#fs-repeat');
     if (fsRepeat) fsRepeat.addEventListener('click', () => {
-      const modes = ['off', 'all', 'one'];
-      state.settings.repeat = modes[(modes.indexOf(state.settings.repeat) + 1) % modes.length];
-      scheduleSettingsSave(); renderFullscreen();
+      if (app.cycleRepeatMode) app.cycleRepeatMode();
+      renderFullscreen();
     });
     const closeFs = $('#fs-close');
     if (closeFs) closeFs.addEventListener('click', closeFullscreen);
@@ -2575,6 +2685,66 @@
     document.addEventListener('keydown', (event) => {
       if (event.key === 'Escape' && state.fullscreenOpen) closeFullscreen();
     });
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Первый запуск: окно настройки (онбординг)                         */
+  /* ------------------------------------------------------------------ */
+
+  let onboardingStepIndex = 0;
+
+  function onboardingRender() {
+    if (!overlay) return;
+    let stepHtml = '';
+    if (onboardingStepIndex === 0) {
+      stepHtml = '<div class="onboarding-step">' +
+        '<h3 class="onboarding-title">Добро пожаловать в meoWWave</h3>' +
+        '<p class="onboarding-text">Это первый запуск приложения. Выберите стиль интерфейса: Apple Liquid Glass, Material Design 3 Expressive (MD3E) или классический. Всё можно изменить позже в настройках.</p>' +
+      '</div>';
+    } else if (onboardingStepIndex === 1) {
+      const presets = app.allThemePresets ? app.allThemePresets() : {};
+      const current = state.settings.uiTheme || 'classic';
+      const choices = ['liquid-glass', 'md3e', 'classic'].map((id) => {
+        const presetId = id === 'classic' ? 'mono' : id;
+        const preset = presets[presetId] || null;
+        const sub = id === 'liquid-glass' ? 'Стеклянные поверхности' : (id === 'md3e' ? 'Тональные поверхности Material 3' : 'Тёмная базовая тема');
+        return '<button type="button" class="theme-choice' + (current === id ? ' is-on' : '') + '" data-extra-action="onboarding-theme" data-onboarding-theme="' + id + '">' +
+          '<span class="theme-choice-name">' + (preset ? preset.label : id) + '</span>' +
+          '<span class="theme-choice-sub">' + sub + '</span>' +
+        '</button>';
+      }).join('');
+      stepHtml = '<div class="onboarding-step">' +
+        '<h3 class="onboarding-title">Выберите стиль</h3>' +
+        '<p class="onboarding-text">Liquid Glass — новые стеклянные поверхности. MD3E — тональные поверхности Material 3. Классический — текущий вид.</p>' +
+        '<div class="onboarding-choices">' + choices + '</div>' +
+      '</div>';
+    } else {
+      stepHtml = '<div class="onboarding-step"><h3 class="onboarding-title">Готово!</h3><p class="onboarding-text">Тема выбрана. Окно больше не появится.</p></div>';
+    }
+    const skip = onboardingStepIndex === 0 ? '<button type="button" class="small-button" data-extra-action="onboarding-skip">Пропустить</button>' : '';
+    const nextAction = onboardingStepIndex === 2 ? 'onboarding-finish' : 'onboarding-next';
+    const nextText = onboardingStepIndex === 2 ? 'Закрыть' : 'Далее';
+    overlay.innerHTML =
+      '<div class="modal-backdrop onboarding-backdrop" data-extra-action="onboarding-close">' +
+      '<div class="onboarding-window" role="dialog" aria-modal="true" aria-label="Первый запуск">' +
+      '<div class="onboarding-head"><div class="onboarding-kicker">meoWWave · настройка</div>' +
+      '<button type="button" class="mini-button" data-extra-action="onboarding-close" aria-label="Закрыть">✕</button></div>' +
+      stepHtml +
+      '<div class="onboarding-actions">' + skip + '<button type="button" class="small-button" data-extra-action="' + nextAction + '">' + nextText + '</button>' +
+      '</div>' +
+      '</div></div>';
+  }
+
+  function openOnboarding() {
+    if (state.settings.onboardingDone) return;
+    if (!overlay) return;
+    onboardingRender();
+  }
+
+  function finishOnboarding() {
+    state.settings.onboardingDone = true;
+    scheduleSettingsSave();
+    fadeOutOverlay();
   }
 
   /* ------------------------------------------------------------------ */
@@ -2612,10 +2782,13 @@
   state.hooks.openSoundModal = openSoundModal;
   state.hooks.closeSoundModal = closeSoundModal;
   state.hooks.openAccountModal = openAccountModal;
+  state.hooks.afterBoot = function () { setTimeout(openOnboarding, 2300); };
   state.hooks.syncEqPresetUI = updateSoundModalState;
   state.hooks.action = handleAction;
   state.hooks.searchDone = searchDone;
   state.hooks.setGraphVolume = setGraphVolume;
+  state.hooks.setDeckLevel = setDeckLevel;
+  state.hooks.fadeDecks = fadeDecks;
   state.hooks.setEqualizer = setEqualizer;
   state.hooks.resumeAudioContext = resumeAudioContext;
   state.hooks.checkUpdatesAuto = checkUpdatesAuto;
@@ -2857,7 +3030,8 @@
     }));
   }
 
-  audio.volume = 1;
+  if (Array.isArray(audioEls)) audioEls.forEach((el) => { el.volume = 1; });
+  else audio.volume = 1;
   setGraphVolume((Number(state.settings.volume) || 100) / 100);
   setEqualizer(state.settings.equalizerEnabled, state.settings.equalizerBands);
   refreshTogether();

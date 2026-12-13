@@ -81,6 +81,8 @@ const DEFAULT_SETTINGS = {
   accent: '#ffffff',
   themeMode: 'custom',
   themePreset: 'mono',
+  uiTheme: 'classic',
+  onboardingDone: false,
   themePresets: {},
   themeColors: {
     text: '#f5f5f5', textMuted: '#a6a6a6', background: '#050505', backgroundAlt: '#121212',
@@ -102,7 +104,6 @@ const DEFAULT_SETTINGS = {
   uiScale: 100,
   listDensity: 'comfortable',
   coverShape: 'rounded',
-  cornerRadius: 28,
   showCovers: true,
   wallpaperDim: 38,
 
@@ -132,14 +133,10 @@ const DEFAULT_SETTINGS = {
   splitMigrationDone: false,
   appleMaterialsMigrationDone: false,
   glassRangeV104Done: false,
-  visualizerMode: 'bars',
   playerLayout: {
     cover: true, title: true, artist: true, progress: true,
     controls: true, volume: true, like: true, dislike: true, shuffle: true, repeat: true,
   },
-  miniLayout: { cover: true, title: true, artist: true, controls: true, progress: true },
-  miniPlayerEnabled: false,
-  miniPlayerAlwaysOnTop: true,
 
   // Воспроизведение
   volume: 82,
@@ -231,8 +228,17 @@ function getDeviceId() {
 
 function getSettings() {
   const stored = readJson(SETTINGS_PATH, {});
+  const existingSettings = Boolean(stored && Object.keys(stored).length);
   const result = Object.assign({}, DEFAULT_SETTINGS, stored || {});
+  delete result.cornerRadius;
   result.actionOrder = 'dislike-first';
+  /* Онбординг показываем только на чистой установке. У тех, кто уже
+     пользовался приложением, окно настроек не должно всплывать после
+     обновления — просто помечаем миграцию завершённой. */
+  if (!Object.prototype.hasOwnProperty.call(stored || {}, 'onboardingDone')) {
+    result.onboardingDone = existingSettings;
+  }
+  if (!['classic', 'liquid-glass', 'md3e'].includes(result.uiTheme)) result.uiTheme = 'classic';
   if (!result.splitMigrationDone) {
     if (!stored || !stored.actionPlacement || stored.actionPlacement === 'right') result.actionPlacement = 'split';
     result.splitMigrationDone = true;
@@ -241,7 +247,6 @@ function getSettings() {
   if (!result.appleMaterialsMigrationDone) {
     if (Number(result.glassOpacity) < 0.42) result.glassOpacity = DEFAULT_SETTINGS.glassOpacity;
     if (Number(result.glassBlur) < 16) result.glassBlur = DEFAULT_SETTINGS.glassBlur;
-    if (Number(result.cornerRadius) < 20) result.cornerRadius = DEFAULT_SETTINGS.cornerRadius;
     delete result.wallpaperTheme;
     result.appleMaterialsMigrationDone = true;
     writeJson(SETTINGS_PATH, result);
@@ -285,7 +290,6 @@ const NUMERIC_SETTING_RANGES = {
   volume: [0, 100],
   speed: [0.25, 3],
   uiScale: [80, 150],
-  cornerRadius: [8, 44],
   glassOpacity: [0, 1],
   glassBlur: [0, 48],
   sidebarBlur: [0, 48],
