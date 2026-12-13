@@ -1746,51 +1746,53 @@ ipcMain.handle('volna:install-update', async (_event, payload) => {
 
     sendUpdateProgress({ stage: 'installing', percent: 100, text: 'Применение обновления и перезапуск…' });
 
-    const scriptPath = path.join(tempDir, 'apply-update.ps1');
-    const psLines = [
-      "$log = '" + esc(logFile) + "'",
-      'function Log($m) { Add-Content -LiteralPath $log -Value ("[" + (Get-Date -Format "HH:mm:ss") + "] " + $m) -Encoding UTF8 -ErrorAction SilentlyContinue }',
-      'Log "=== Start update to ' + esc(version) + ' ==="',
-      "$exe = '" + esc(exePath) + "'",
-      "$appDir = '" + esc(appDir) + "'",
-      // Ждём закрытия ВСЕХ процессов meoWWave из этой папки (main + GPU + renderer).
-      'for ($i = 0; $i -lt 25; $i++) {',
-      '  $procs = @(Get-Process -Name meoWWave -ErrorAction SilentlyContinue | Where-Object { try { $_.Path -eq $exe } catch { $true } })',
-      '  if ($procs.Count -eq 0) { break }',
-      '  Start-Sleep -Milliseconds 200',
-      '}',
-      // Если остались «хвосты» GPU/renderer — принудительно завершаем, чтобы освободить файлы.
-      '$left = @(Get-Process -Name meoWWave -ErrorAction SilentlyContinue | Where-Object { try { $_.Path -eq $exe } catch { $false } })',
-      'foreach ($p in $left) { Log ("Killing leftover pid " + $p.Id); Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }',
-      'Start-Sleep -Milliseconds 300',
+    const cmdPath = path.join(tempDir, 'apply-update.cmd');
+    const batEsc = (str) => String(str).replace(/%/g, '%%');
+    const cmdLines = [
+      '@echo off',
+      'chcp 65001 >nul',
+      'set "LOG=' + batEsc(logFile) + '"',
+      'set "EXE=' + batEsc(exePath) + '"',
+      'set "APPDIR=' + batEsc(appDir) + '"',
+      'set "TMPDIR=' + batEsc(tempDir) + '"',
+      'echo [%DATE% %TIME%] === Start update to ' + version + ' === >> "%LOG%"',
+      'timeout /t 1 /nobreak >nul',
+      'taskkill /F /IM meoWWave.exe >nul 2>&1',
+      'timeout /t 1 /nobreak >nul',
     ];
 
     if (useZip) {
-      psLines.push(
-        "$src = '" + esc(srcDir) + "'",
-        'Log "Robocopy $src -> $appDir"',
-        '& robocopy $src $appDir /E /IS /IT /R:8 /W:1 /NFL /NDL /NJH /NJS | Out-Null',
-        'Log ("Robocopy exit=" + $LASTEXITCODE)',
-        'Log "Launching updated exe"',
-        'Start-Process -FilePath $exe -WorkingDirectory $appDir',
-        'Start-Sleep -Milliseconds 600',
-        "Remove-Item -LiteralPath '" + esc(tempDir) + "' -Recurse -Force -ErrorAction SilentlyContinue"
+      cmdLines.push(
+        'set "SRC=' + batEsc(srcDir) + '"',
+        'echo [%TIME%] Removing old app files in "%APPDIR%" >> "%LOG%"',
+        'if exist "%APPDIR%\\resources\\app" rmdir /S /Q "%APPDIR%\\resources\\app" >nul 2>&1',
+        'if exist "%APPDIR%\\locales" rmdir /S /Q "%APPDIR%\\locales" >nul 2>&1',
+        'del /F /Q "%APPDIR%\\meoWWave.exe" >nul 2>&1',
+        'echo [%TIME%] Copying new files from "%SRC%" >> "%LOG%"',
+        'robocopy "%SRC%" "%APPDIR%" /E /IS /IT /R:8 /W:1 /NFL /NDL /NJH /NJS >> "%LOG%" 2>&1',
+        'echo [%TIME%] Robocopy exit=%ERRORLEVEL% >> "%LOG%"',
+        'echo [%TIME%] Launching updated "%EXE%" >> "%LOG%"',
+        'start "" /D "%APPDIR%" "%EXE%"',
+        'timeout /t 2 /nobreak >nul',
+        'rmdir /S /Q "%TMPDIR%" >nul 2>&1',
+        'exit'
       );
     } else {
-      psLines.push(
-        "$setup = '" + esc(targetFile) + "'",
-        'Log "Running NSIS installer /S"',
-        "Start-Process -FilePath $setup -ArgumentList '/S' -Wait",
-        'Start-Sleep -Milliseconds 500',
-        'Log "Launching updated exe"',
-        'Start-Process -FilePath $exe -WorkingDirectory $appDir',
-        "Remove-Item -LiteralPath '" + esc(tempDir) + "' -Recurse -Force -ErrorAction SilentlyContinue"
+      cmdLines.push(
+        'set "SETUP=' + batEsc(targetFile) + '"',
+        'echo [%TIME%] Running NSIS installer /S >> "%LOG%"',
+        'start /wait "" "%SETUP%" /S',
+        'echo [%TIME%] Launching updated "%EXE%" >> "%LOG%"',
+        'start "" /D "%APPDIR%" "%EXE%"',
+        'timeout /t 2 /nobreak >nul',
+        'rmdir /S /Q "%TMPDIR%" >nul 2>&1',
+        'exit'
       );
     }
 
-    fs.writeFileSync(scriptPath, psLines.join('\r\n'), 'utf8');
+    fs.writeFileSync(cmdPath, cmdLines.join('\r\n') + '\r\n', 'utf8');
 
-    const child = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', scriptPath], {
+    const child = spawn('cmd.exe', ['/c', 'start', '""', '/min', cmdPath], {
       detached: true,
       stdio: 'ignore',
       windowsHide: true,
@@ -1799,8 +1801,8 @@ ipcMain.handle('volna:install-update', async (_event, payload) => {
 
     setTimeout(() => {
       app.isQuitting = true;
-      app.quit();
-    }, 250);
+      app.exit(0);
+    }, 600);
 
     return { ok: true };
   } catch (error) {
