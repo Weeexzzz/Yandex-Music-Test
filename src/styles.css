@@ -7006,3 +7006,136 @@ html[data-ui-theme="md3e"] .onboarding-window {
 .update-progress-wrap.is-error .update-progress-text {
   color: #ff6b6b;
 }
+
+/* ================================================================== */
+/* v1.7.6 — главная без полосы снизу, кнопка «Моя волна» и центровка  */
+/* ================================================================== */
+
+/* Скрытый нижний плеер на главной не должен оставлять полосу ни в одной теме. */
+html[data-ui-theme] body.is-home-view .player,
+body.is-home-view .player {
+  flex: 0 0 0px !important;
+  height: 0 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  overflow: hidden !important;
+}
+
+/* Компактная адаптивная главная: весь плеер и нижний ряд кнопок всегда влезают. */
+.wave-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+.wave-page .section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+html[data-ui-theme="md3e"] .wave-page .page-title {
+  font-size: 30px;
+}
+.home-wave-cta {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px;
+  padding: 0 18px !important;
+  min-height: 40px;
+  border-radius: 999px !important;
+  background: var(--accent) !important;
+  color: var(--color-accent-ink, #090b10) !important;
+  border: 1px solid transparent !important;
+  font-weight: 700 !important;
+  box-shadow: 0 8px 22px rgba(var(--accent-rgb), 0.28);
+}
+.home-wave-cta:hover {
+  filter: brightness(1.06);
+}
+.home-wave-cta svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+  flex-shrink: 0;
+}
+.wave-page .mobile-player-shell {
+  margin: auto 0;
+  padding: 4px 0 8px;
+}
+.home-stage {
+  gap: 10px !important;
+}
+.home-stage .fs-cover {
+  width: clamp(148px, 28vh, 250px) !important;
+  height: clamp(148px, 28vh, 250px) !important;
+}
+.home-stage .fs-controls {
+  margin-top: 0 !important;
+}
+.home-stage .fs-actions {
+  margin-top: 2px !important;
+  padding-bottom: 4px;
+}
+
+/* Единая центровка всех значков и одинаковые пропорции иконок везде. */
+.play-button,
+.fs-play,
+.fs-controls button,
+.icon-button,
+.mini-button,
+.home-icon-action,
+.fs-text-button,
+.win-btn,
+.row-play,
+.player-controls button {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  line-height: 1 !important;
+  padding: 0;
+}
+.fs-text-button {
+  padding: 0 14px !important;
+  gap: 7px;
+}
+.play-button svg,
+.fs-play svg,
+.fs-controls button svg,
+.icon-button svg,
+.mini-button svg,
+.home-icon-action svg,
+.fs-text-button svg,
+.nav-item svg,
+.win-btn svg,
+.row-play svg,
+.player-controls button svg {
+  display: block !important;
+  flex-shrink: 0;
+  margin: 0 !important;
+}
+.fs-controls button svg,
+.player-controls button svg,
+.icon-button svg,
+.home-icon-action svg,
+.nav-item svg {
+  width: 18px;
+  height: 18px;
+}
+.play-button svg,
+.fs-play svg {
+  width: 20px;
+  height: 20px;
+}
+.mini-button svg,
+.fs-text-button svg {
+  width: 16px;
+  height: 16px;
+}

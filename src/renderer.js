@@ -438,13 +438,13 @@
   }
 
   const ICON_PATHS = {
-    play: '<path d="M8 5.3c0-1 1.1-1.6 1.9-1.1l10 6.7c.8.5.8 1.7 0 2.2l-10 6.7c-.8.5-1.9-.1-1.9-1.1V5.3Z" fill="currentColor" stroke="none"/>',
+    play: '<path d="M8.5 5.4c0-1 1.1-1.6 1.9-1.1l9.8 6.6c.8.5.8 1.7 0 2.2l-9.8 6.6c-.8.5-1.9-.1-1.9-1.1V5.4Z" fill="currentColor" stroke="none"/>',
     pause: '<rect x="7.3" y="5" width="3.4" height="14" rx="1.7" fill="currentColor" stroke="none"/><rect x="13.3" y="5" width="3.4" height="14" rx="1.7" fill="currentColor" stroke="none"/>',
     prev: '<rect x="5" y="5" width="2.7" height="14" rx="1.35" fill="currentColor" stroke="none"/><path d="M19 5.7c0-.8-.9-1.3-1.6-.9l-8.1 5.4c-.6.4-.6 1.3 0 1.7l8.1 5.4c.7.4 1.6-.1 1.6-.9V5.7Z" fill="currentColor" stroke="none"/>',
     next: '<rect x="16.3" y="5" width="2.7" height="14" rx="1.35" fill="currentColor" stroke="none"/><path d="M5 5.7c0-.8.9-1.3 1.6-.9l8.1 5.4c.6.4.6 1.3 0 1.7l-8.1 5.4c-.7.4-1.6-.1-1.6-.9V5.7Z" fill="currentColor" stroke="none"/>',
     download: '<path d="M12 4v11m0 0 4-4m-4 4-4-4M4 19h16"/>',
-    heart: '<path d="M12 20.6S3.8 15.6 3.8 9.8A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8.2 2.8c0 5.8-8.2 10.8-8.2 10.8Z" fill="currentColor" stroke="none"/>',
-    heartFill: '<path d="M12 20.6S3.8 15.6 3.8 9.8A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8.2 2.8c0 5.8-8.2 10.8-8.2 10.8Z" fill="currentColor" stroke="none"/>',
+    heart: '<path d="M12 20.4S4.3 15.7 4.3 9.9A4.4 4.4 0 0 1 12 7.1a4.4 4.4 0 0 1 7.7 2.8c0 5.8-7.7 10.5-7.7 10.5Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
+    heartFill: '<path d="M12 20.4S4.3 15.7 4.3 9.9A4.4 4.4 0 0 1 12 7.1a4.4 4.4 0 0 1 7.7 2.8c0 5.8-7.7 10.5-7.7 10.5Z" fill="currentColor" stroke="none"/>',
     folder: '<path d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7Z"/>',
     more: '<circle cx="5.5" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.7" fill="currentColor" stroke="none"/>',
     search: '<circle cx="11" cy="11" r="6.2"/><path d="m15.6 15.6 4.4 4.4"/>',
@@ -453,8 +453,8 @@
     shuffle: '<path d="M3.5 6.6h2.9c2.1 0 3.7 1 4.8 2.7l2.7 4c1.1 1.7 2.7 2.7 4.8 2.7H20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M3.5 17.4h2.9c2.1 0 3.7-1 4.8-2.7l2.7-4c1.1-1.7 2.7-2.7 4.8-2.7H20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M17.6 4.1 21.6 6.6l-4 2.5V4.1Z" fill="currentColor"/><path d="M17.6 14.9 21.6 17.4l-4 2.5v-5Z" fill="currentColor"/>',
     repeat: '<path d="M17 5H8.5A4.5 4.5 0 0 0 4 9.5V10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M7 19h8.5a4.5 4.5 0 0 0 4.5-4.5V14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M14.6 2.6 18 5l-3.4 2.4V2.6Z" fill="currentColor"/><path d="M9.4 16.6 6 19l3.4 2.4v-4.8Z" fill="currentColor"/>',
     repeatOne: '<path d="M17 5H8.5A4.5 4.5 0 0 0 4 9.5V10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M7 19h8.5a4.5 4.5 0 0 0 4.5-4.5V14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M14.6 2.6 18 5l-3.4 2.4V2.6Z" fill="currentColor"/><path d="M9.4 16.6 6 19l3.4 2.4v-4.8Z" fill="currentColor"/><path d="M11 11.6l1.4-1v4.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
-    dislike: '<defs><mask id="meo-broken"><rect width="24" height="24" fill="#fff"/><path d="M13.4 5.4 11.1 10l2.4 2.6-2 3.4 2 4.2" stroke="#000" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></mask></defs><path d="M12 20.6S3.8 15.6 3.8 9.8A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8.2 2.8c0 5.8-8.2 10.8-8.2 10.8Z" fill="currentColor" mask="url(#meo-broken)"/>',
-    like: '<path d="M12 20.4S4.3 15.7 4.3 9.9A4.4 4.4 0 0 1 12 7.1a4.4 4.4 0 0 1 7.7 2.8c0 5.8-7.7 10.5-7.7 10.5Z"/>',
+    dislike: '<path d="M12 20.4S4.3 15.7 4.3 9.9A4.4 4.4 0 0 1 12 7.1a4.4 4.4 0 0 1 7.7 2.8c0 5.8-7.7 10.5-7.7 10.5Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M12.6 7.2 10.7 11l2.4 2.2-1.8 3.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
+    like: '<path d="M12 20.4S4.3 15.7 4.3 9.9A4.4 4.4 0 0 1 12 7.1a4.4 4.4 0 0 1 7.7 2.8c0 5.8-7.7 10.5-7.7 10.5Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     volume: '<path d="M4 10v4h3l4 3.2V6.8L7 10H4Z"/><path d="M15 9.4a3.6 3.6 0 0 1 0 5.2M17.6 6.8a7.4 7.4 0 0 1 0 10.4"/>',
     mute: '<path d="M4 10v4h3l4 3.2V6.8L7 10H4Z"/><path d="M15.5 9.5l5 5M20.5 9.5l-5 5"/>',
     speaker: '<path d="M4 10v4h3l4 3.2V6.8L7 10H4Z"/>',
@@ -1947,6 +1947,7 @@ function findTrack(id, listName) {
     view.innerHTML = '<div class="wave-page">' +
       '<div class="section-head"><div><div class="eyebrow">Персонально для вас</div><h1 class="page-title">Главное</h1><p class="page-subtitle">' +
       (state.loadingHome ? 'Подбираю треки…' : (state.guest ? 'гостевой режим, превью треков' : 'рекомендации и вся ваша музыка')) + '</p></div>' +
+      '<button type="button" class="small-button home-wave-cta" data-action="play-my-wave">' + icon('play') + '<span>Слушать Мою волну</span></button>' +
       '</div>' +
       renderPlayerBlock(tracks[0]) +
       (tracks.length || state.current ?
@@ -2045,7 +2046,7 @@ function findTrack(id, listName) {
       '<div class="fs-actions">' +
       '<button type="button" class="home-icon-action' + (disliked ? ' is-active' : '') + '" id="mobile-dislike" aria-label="Не нравится" title="Не нравится">' + icon('dislike') + '</button>' +
       '<button type="button" class="fs-text-button' + (state.homeQueueMode ? ' is-active' : '') + '" id="mobile-queue" aria-label="Очередь" title="Очередь">' + icon('queue') + '<span>Очередь</span></button>' +
-      '<button type="button" class="home-icon-action' + (favourite ? ' is-active' : '') + '" id="mobile-like" aria-label="В любимое" title="В любимое">' + icon('heartFill') + '</button>' +
+      '<button type="button" class="home-icon-action' + (favourite ? ' is-active' : '') + '" id="mobile-like" aria-label="В любимое" title="В любимое">' + (favourite ? icon('heartFill') : icon('heart')) + '</button>' +
       '</div>' +
       '</div>' +
       '<aside class="mobile-lyrics-panel" id="mobile-lyrics-panel" aria-hidden="true">' +
@@ -2722,7 +2723,21 @@ function findTrack(id, listName) {
       const track = id ? findTrack(id, element.dataset.list || 'likes') : null;
       startSeedWave('track', (track && track.id) || id);
       return;
-    }    if (action === 'refresh-wave') { loadHome(); return; }
+    }    if (action === 'play-my-wave') {
+      if (state.myWave && state.myWave.length) {
+        const isAlreadyWave = state.current && state.myWave.some((t) => String(t.id) === String(state.current.id));
+        const pick = isAlreadyWave && state.myWave.length > 1
+          ? state.myWave[(state.myWave.findIndex((t) => String(t.id) === String(state.current.id)) + 1) % state.myWave.length]
+          : state.myWave[0];
+        playTrack(pick, state.myWave, { force: true });
+      } else {
+        loadHome().then(() => {
+          if (state.myWave && state.myWave.length) playTrack(state.myWave[0], state.myWave, { force: true });
+        });
+      }
+      return;
+    }
+    if (action === 'refresh-wave') { loadHome(); return; }
     if (action === 'more-wave') { loadMoreWave(); return; }
     if (action === 'queue-remove') {
       const id = element && element.dataset.trackId;

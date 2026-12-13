@@ -728,7 +728,7 @@
           '<div class="library-copy"><strong>' + escapeHtml(item.title) + '</strong><small>' + item.trackCount + ' треков · ' +
           (item.visibility === 'public' ? 'публичный' : 'приватный') + '</small></div>' +
           '<div class="library-actions">' +
-          smallButton('playlist-play', '▶', ' data-kind="' + escapeAttr(item.kind) + '"') +
+          smallButton('playlist-play', icon('play'), ' data-kind="' + escapeAttr(item.kind) + '" aria-label="Слушать плейлист"') +
           smallButton('playlist-hide', 'Скрыть', ' data-kind="' + escapeAttr(item.kind) + '"') +
           smallButton('playlist-rename', 'Название', ' data-kind="' + escapeAttr(item.kind) + '"') +
           smallButton('playlist-visibility', 'Видимость', ' data-kind="' + escapeAttr(item.kind) + '" data-visibility="' + escapeAttr(item.visibility || 'private') + '"') +
@@ -2903,7 +2903,7 @@
       '<div class="onboarding-window" role="dialog" aria-modal="true" aria-label="Первоначальная настройка">' +
       '<div class="onboarding-head"><div class="onboarding-kicker">meoWWave · первый запуск</div>' +
       '<div class="onboarding-dots">' + dots + '</div>' +
-      '<button type="button" class="mini-button" data-extra-action="onboarding-close" aria-label="Закрыть">✕</button></div>' +
+      '<button type="button" class="mini-button" data-extra-action="onboarding-close" aria-label="Закрыть">' + icon('close') + '</button></div>' +
       stepHtml +
       '<div class="onboarding-actions">' + leftBtn +
       '<button type="button" class="small-button onboarding-primary" data-extra-action="' + nextAction + '">' + nextText + '</button>' +
