@@ -855,8 +855,10 @@
     root.style.setProperty('--text-line-height', String((Number(s.textLineHeight) || 100) / 100));
     root.style.setProperty('--text-gradient', 'linear-gradient(' + (Number(s.textGradientAngle) || 0) + 'deg, ' +
       (s.textGradientFrom || '#ffffff') + ', ' + (s.textGradientTo || accent) + ')');
-    root.style.setProperty('--text-shadow', s.textShadow
-      ? '0 ' + Math.max(0, Number(s.textShadow) || 0) + 'px ' + Math.max(0, Number(s.textGlow) || 0) + 'px rgba(' + accentRgb + ', 0.5)'
+    const shadowVal = Math.max(0, Number(s.textShadow) || 0);
+    const glowVal = Math.max(0, Number(s.textGlow) || 0);
+    root.style.setProperty('--text-shadow', (shadowVal > 0 || glowVal > 0)
+      ? '0 ' + shadowVal + 'px ' + Math.max(glowVal, Math.round(shadowVal * 1.5)) + 'px rgba(' + accentRgb + ', 0.65)'
       : 'none');
     document.body.classList.toggle('text-gradient', !!s.textGradient);
 
@@ -2208,9 +2210,10 @@ function findTrack(id, listName) {
         '<div class="setting-hint">Свежие версии и история изменений</div></div>' +
         '<button type="button" class="small-button" data-extra-action="open-url" data-url="https://github.com/Weeexzzz/Yandex-Music-Test/releases">Смотреть релизы</button></div>', true) +
 
-      panel('system', 'О приложении', '<p class="panel-text">meoWWave — отдельный десктопный плеер. Он не изменяет и не запускает установленную Яндекс Музыку. Для доступа к каталогу используется ваш аккаунт Яндекса.</p>' +
-        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Разработчик</div><div class="setting-hint">weeexzzz</div></div><span class="setting-value">standalone</span></div>' +
-        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Версия</div><div class="setting-hint">meoWWave ' + escapeHtml(state.version || '1.2.1') + '</div></div><span class="setting-value">v' + escapeHtml(state.version || '1.2.1') + '</span></div>' +
+      panel('system', 'О приложении', '<p class="panel-text">meoWWave — отдельный десктопный музыкальный плеер для Windows.</p>' +
+        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Разработчик</div><div class="setting-hint">Автор проекта</div></div><span class="setting-value">weeexzzz</span></div>' +
+        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Версия</div><div class="setting-hint">Текущая сборка</div></div><span class="setting-value">' + escapeHtml(state.version || '1.8.0') + '</span></div>' +
+        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Лицензия</div><div class="setting-hint">Открытый исходный код</div></div><span class="setting-value">MIT</span></div>' +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Обновления</div><div class="setting-hint">Проверить GitHub Release</div></div><div class="action-row" style="margin-top:0"><button type="button" class="small-button" data-extra-action="check-updates">Проверить</button></div></div>' +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Мастер настройки</div><div class="setting-hint">Открыть окно первоначальной настройки</div></div><div class="action-row" style="margin-top:0"><button type="button" class="small-button" data-extra-action="open-onboarding">Открыть</button></div></div>' +
         '<div id="update-status" class="update-status"></div>', true) +

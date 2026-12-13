@@ -6268,9 +6268,8 @@ html[data-ui-theme="liquid-glass"] {
   --radius-pill: 999px;
 }
 html[data-ui-theme="liquid-glass"] body {
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI Variable Display", sans-serif;
+  font-family: var(--text-font, -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI Variable Display", sans-serif);
   -webkit-font-smoothing: antialiased;
-  letter-spacing: -0.008em;
 }
 html[data-ui-theme="liquid-glass"] .topbar {
   padding: 10px 20px 12px;
@@ -6450,27 +6449,42 @@ html[data-ui-theme="liquid-glass"] .play-button {
   box-shadow: 0 8px 24px rgba(var(--accent-rgb), 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.42);
 }
 html[data-ui-theme="liquid-glass"] .slider {
+  height: 20px;
+}
+html[data-ui-theme="liquid-glass"] .slider::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: 999px;
 }
 html[data-ui-theme="liquid-glass"] .slider::-webkit-slider-thumb {
   width: 14px;
   height: 14px;
+  margin-top: -5px;
   border-radius: 50%;
   background: #ffffff;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35), 0 0 0 0.5px rgba(0, 0, 0, 0.12);
 }
-html[data-ui-theme="liquid-glass"] .switch {
+html[data-ui-theme="liquid-glass"] input[type="checkbox"].switch {
+  flex: 0 0 44px;
   width: 44px;
-  height: 25px;
+  height: 26px;
   border-radius: 999px !important;
   background: rgba(255, 255, 255, 0.18);
   border: 1px solid rgba(255, 255, 255, 0.22);
 }
-html[data-ui-theme="liquid-glass"] .switch:checked {
+html[data-ui-theme="liquid-glass"] input[type="checkbox"].switch::after {
+  width: 20px;
+  height: 20px;
+  left: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+html[data-ui-theme="liquid-glass"] input[type="checkbox"].switch:checked {
   background: var(--accent);
   border-color: rgba(255, 255, 255, 0.34);
   box-shadow: 0 0 14px rgba(var(--accent-rgb), 0.38);
+}
+html[data-ui-theme="liquid-glass"] input[type="checkbox"].switch:checked::after {
+  transform: translate(18px, -50%);
 }
 html[data-ui-theme="liquid-glass"][data-surface-tone="light"] .panel,
 html[data-ui-theme="liquid-glass"][data-surface-tone="light"] .panel-wide,
@@ -6512,7 +6526,7 @@ html[data-ui-theme="md3e"] {
   --radius-pill: 999px;
 }
 html[data-ui-theme="md3e"] body {
-  font-family: "Google Sans", "Segoe UI Variable Display", Roboto, "Segoe UI", sans-serif;
+  font-family: var(--text-font, "Google Sans", "Segoe UI Variable Display", Roboto, "Segoe UI", sans-serif);
 }
 html[data-ui-theme="md3e"] .topbar {
   padding: 16px 28px 18px;
@@ -6615,14 +6629,20 @@ html[data-ui-theme="md3e"] .settings-index {
 /* Фирменный приём Android 16 / Material 3 Expressive: каждая строка настроек —
    отдельная тональная мини-карточка с мягким скруглением и зазором. */
 html[data-ui-theme="md3e"] .setting-row {
-  padding: 14px 16px;
-  margin-bottom: 6px;
+  padding: 14px 18px;
+  margin-bottom: 10px;
   border-radius: 16px;
   background: var(--color-surface-alt);
   border: none;
 }
 html[data-ui-theme="md3e"] .setting-row:last-child {
   margin-bottom: 0;
+}
+html[data-ui-theme="md3e"] .panel-text {
+  margin-bottom: 16px;
+}
+html[data-ui-theme="md3e"] .action-row {
+  margin-top: 16px;
 }
 html[data-ui-theme="md3e"] .setting-name {
   font-size: 14.5px;
@@ -6691,8 +6711,7 @@ html[data-ui-theme="md3e"] .small-button:hover {
   background: rgba(var(--accent-rgb), 0.28);
 }
 html[data-ui-theme="md3e"] .small-button:active {
-  border-radius: 12px !important;
-  transform: scale(0.97);
+  transform: scale(0.98);
 }
 html[data-ui-theme="md3e"] .play-button,
 html[data-ui-theme="md3e"] .fs-play {
@@ -6710,26 +6729,41 @@ html[data-ui-theme="md3e"] .text-input {
   border: 1px solid var(--color-border);
 }
 html[data-ui-theme="md3e"] .slider {
-  height: 8px;
+  height: 22px;
+}
+html[data-ui-theme="md3e"] .slider::-webkit-slider-runnable-track {
+  height: 6px;
   border-radius: 999px;
 }
 html[data-ui-theme="md3e"] .slider::-webkit-slider-thumb {
   width: 6px;
-  height: 22px;
+  height: 20px;
+  margin-top: -7px;
   border-radius: 999px;
   background: var(--color-accent);
   box-shadow: 0 0 0 3px var(--color-surface-alt);
 }
-html[data-ui-theme="md3e"] .switch {
-  width: 50px;
+html[data-ui-theme="md3e"] input[type="checkbox"].switch {
+  flex: 0 0 48px;
+  width: 48px;
   height: 28px;
   border-radius: 999px !important;
   border: 2px solid var(--color-border);
   background: var(--color-surface);
 }
-html[data-ui-theme="md3e"] .switch:checked {
+html[data-ui-theme="md3e"] input[type="checkbox"].switch::after {
+  width: 20px;
+  height: 20px;
+  left: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+html[data-ui-theme="md3e"] input[type="checkbox"].switch:checked {
   background: var(--color-accent);
   border-color: var(--color-accent);
+}
+html[data-ui-theme="md3e"] input[type="checkbox"].switch:checked::after {
+  transform: translate(20px, -50%);
 }
 html[data-ui-theme="md3e"] .chip-toggle:has(input:checked),
 html[data-ui-theme="md3e"] .tab-button.is-active,
@@ -7147,4 +7181,72 @@ body.is-playing .play-button .icon-pause { display: block !important; }
 .fs-text-button svg {
   width: 16px;
   height: 16px;
+}
+
+/* ================================================================== */
+/* v1.8.0 — рабочие настройки текста и идеальная геометрия switch     */
+/* ================================================================== */
+
+/* Базовая (Classic) геометрия переключателей с идеальной центровкой. */
+input[type="checkbox"].switch {
+  flex: 0 0 42px;
+  width: 42px;
+  height: 24px;
+}
+input[type="checkbox"].switch::after {
+  left: 2px;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  transform: translateY(-50%);
+}
+input[type="checkbox"].switch:checked::after {
+  transform: translate(18px, -50%);
+}
+
+/* Все настройки текста (размер, жирность, интервалы, тень/свечение, шрифт)
+   применяются реально во всех темах и на всех ключевых элементах. */
+body {
+  font-family: var(--text-font, var(--font)) !important;
+  letter-spacing: var(--text-spacing, 0px);
+  line-height: calc(1.4 * var(--text-line-height, 1));
+}
+.page-title {
+  font-size: calc(30px * var(--text-scale, 1)) !important;
+  font-weight: var(--text-weight, 700) !important;
+  letter-spacing: var(--text-spacing, -0.02em) !important;
+  line-height: calc(1.15 * var(--text-line-height, 1)) !important;
+  text-shadow: var(--text-shadow, none) !important;
+}
+.panel-title {
+  font-size: calc(17px * var(--text-scale, 1)) !important;
+  font-weight: var(--text-weight, 700) !important;
+  letter-spacing: var(--text-spacing, 0px) !important;
+  line-height: calc(1.25 * var(--text-line-height, 1)) !important;
+  text-shadow: var(--text-shadow, none) !important;
+}
+.setting-name,
+.row-title,
+.nav-item > span:last-child,
+.player-meta strong {
+  font-size: calc(14px * var(--text-scale, 1)) !important;
+  font-weight: var(--text-weight, 600) !important;
+  letter-spacing: var(--text-spacing, 0px) !important;
+  line-height: calc(1.35 * var(--text-line-height, 1)) !important;
+  text-shadow: var(--text-shadow, none) !important;
+}
+.setting-hint,
+.page-subtitle,
+.panel-text,
+.row-artist {
+  font-size: calc(12.5px * var(--text-scale, 1)) !important;
+  letter-spacing: var(--text-spacing, 0px) !important;
+  line-height: calc(1.45 * var(--text-line-height, 1)) !important;
+  text-shadow: var(--text-shadow, none) !important;
+}
+.fs-title {
+  font-size: calc(28px * var(--text-scale, 1)) !important;
+  font-weight: var(--text-weight, 700) !important;
+  letter-spacing: var(--text-spacing, 0px) !important;
+  text-shadow: var(--text-shadow, none) !important;
 }
