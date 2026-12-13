@@ -3545,7 +3545,7 @@ function findTrack(id, listName) {
       wallpaperScale: 100, wallpaperScaleX: 100, wallpaperScaleY: 100,
       wallpaperPositionX: 50, wallpaperPositionY: 50,
       wallpaperBlur: 0, wallpaperOpacity: 100, wallpaperDim: 38, wallpaperSaturate: 118,
-      glassOpacity: 10, glassBlur: 12,
+      glassOpacity: 10, glassBlur: 12, sidebarBlur: 24,
       speed: 100, crossfade: 0, trimSilence: 0, sleepMinutes: 0,
     };
 
@@ -3556,7 +3556,7 @@ function findTrack(id, listName) {
       let next = Math.round(value / step) * step;
       const fallback = SLIDER_DEFAULTS[key];
       if (fallback != null) {
-        const zone = Math.max(1, (max - min) * 0.02);
+        const zone = Math.max(1, (max - min) * 0.035);
         if (Math.abs(next - fallback) <= zone) next = fallback;
       }
       return Math.max(min, Math.min(max, next));
@@ -3635,7 +3635,14 @@ function findTrack(id, listName) {
       const key = target.dataset.setting;
       if (!key) return;
       if (target.type === 'range') {
-        const value = Number(target.value);
+        const raw = Number(target.value);
+        const value = magneticRangeValue(key, target, raw);
+        if (value !== raw) {
+          target.value = String(value);
+          markMagnet(target);
+        } else if (SLIDER_DEFAULTS[key] != null && value === SLIDER_DEFAULTS[key]) {
+          markMagnet(target);
+        }
         state.settings[key] = settingValue(key, value, target);
         const output = container.querySelector('[data-value-for="' + key + '"]');
         if (output) output.textContent = settingLabel(key, value);
