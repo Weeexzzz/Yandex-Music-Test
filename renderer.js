@@ -2249,7 +2249,7 @@ function findTrack(id, listName) {
         '<div class="setting-hint">' + (s.fontFileName ? escapeHtml(s.fontFileName) : 'TTF, OTF, WOFF, WOFF2 — применяется ко всему интерфейсу') + '</div></div>' +
         '<div class="action-row" style="margin-top:0"><button type="button" class="small-button" data-action="pick-font">Выбрать файл</button>' +
         '<button type="button" class="small-button danger" data-action="clear-font">Сбросить</button></div></div>' +
-        textSlider('Размер', 'textFontSize', 70, 160, Number(s.textFontSize) || 100, '%') +
+        textSlider('Размер', 'textFontSize', 80, 135, Math.min(135, Math.max(80, Number(s.textFontSize) || 100)), '%') +
         textSlider('Жирность', 'textWeight', 300, 900, Number(s.textWeight) || 600, '') +
         textSlider('Межбуквенный интервал', 'textLetterSpacing', -2, 8, Number(s.textLetterSpacing) || 0, 'px') +
         textSlider('Интервал строк', 'textLineHeight', 80, 180, Number(s.textLineHeight) || 100, '%') +
@@ -3667,8 +3667,11 @@ function findTrack(id, listName) {
         applyEqualizerSettings();
         if (state.hooks.syncEqPresetUI) state.hooks.syncEqPresetUI();
       }
-      if (target.type === 'range') applyAppearanceSoon();
-      else applyAppearance();
+      const deferLayout = target.type === 'range' && ['textFontSize', 'textLineHeight', 'textLetterSpacing', 'textWeight', 'uiScale'].includes(key);
+      if (!deferLayout) {
+        if (target.type === 'range') applyAppearanceSoon();
+        else applyAppearance();
+      }
       syncSettingControls(key, state.settings[key], target.value);
       scheduleSettingsSave();
     }
