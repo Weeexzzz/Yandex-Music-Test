@@ -163,6 +163,7 @@ const DEFAULT_SETTINGS = {
   hideAiMusic: false,
   aiAutoDislike: false,
   preferLocalFiles: true,
+  localMusicFolders: [],
 
   // Тексты и Genius
   geniusToken: '',
@@ -1393,6 +1394,85 @@ function createWindow() {
 /* ------------------------------------------------------------------ */
 /* IPC                                                                 */
 /* ------------------------------------------------------------------ */
+
+const LOCAL_AUDIO_EXTS = new Set(['.mp3', '.flac', '.m4a', '.wav', '.ogg', '.aac', '.opus']);
+let localIndexCache = { at: 0, files: [] };
+
+function normalizeSearchText(text) {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')
+    .replace(/[^a-zа-яё0-9]+/gi, ' ')
+    .trim();
+}
+
+function scanLocalMusicFolders(force) {
+  const now = Date.now();
+  if (!force && now - localIndexCache.at < 30000 && localIndexCache.files.length) {
+    return localIndexCache.files;
+  }
+  const s = getSettings();
+  const roots = new Set();
+  const dl = s.downloadFolder || DEFAULT_DOWNLOADS;
+  if (dl) roots.add(dl);
+  if (Array.isArray(s.localMusicFolders)) {
+    s.localMusicFolders.forEach((dir) => { if (typeof dir === 'string' && dir.trim()) roots.add(dir.trim()); });
+  }
+  const collected = [];
+  const walk = (dir, depth) => {
+    if (depth > 4 || collected.length > 8000) return;
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return; }
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full, depth + 1);
+      } else if (entry.isFile()) {
+        const ext = path.extname(entry.name).toLowerCase();
+        if (!LOCAL_AUDIO_EXTS.has(ext)) continue;
+        const base = entry.name.slice(0, -ext.length);
+        collected.push({ path: full, norm: normalizeSearchText(base) });
+      }
+    }
+  };
+  roots.forEach((dir) => { if (fs.existsSync(dir)) walk(dir, 0); });
+  localIndexCache = { at: now, files: collected };
+  return collected;
+}
+
+ipcMain.handle('volna:pick-music-folder', async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: 'Выберите папку с музыкой',
+    properties: ['openDirectory'],
+  });
+  if (result.canceled || !result.filePaths || !result.filePaths[0]) return { ok: false, canceled: true };
+  const folder = result.filePaths[0];
+  const current = Array.isArray(getSettings().localMusicFolders) ? getSettings().localMusicFolders.slice() : [];
+  if (!current.includes(folder)) current.push(folder);
+  const next = saveSettings({ localMusicFolders: current });
+  localIndexCache.at = 0;
+  return { ok: true, folder, folders: next.localMusicFolders };
+});
+
+ipcMain.handle('volna:find-local-track', async (_event, payload) => {
+  const titleNorm = normalizeSearchText(payload && payload.title);
+  const artistNorm = normalizeSearchText(payload && payload.artist);
+  if (!titleNorm || titleNorm.length < 2) return { ok: false };
+  const files = scanLocalMusicFolders(false);
+  if (!files.length) return { ok: false };
+  const firstArtist = artistNorm.split(' ')[0] || '';
+  let best = null;
+  for (const file of files) {
+    if (!file.norm) continue;
+    if (file.norm.includes(titleNorm)) {
+      if (artistNorm && (file.norm.includes(artistNorm) || (firstArtist.length >= 3 && file.norm.includes(firstArtist)))) {
+        return { ok: true, localPath: file.path };
+      }
+      if (!best && file.norm === titleNorm) best = file.path;
+    }
+  }
+  return best ? { ok: true, localPath: best } : { ok: false };
+});
 
 ipcMain.handle('volna:get-bootstrap', async () => {
   let user = authUser;

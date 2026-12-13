@@ -248,6 +248,7 @@
       hideAiMusic: false,
       aiAutoDislike: false,
       preferLocalFiles: true,
+      localMusicFolders: [],
       geniusToken: '',
       lyricsSource: 'auto',
       minimizeToTray: false,
@@ -1426,6 +1427,19 @@
     const result = await api.getStream({ trackId: track.id, quality: state.settings.quality || 'hq' });
     if (!result.ok) throw new Error(result.error || 'Не удалось включить трек');
     if (result.preview) {
+      // Если без подписки Яндекс отдал превью — незаметно ищем полный локальный файл на ПК.
+      if (state.settings.preferLocalFiles !== false && api.findLocalTrack) {
+        try {
+          const found = await api.findLocalTrack({ title: track.title, artist: track.artist });
+          if (found && found.ok && found.localPath) {
+            const local = await api.getLocalAudio(found.localPath);
+            if (local && local.ok && local.audio && local.audio.dataUrl) {
+              track.localPath = found.localPath;
+              return local.audio.dataUrl;
+            }
+          }
+        } catch (_) {}
+      }
       const key = String(track.id);
       if (!state.previewNotified.has(key)) {
         state.previewNotified.add(key);
@@ -2204,8 +2218,13 @@ function findTrack(id, listName) {
         '<div class="action-row"><button type="button" class="small-button" data-extra-action="language-pick">Выбрать файл</button>' +
         '<button type="button" class="small-button danger" data-extra-action="language-clear">Вернуть русский</button></div>', true) +
 
-      panel('library', 'Загрузки', '<p class="panel-text">Куда сохранять треки. Качество и обработка звука — в окне «Звук и эквалайзер» на плеере.</p>' +
-        '<div class="setting-row" style="align-items:flex-start"><div class="setting-copy"><div class="setting-name">Папка</div><div class="setting-hint" style="word-break:break-all">' + escapeHtml(s.downloadFolder || state.downloadsFolder || 'meoWWave в Загрузках') + '</div></div><div class="action-row" style="margin-top:0"><button type="button" class="small-button" data-action="pick-folder">Изменить</button><button type="button" class="small-button" data-action="open-folder">Открыть</button></div></div>') +
+      panel('library', 'Загрузки и локальная музыка', '<p class="panel-text">Куда сохранять треки и откуда автоматически подставлять полные локальные версии (MP3, FLAC, M4A, WAV, OGG), если у аккаунта нет подписки.</p>' +
+        '<div class="setting-row" style="align-items:flex-start"><div class="setting-copy"><div class="setting-name">Папка загрузок</div><div class="setting-hint" style="word-break:break-all">' + escapeHtml(s.downloadFolder || state.downloadsFolder || 'meoWWave в Загрузках') + '</div></div><div class="action-row" style="margin-top:0"><button type="button" class="small-button" data-action="pick-folder">Изменить</button><button type="button" class="small-button" data-action="open-folder">Открыть</button></div></div>' +
+        '<div class="setting-row" style="align-items:flex-start"><div class="setting-copy"><div class="setting-name">Локальные папки с музыкой</div><div class="setting-hint">' +
+        (Array.isArray(s.localMusicFolders) && s.localMusicFolders.length
+          ? s.localMusicFolders.map((dir, i) => '<div style="display:flex;align-items:center;gap:8px;margin-top:4px"><span style="word-break:break-all">' + escapeHtml(dir) + '</span><button type="button" class="mini-button" data-action="remove-music-folder" data-index="' + i + '" aria-label="Убрать">' + icon('close') + '</button></div>').join('')
+          : 'Папки не добавлены — сканируется папка загрузок') +
+        '</div></div><div class="action-row" style="margin-top:0"><button type="button" class="small-button" data-action="add-music-folder">Добавить папку</button></div></div>') +
 
       panel('system', 'Контакты и сотрудничество', '<p class="panel-text">Предложения, сотрудничество, идеи и любой фидбек — пишите на почту или в GitHub.</p>' +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Почта для сотрудничества</div>' +
@@ -2829,6 +2848,27 @@ function findTrack(id, listName) {
     if (action === 'clear-wallpaper') { clearWallpaper(); return; }
     if (action === 'pick-font') { pickFont(); return; }
     if (action === 'clear-font') { clearFont(); return; }
+    if (action === 'add-music-folder') {
+      if (!api.pickMusicFolder) return;
+      api.pickMusicFolder().then((res) => {
+        if (res && res.ok && Array.isArray(res.folders)) {
+          state.settings.localMusicFolders = res.folders;
+          if (state.view === 'settings') renderSettings();
+        }
+      });
+      return;
+    }
+    if (action === 'remove-music-folder') {
+      const idx = Number(element && element.dataset ? element.dataset.index : -1);
+      const list = Array.isArray(state.settings.localMusicFolders) ? state.settings.localMusicFolders.slice() : [];
+      if (idx >= 0 && idx < list.length) {
+        list.splice(idx, 1);
+        state.settings.localMusicFolders = list;
+        scheduleSettingsSave();
+        if (state.view === 'settings') renderSettings();
+      }
+      return;
+    }
     if (action === 'pick-folder') { pickFolder(); return; }
     if (action === 'open-folder') { api.openFolder().then((result) => { if (result && !result.ok) toast(result.error || 'Не удалось открыть папку', true); }); return; }
     if (action === 'show-item') { api.showItem(element.dataset.localPath); return; }
