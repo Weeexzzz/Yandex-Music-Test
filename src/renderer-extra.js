@@ -1630,9 +1630,8 @@
     const layoutToggles = layoutKeys.map(([key, label]) => '<label class="chip-toggle" title="Показать или скрыть: ' + escapeAttr(label) + '">' +
       '<input type="checkbox" data-layout="' + key + '"' + (s.playerLayout && s.playerLayout[key] !== false ? ' checked' : '') + '> ' + label + '</label>').join('');
 
-    const uiStyleCurrent = ['liquid-glass', 'md3e', 'glass-md3e'].includes(s.uiTheme) ? s.uiTheme : 'classic';
+    const uiStyleCurrent = ['liquid-glass', 'md3e', 'glass-md3e'].includes(s.uiTheme) ? s.uiTheme : 'liquid-glass';
     const uiStyleCards = [
-      ['classic', 'Классический', 'Строгий чёрно-белый стиль meoWWave'],
       ['liquid-glass', 'Apple Liquid Glass', 'Полупрозрачное стекло, блики и SF-типографика Apple'],
       ['md3e', 'MD3E (Material 3)', 'Тональные карточки и выразительные формы Material 3'],
       ['glass-md3e', 'Glass + MD3E', 'Гибрид: выразительные формы Material 3 + жидкое стекло'],
@@ -2133,17 +2132,16 @@
       return true;
     }
     if (action === 'set-ui-theme') {
-      const styleId = String((element && element.dataset ? element.dataset.uiTheme : '') || 'classic');
-      const normalized = ['liquid-glass', 'md3e', 'glass-md3e'].includes(styleId) ? styleId : 'classic';
+      const styleId = String((element && element.dataset ? element.dataset.uiTheme : '') || 'liquid-glass');
+      const normalized = ['liquid-glass', 'md3e', 'glass-md3e'].includes(styleId) ? styleId : 'liquid-glass';
       const coverActive = coverModeValue(state.settings.coverTheme) !== 'off';
-      const currentPreset = String(state.settings.themePreset || 'mono');
+      const currentPreset = String(state.settings.themePreset || 'liquid-glass');
       const isMatchingPreset =
         (normalized === 'liquid-glass' && (currentPreset === 'liquid-glass' || currentPreset === 'liquid-glass-light')) ||
         (normalized === 'md3e' && (currentPreset === 'md3e' || currentPreset === 'md3e-dark')) ||
-        (normalized === 'glass-md3e' && currentPreset === 'glass-md3e') ||
-        (normalized === 'classic' && !['liquid-glass', 'liquid-glass-light', 'md3e', 'md3e-dark', 'glass-md3e'].includes(currentPreset));
+        (normalized === 'glass-md3e' && currentPreset === 'glass-md3e');
       if (!coverActive && !isMatchingPreset && app.applyThemePreset) {
-        const targetPreset = normalized === 'liquid-glass' ? 'liquid-glass' : (normalized === 'md3e' ? 'md3e-dark' : (normalized === 'glass-md3e' ? 'glass-md3e' : 'mono'));
+        const targetPreset = normalized === 'liquid-glass' ? 'liquid-glass' : (normalized === 'md3e' ? 'md3e-dark' : 'glass-md3e');
         app.applyThemePreset(targetPreset);
       } else {
         state.settings.uiTheme = normalized;
@@ -2174,8 +2172,8 @@
       return true;
     }
     if (action === 'onboarding-theme') {
-      const id = String((element && element.dataset ? element.dataset.onboardingTheme : '') || 'classic');
-      const normalized = ['liquid-glass', 'md3e', 'glass-md3e'].includes(id) ? id : 'classic';
+      const id = String((element && element.dataset ? element.dataset.onboardingTheme : '') || 'liquid-glass');
+      const normalized = ['liquid-glass', 'md3e', 'glass-md3e'].includes(id) ? id : 'liquid-glass';
       const coverActive = coverModeValue(state.settings.coverTheme) !== 'off';
       if (coverActive) {
         state.settings.uiTheme = normalized;
@@ -2183,7 +2181,7 @@
         if (state.hooks.coverPaletteToggle) state.hooks.coverPaletteToggle();
         scheduleSettingsSave();
       } else if (app.applyThemePreset) {
-        const presetId = normalized === 'classic' ? 'mono' : (normalized === 'md3e' ? 'md3e-dark' : normalized);
+        const presetId = normalized === 'md3e' ? 'md3e-dark' : normalized;
         app.applyThemePreset(presetId);
       }
       onboardingRender();
@@ -2204,7 +2202,8 @@
       state.settings.coverTheme = ['light', 'dark'].includes(mode) ? mode : 'off';
       applyAppearance();
       if (state.hooks.coverPaletteToggle) state.hooks.coverPaletteToggle();
-      scheduleSettingsSave();
+      if (app.flushSettings) app.flushSettings();
+      else scheduleSettingsSave();
       onboardingRender();
       return true;
     }
@@ -2848,7 +2847,7 @@
   function onboardingRender() {
     if (!overlay) return;
     const s = state.settings;
-    const currentStyle = ['liquid-glass', 'md3e', 'glass-md3e'].includes(s.uiTheme) ? s.uiTheme : 'classic';
+    const currentStyle = ['liquid-glass', 'md3e', 'glass-md3e'].includes(s.uiTheme) ? s.uiTheme : 'liquid-glass';
     const currentPreset = String(s.themePreset || 'mono');
     const isLightTone = ['mono-light', 'liquid-glass-light', 'md3e', 'cream'].includes(currentPreset);
     const coverMode = coverModeValue(s.coverTheme);
@@ -2864,7 +2863,6 @@
         '</div>';
     } else if (onboardingStepIndex === 1) {
       const styleCards = [
-        ['classic', 'Классический', 'Строгий чёрно-белый минимализм meoWWave'],
         ['liquid-glass', 'Apple Liquid Glass', 'Стеклянные поверхности, блики и SF-типографика'],
         ['md3e', 'MD3E (Material 3)', 'Тональные контейнеры и Expressive-формы'],
         ['glass-md3e', 'Glass + MD3E', 'Гибрид стекла Liquid Glass и форм Material 3'],
@@ -2986,7 +2984,12 @@
   state.hooks.openSoundModal = openSoundModal;
   state.hooks.closeSoundModal = closeSoundModal;
   state.hooks.openAccountModal = openAccountModal;
-  state.hooks.afterBoot = function () { setTimeout(openOnboarding, 2300); };
+  state.hooks.afterBoot = function () {
+    if (coverModeValue(state.settings.coverTheme) !== 'off' && state.current) {
+      applyCoverPalette(state.current);
+    }
+    setTimeout(openOnboarding, 2300);
+  };
   state.hooks.syncEqPresetUI = updateSoundModalState;
   state.hooks.action = handleAction;
   state.hooks.searchDone = searchDone;

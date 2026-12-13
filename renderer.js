@@ -200,8 +200,8 @@
       accent: '#ffffff',
       theme: 'dark',
       themeMode: 'custom',
-      themePreset: 'mono',
-      uiTheme: 'classic',
+      themePreset: 'liquid-glass',
+      uiTheme: 'liquid-glass',
       onboardingDone: false,
       themePresets: {},
       themeColors: Object.assign({}, DEFAULT_THEME_COLORS),
@@ -880,7 +880,7 @@
 
     root.setAttribute('data-theme', mode);
     root.setAttribute('data-surface-tone', lightMaterial ? 'light' : 'dark');
-    root.setAttribute('data-ui-theme', ['liquid-glass', 'md3e', 'glass-md3e'].includes(s.uiTheme) ? s.uiTheme : 'classic');
+    root.setAttribute('data-ui-theme', ['liquid-glass', 'md3e', 'glass-md3e'].includes(s.uiTheme) ? s.uiTheme : 'liquid-glass');
     document.body.classList.toggle('no-animations', s.animations === false || Boolean(s.lowSpecMode));
     document.body.classList.toggle('low-spec', Boolean(s.lowSpecMode));
     document.body.classList.toggle('thin-scrollbars', !!s.thinScrollbars);
@@ -961,9 +961,11 @@
     state.settings.themePreset = id;
     state.settings.themeColors = colors;
     state.settings.accent = colors.accent;
-    state.settings.uiTheme = ['liquid-glass', 'md3e', 'glass-md3e'].includes(preset.style) ? preset.style : 'classic';
-    state.settings.coverTheme = 'off';
+    state.settings.uiTheme = ['liquid-glass', 'md3e', 'glass-md3e'].includes(preset.style) ? preset.style : (['liquid-glass', 'md3e', 'glass-md3e'].includes(state.settings.uiTheme) ? state.settings.uiTheme : 'liquid-glass');
     applyAppearance();
+    if (coverThemeMode(state.settings.coverTheme) !== 'off' && state.hooks.coverPaletteToggle) {
+      state.hooks.coverPaletteToggle();
+    }
     scheduleSettingsSave();
     if (state.view === 'settings') {
       const top = view.scrollTop;
@@ -3586,9 +3588,6 @@ function findTrack(id, listName) {
         state.settings[colorGroup] = Object.assign({}, state.settings[colorGroup] || {}, {
           [colorKey]: value,
         });
-        state.settings.coverTheme = 'off';
-        const coverToggle = container.querySelector('[data-setting="coverTheme"]');
-        if (coverToggle) coverToggle.value = 'off';
         if (alphaInput) {
           const label = container.querySelector('[data-color-hex="' + colorKey + '"]');
           if (label) label.textContent = String(target.value || '').toUpperCase() + ' · ' + Math.round(alpha * 100) + '%';
@@ -3651,11 +3650,9 @@ function findTrack(id, listName) {
       }
       if (key === 'accent') {
         state.settings.themeColors = Object.assign({}, state.settings.themeColors || {}, { accent: target.value });
-        state.settings.coverTheme = 'off';
       }
       if (key === 'textColor') {
         state.settings.themeColors = Object.assign({}, state.settings.themeColors || {}, { text: target.value });
-        state.settings.coverTheme = 'off';
       }
       if (key === 'volume' || key === 'speed') applyAudioSettings();
       if (key === 'sleepMinutes') {
@@ -3696,6 +3693,7 @@ function findTrack(id, listName) {
       }
       if (key === 'coverTheme' && state.hooks.coverPaletteToggle) {
         state.hooks.coverPaletteToggle();
+        flushSettings();
       }
       if (key !== 'themePreset' && key !== 'equalizerPreset') {
         applyAppearance();
@@ -3963,7 +3961,7 @@ function findTrack(id, listName) {
         const value = Number(state.settings[key]);
         if (Number.isFinite(value)) state.settings[key] = value;
       });
-      if (!['liquid-glass', 'md3e', 'glass-md3e', 'classic'].includes(state.settings.uiTheme)) state.settings.uiTheme = 'classic';
+      if (!['liquid-glass', 'md3e', 'glass-md3e'].includes(state.settings.uiTheme)) state.settings.uiTheme = 'liquid-glass';
       state.settings.themeColors = Object.assign({}, DEFAULT_THEME_COLORS, state.settings.themeColors || {});
       state.settings.themePresets = state.settings.themePresets && typeof state.settings.themePresets === 'object'
         ? state.settings.themePresets : {};

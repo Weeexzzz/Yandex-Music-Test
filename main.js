@@ -82,7 +82,7 @@ const DEFAULT_SETTINGS = {
   accent: '#ffffff',
   themeMode: 'custom',
   themePreset: 'mono',
-  uiTheme: 'classic',
+  uiTheme: 'liquid-glass',
   onboardingDone: false,
   themePresets: {},
   themeColors: {
@@ -242,7 +242,7 @@ function getSettings() {
   if (!Object.prototype.hasOwnProperty.call(stored || {}, 'onboardingDone')) {
     result.onboardingDone = existingSettings;
   }
-  if (!['classic', 'liquid-glass', 'md3e', 'glass-md3e'].includes(result.uiTheme)) result.uiTheme = 'classic';
+  if (!['liquid-glass', 'md3e', 'glass-md3e'].includes(result.uiTheme)) result.uiTheme = 'liquid-glass';
   if (!result.splitMigrationDone) {
     if (!stored || !stored.actionPlacement || stored.actionPlacement === 'right') result.actionPlacement = 'split';
     result.splitMigrationDone = true;
@@ -275,10 +275,7 @@ function getSettings() {
     writeJson(SETTINGS_PATH, result);
   }
   if (!result.glassRangeV104Done) {
-    /* Старая шкала 0–1 не совпадала с ползунком 20–92 %. Переводим
-       плотность на новую шкалу и возвращаем темам главный приоритет. */
     result.glassOpacity = 0.9;
-    result.coverTheme = 'off';
     result.glassRangeV104Done = true;
     writeJson(SETTINGS_PATH, result);
   }
