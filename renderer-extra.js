@@ -609,26 +609,32 @@
   function fadeDecks(outIndex, inIndex, seconds) {
     const graph = applyAudioGraph();
     if (!graph || !graph.deckGains || !graph.deckGains[outIndex] || !graph.deckGains[inIndex]) return;
-    if (graph.context.state === 'suspended') graph.context.resume().catch(() => {});
     const duration = Math.max(0.3, Number(seconds) || 1);
-    const now = graph.context.currentTime;
-    const outParam = graph.deckGains[outIndex].gain;
-    const inParam = graph.deckGains[inIndex].gain;
-    const segments = 24;
-    try {
-      outParam.cancelScheduledValues(now);
-      inParam.cancelScheduledValues(now);
-      outParam.setValueAtTime(1, now);
-      inParam.setValueAtTime(0, now);
-      for (let i = 1; i <= segments; i += 1) {
-        const p = i / segments;
-        const t = now + p * duration;
-        outParam.linearRampToValueAtTime(Math.cos(p * 0.5 * Math.PI), t);
-        inParam.linearRampToValueAtTime(Math.sin(p * 0.5 * Math.PI), t);
+    const schedule = () => {
+      const now = graph.context.currentTime;
+      const outParam = graph.deckGains[outIndex].gain;
+      const inParam = graph.deckGains[inIndex].gain;
+      const segments = 24;
+      try {
+        outParam.cancelScheduledValues(now);
+        inParam.cancelScheduledValues(now);
+        outParam.setValueAtTime(1, now);
+        inParam.setValueAtTime(0, now);
+        for (let i = 1; i <= segments; i += 1) {
+          const p = i / segments;
+          const t = now + p * duration;
+          outParam.linearRampToValueAtTime(Math.cos(p * 0.5 * Math.PI), t);
+          inParam.linearRampToValueAtTime(Math.sin(p * 0.5 * Math.PI), t);
+        }
+      } catch (_) {
+        outParam.value = 0;
+        inParam.value = 1;
       }
-    } catch (_) {
-      outParam.value = 0;
-      inParam.value = 1;
+    };
+    if (graph.context.state === 'suspended') {
+      graph.context.resume().then(schedule).catch(schedule);
+    } else {
+      schedule();
     }
   }
 
@@ -857,16 +863,22 @@
   }
   function artistCards(items, action) {
     const kind = action === 'open-album' ? 'album' : action === 'open-playlist' ? 'playlist' : 'artist';
-    return '<div class="artist-section-grid">' + items.slice(0, 12).map((item) => {
+    return '<div class="artist-cards-grid">' + items.slice(0, 12).map((item) => {
       const id = item.id || item.artistId || item.kind || '';
       const extra = action === 'open-playlist'
         ? ' data-kind="' + escapeAttr(item.kind || id) + '"'
         : ' data-id="' + escapeAttr(id) + '"';
-      return '<div class="artist-card-wrap">' +
-        '<button type="button" class="mood-card" data-extra-action="' + escapeAttr(action) + '"' + extra + ' style="' + coverStyle(item.cover || item.image) + '">' +
-        '<span class="mood-title">' + escapeHtml(item.title || item.name || '') + '</span>' +
-        '<span class="mood-sub">' + escapeHtml(action === 'open-album' ? (item.artist || 'Альбом') : action === 'open-playlist' ? 'Плейлист' : 'Исполнитель') + '</span></button>' +
-        (id ? collectionHeart(kind, id) : '') +
+      const title = item.title || item.name || '';
+      const sub = action === 'open-album'
+        ? [item.year, item.artist].filter(Boolean).join(' · ') || 'Альбом'
+        : action === 'open-playlist' ? 'Плейлист' : 'Исполнитель';
+      const isRound = action === 'open-artist';
+      return '<div class="artist-tile">' +
+        '<button type="button" class="artist-tile-body" data-extra-action="' + escapeAttr(action) + '"' + extra + '>' +
+        '<div class="artist-tile-cover' + (isRound ? ' is-round' : '') + '" style="' + coverStyle(item.cover || item.image) + '"></div>' +
+        '<span class="artist-tile-title">' + escapeHtml(title) + '</span>' +
+        '<span class="artist-tile-sub">' + escapeHtml(sub) + '</span></button>' +
+        (id ? '<div class="artist-tile-like">' + collectionHeart(kind, id) + '</div>' : '') +
         '</div>';
     }).join('') + '</div>';
   }
@@ -882,69 +894,63 @@
     const chart = Array.isArray(page.chartTracks) ? page.chartTracks : [];
     const collabs = Array.isArray(page.collabs) ? page.collabs : [];
     const similar = Array.isArray(page.similar) ? page.similar : [];
-    const profile = page.profile && typeof page.profile === 'object' ? page.profile : null;
-    const stats = page.stats && typeof page.stats === 'object' ? page.stats : null;
-    const genres = Array.isArray(item.genres) ? item.genres : Array.isArray(page.genres) ? page.genres : [];
-    const links = Array.isArray(item.links) ? item.links : Array.isArray(page.links) ? page.links : [];
-    const statLabels = {
-      lastMonthListeners: 'слушателей за месяц', listeners: 'слушателей', likesCount: 'лайков',
-      lastMonthListenersDelta: 'прирост за месяц', albumsCount: 'альбомов',
-      tracksCount: 'треков', followersCount: 'подписчиков', likes: 'лайков', tracks: 'треков',
-      albums: 'альбомов', playlistsCount: 'плейлистов', concertsCount: 'концертов',
-    };
-    const statOrder = ['lastMonthListeners', 'listeners', 'lastMonthListenersDelta', 'likesCount', 'followersCount', 'tracksCount', 'albumsCount'];
-    const formatStat = (key, value) => {
-      const number = Number(value);
-      if (!Number.isFinite(number)) return String(value == null ? '' : value);
-      const sign = key === 'lastMonthListenersDelta' && number > 0 ? '+' : '';
-      return sign + number.toLocaleString('ru-RU');
-    };
-    const profileLabels = {
-      name: 'Имя', description: 'Описание', likesCount: 'Лайков',
-      country: 'Страна', birthday: 'Дата рождения', genre: 'Жанр',
-    };
-    const statKeys = stats
-      ? statOrder.filter((key) => stats[key] != null).concat(Object.keys(stats).filter((key) => statOrder.indexOf(key) < 0 && stats[key] != null))
-      : [];
-    const statHtml = statKeys.length ? statKeys.map((key) =>
-      '<div class="artist-stat"><strong>' + escapeHtml(formatStat(key, stats[key])) + '</strong><span>' +
-      escapeHtml(statLabels[key] || key) + '</span></div>').join('') : '';
+    const stats = page.stats && typeof page.stats === 'object' ? page.stats : {};
+    const genres = (Array.isArray(item.genres) ? item.genres : Array.isArray(page.genres) ? page.genres : []).slice(0, 4);
+    const description = String(item.description || page.description || (page.profile && page.profile.description) || '').trim();
+
+    const metaParts = [];
+    const listeners = Number(stats.lastMonthListeners || stats.listeners || 0);
+    if (listeners > 0) metaParts.push(listeners.toLocaleString('ru-RU') + ' слушателей в месяц');
+    const likesCount = Number(stats.likesCount || stats.likes || 0);
+    if (likesCount > 0) metaParts.push(likesCount.toLocaleString('ru-RU') + ' лайков');
+    if (tracks.length) metaParts.push(tracks.length + ' треков');
+    if (albums.length) metaParts.push(albums.length + ' альбомов');
+
     const genreHtml = genres.length ? '<div class="artist-genres">' + genres.map((genre) =>
-      '<span class="chip-toggle">' + escapeHtml(typeof genre === 'string' ? genre : (genre.name || '')) + '</span>').join('') + '</div>' : '';
-    const linkHtml = links.length ? '<div class="artist-links">' + links.map((link) =>
-      smallButton('open-url', escapeHtml(link.title || link.label || 'Ссылка'), ' data-url="' + escapeAttr(link.url || link.href || '') + '"')).join('') + '</div>' : '';
-    const chartHtml = chart.length ? '<div class="chart-list">' + chart.slice(0, 20).map((track, index) =>
+      '<span class="artist-genre-pill">' + escapeHtml(typeof genre === 'string' ? genre : (genre.name || '')) + '</span>').join('') + '</div>' : '';
+
+    const avatarHtml = cover
+      ? '<div class="artist-cover" style="' + coverStyle(cover) + '"></div>'
+      : '<div class="artist-cover artist-cover-fallback">' + escapeHtml(String(name).slice(0, 1).toUpperCase()) + '</div>';
+
+    const topBtn = top.length
+      ? '<button type="button" class="small-button artist-btn-primary" data-extra-action="artist-play-top">' + icon('play') + '<span>Слушать</span></button>'
+      : '';
+    const waveBtn = item.id
+      ? '<button type="button" class="small-button" data-extra-action="artist-wave" data-id="' + escapeAttr(item.id) + '">' + icon('together') + '<span>Моя волна</span></button>'
+      : '';
+
+    const hero = '<div class="artist-topbar">' +
+      '<button type="button" class="small-button" data-extra-action="back-home">' + icon('chevronLeft') + '<span>Назад</span></button></div>' +
+      '<section class="artist-hero">' + avatarHtml +
+      '<div class="artist-hero-copy">' +
+      '<div class="eyebrow">Исполнитель</div>' +
+      '<h1 class="page-title artist-name">' + escapeHtml(name) + '</h1>' +
+      (metaParts.length ? '<p class="artist-meta-line">' + escapeHtml(metaParts.join(' · ')) + '</p>' : '') +
+      genreHtml +
+      '<div class="artist-actions">' + topBtn + waveBtn + (item.id ? collectionHeart('artist', item.id) : '') + '</div>' +
+      '</div></section>';
+
+    const chartHtml = chart.length ? '<div class="chart-list">' + chart.slice(0, 15).map((track, index) =>
       '<div class="chart-row">' +
       '<span class="chart-rank">' + (index + 1) + '</span>' +
       '<button type="button" class="chart-cover" style="' + coverStyle(track.cover) + '" data-action="play" data-track-id="' + escapeAttr(track.id) + '" data-list="artist" aria-label="Играть"></button>' +
       '<div class="chart-copy"><strong>' + escapeHtml(track.title || '') + '</strong><small>' + escapeHtml(track.artist || name) + '</small></div>' +
       '<span class="chart-duration">' + formatTime(track.duration) + '</span></div>').join('') + '</div>' : '';
-    const profileHtml = profile ? '<div class="artist-profile">' + Object.keys(profile).map((key) => {
-      const value = profile[key];
-      if (value == null || typeof value === 'object' || value === '') return '';
-      return '<div class="setting-row"><div class="setting-copy"><div class="setting-name">' +
-        escapeHtml(profileLabels[key] || key) + '</div></div>' +
-        '<span class="setting-value">' + escapeHtml(String(value)) + '</span></div>';
-    }).join('') + '</div>' : '';
-    const hero = '<section class="artist-hero">' +
-      (cover ? '<div class="artist-cover" style="' + coverStyle(cover) + '"></div>' : '') +
-      '<div class="artist-hero-copy"><div class="eyebrow">Исполнитель</div>' +
-      '<h1 class="page-title">' + escapeHtml(name) + '</h1>' +
-      (item.description || page.description ? '<p class="page-subtitle">' + escapeHtml(item.description || page.description) + '</p>' : '') +
-      (statHtml ? '<div class="artist-stats">' + statHtml + '</div>' : '') + genreHtml + linkHtml +
-      '<div class="artist-actions">' + (item.id ? smallButton('artist-wave', 'Моя волна', ' data-id="' + escapeAttr(item.id) + '"') + collectionHeart('artist', item.id) : '') + '</div>' + '</div></section>';
-    const empty = '<p class="artist-empty">Данных пока нет.</p>';
-    const listeners = stats && (stats.lastMonthListeners || stats.listeners);
-    return head('Каталог', name, listeners ? String(listeners) + ' слушателей' : 'Страница исполнителя',
-      smallButton('back-home', 'Назад')) + hero +
-      artistSection('Популярные треки', top.length ? rows(top, 'artist') : empty, true) +
-      artistSection('Альбомы', albums.length ? artistCards(albums, 'open-album') : '') +
+
+    const aboutHtml = description ? '<div class="artist-about-card">' + escapeHtml(description) + '</div>' : '';
+    const showAllTracks = tracks.length > top.length;
+
+    return '<div class="artist-page">' + hero +
+      artistSection('Популярные треки', top.length ? rows(top, 'artist') : '<p class="artist-empty">Треки не найдены.</p>', true) +
+      artistSection('Альбомы и релизы', albums.length ? artistCards(albums, 'open-album') : '') +
+      artistSection('Похожие исполнители', similar.length ? artistCards(similar, 'open-artist') : '') +
       artistSection('Плейлисты', playlists.length ? artistCards(playlists, 'open-playlist') : '') +
       artistSection('Чарт месяца', chartHtml) +
-      artistSection('Профиль', profileHtml) +
       artistSection('Коллаборации', collabs.length ? artistCards(collabs, 'open-artist') : '') +
-      artistSection('Похожие исполнители', similar.length ? artistCards(similar, 'open-artist') : '') +
-      artistSection('Все треки', tracks.length ? rows(tracks, 'artist') : empty, true);
+      artistSection('Об исполнителе', aboutHtml) +
+      (showAllTracks ? artistSection('Все треки', rows(tracks, 'artist'), true) : '') +
+      '</div>';
   }
 
   /* ------------------------------------------------------------------ */
@@ -2228,6 +2234,12 @@
         element.classList.toggle('is-active', liked);
         element.innerHTML = icon(liked ? 'heartFill' : 'heart');
       }
+      return true;
+    }
+    if (action === 'artist-play-top') {
+      const page = state.artistPage || {};
+      const list = (Array.isArray(page.topTracks) && page.topTracks.length) ? page.topTracks : (Array.isArray(page.tracks) ? page.tracks : []);
+      if (list.length) playTrack(list[0], list, { force: true });
       return true;
     }
     if (action === 'artist-wave') {

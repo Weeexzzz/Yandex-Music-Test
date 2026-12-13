@@ -1668,8 +1668,12 @@
   function startCrossfade() {
     if (state.crossfading || state.pendingPlay || !audio.duration || audio.paused) return;
     if (state.settings.repeat === 'one') return;
-    const remaining = audio.duration - audio.currentTime;
-    const duration = Math.min(Number(state.settings.crossfade) || 0, audio.duration / 2, remaining);
+    const rate = audio.playbackRate || 1;
+    const remaining = Math.max(0, audio.duration - audio.currentTime);
+    const realRemaining = remaining / rate;
+    const configured = Math.min(12, Math.max(0, Number(state.settings.crossfade) || 0));
+    const maxAllowed = (audio.duration / rate) * 0.45;
+    const duration = Math.min(configured, maxAllowed, realRemaining);
     if (duration <= 0.4) return;
     const index = nextTrackIndex(1, 'ended');
     if (index < 0) return;
@@ -1697,8 +1701,9 @@
 
     const beginFade = () => {
       if (!state.crossfading || request !== playRequest) { abortBeforeSwitch(); return; }
-      const remNow = Number.isFinite(outgoingEl.duration) ? Math.max(0.35, outgoingEl.duration - outgoingEl.currentTime) : duration;
-      const fadeSec = (outgoingEl.ended || outgoingEl.paused) ? 0.35 : Math.min(duration, Math.max(0.5, remNow));
+      const outRate = outgoingEl.playbackRate || 1;
+      const remNow = Number.isFinite(outgoingEl.duration) ? Math.max(0.35, (outgoingEl.duration - outgoingEl.currentTime) / outRate) : duration;
+      const fadeSec = (outgoingEl.ended || outgoingEl.paused) ? 0.35 : Math.min(duration, Math.max(0.45, remNow));
 
       // Переключаем активную деку сразу: входящий трек играет в своей деке без
       // перекладывания src и без перемотки — никакого стыка и повтора.
@@ -1716,7 +1721,7 @@
       state.crossfadeTimer = setTimeout(() => {
         if (request !== playRequest) return;
         finishCrossfade();
-      }, Math.round(fadeSec * 1000) + 160);
+      }, Math.round(fadeSec * 1000) + 120);
     };
 
     const startStandby = (source) => {
@@ -3250,6 +3255,21 @@ function findTrack(id, listName) {
       syncCurrentRow(false);
       updateMobilePlayer();
     });
+    function checkCrossfadeTrigger() {
+      if (!audio.duration || audio.paused || state.crossfading || state.pendingPlay) return;
+      const rate = audio.playbackRate || 1;
+      const realRemaining = Math.max(0, audio.duration - audio.currentTime) / rate;
+      const trim = Math.min(Number(state.settings.trimSilence) || 0, (audio.duration / rate) * 0.25);
+      const fade = Math.min(12, Math.max(0, Number(state.settings.crossfade) || 0), (audio.duration / rate) * 0.45);
+      if (fade >= 0.4) {
+        if (realRemaining <= fade + trim + 5 && !state.audioNextReadyId) preloadNextTrack().catch(() => {});
+        if (realRemaining <= fade + trim + 0.18) startCrossfade();
+      } else if (trim > 0 && realRemaining <= trim && state.settings.repeat !== 'one') {
+        playNext(1, 'ended');
+      }
+    }
+    setInterval(checkCrossfadeTrigger, 200);
+
     audio.addEventListener('timeupdate', () => {
       const viewTime = audio.currentTime;
       const viewDuration = audio.duration;
@@ -3273,18 +3293,7 @@ function findTrack(id, listName) {
         mProgress.value = String(Math.round((viewTime / viewDuration) * 1000));
         updateRangeFill(mProgress);
       }
-      if (audio.duration && !state.crossfading && !state.pendingPlay) {
-        const remaining = audio.duration - audio.currentTime;
-        const trim = Math.min(Number(state.settings.trimSilence) || 0, audio.duration / 4);
-        const fade = Math.min(Number(state.settings.crossfade) || 0, audio.duration / 2);
-        if (fade >= 0.4) {
-          // Заранее прогреваем запасную деку за 5 сек до начала кроссфейда, чтобы не терять время на буферизацию.
-          if (remaining <= fade + trim + 5 && !state.audioNextReadyId) preloadNextTrack().catch(() => {});
-          if (remaining <= fade + trim + 0.35) startCrossfade();
-        } else if (trim > 0 && remaining <= trim && state.settings.repeat !== 'one') {
-          playNext(1, 'ended');
-        }
-      }
+      checkCrossfadeTrigger();
       if (state.hooks.timeupdate) state.hooks.timeupdate(viewTime * 1000);
       if (Date.now() >= state.waveAutoLoadNextAt) {
         autoAppendWaveMoreIfNeeded();

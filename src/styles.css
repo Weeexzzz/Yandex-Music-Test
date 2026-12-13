@@ -7250,3 +7250,268 @@ body {
   letter-spacing: var(--text-spacing, 0px) !important;
   text-shadow: var(--text-shadow, none) !important;
 }
+
+/* ================================================================== */
+/* v1.8.1 — единые ровные ползунки, центровка кнопок и профиль автора */
+/* ================================================================== */
+
+/* Единая математика всех горизонтальных ползунков во всех 3 темах:
+   classic и liquid-glass: track 4px, thumb 14px -> margin-top: -5px
+   md3e: track 6px, thumb 6x18px -> margin-top: -6px */
+input[type="range"]:not(.eq-slider) {
+  -webkit-appearance: none !important;
+  appearance: none !important;
+  height: 22px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  background: transparent !important;
+  vertical-align: middle;
+}
+input[type="range"]:not(.eq-slider)::-webkit-slider-runnable-track {
+  height: 4px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(90deg, var(--color-accent) 0 var(--fill, 0%), var(--contrast-track, rgba(var(--text-rgb), 0.20)) var(--fill, 0%) 100%) !important;
+}
+input[type="range"]:not(.eq-slider)::-webkit-slider-thumb {
+  -webkit-appearance: none !important;
+  appearance: none !important;
+  width: 14px !important;
+  height: 14px !important;
+  margin-top: -5px !important;
+  border-radius: 50% !important;
+  border: 0 !important;
+  background: var(--color-accent) !important;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.35) !important;
+}
+html[data-ui-theme="liquid-glass"] input[type="range"]:not(.eq-slider)::-webkit-slider-thumb {
+  background: #ffffff !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35), 0 0 0 0.5px rgba(0, 0, 0, 0.14) !important;
+}
+html[data-ui-theme="md3e"] input[type="range"]:not(.eq-slider)::-webkit-slider-runnable-track {
+  height: 6px !important;
+}
+html[data-ui-theme="md3e"] input[type="range"]:not(.eq-slider)::-webkit-slider-thumb {
+  width: 6px !important;
+  height: 18px !important;
+  margin-top: -6px !important;
+  border-radius: 999px !important;
+  background: var(--color-accent) !important;
+  box-shadow: 0 0 0 2px var(--color-surface-alt) !important;
+}
+
+/* Строгая центровка иконок в абсолютно всех кнопках. */
+.small-button,
+.icon-button,
+.mini-button,
+.collection-like,
+.fs-close,
+.modal-head button,
+.row-actions button,
+.library-actions button {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px;
+  line-height: 1 !important;
+}
+.icon-button,
+.mini-button,
+.collection-like,
+.fs-close,
+.row-actions button {
+  padding: 0 !important;
+}
+.small-button svg,
+.collection-like svg,
+.fs-close svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+  flex-shrink: 0;
+  margin: 0 !important;
+}
+
+/* Переработанная страница профиля исполнителя. */
+.artist-page {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding-bottom: 24px;
+}
+.artist-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+}
+.artist-hero {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  margin: 0;
+  padding: 24px;
+  border-radius: var(--radius-panel);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+.artist-cover {
+  width: 164px;
+  height: 164px;
+  flex: 0 0 164px;
+  border-radius: 50% !important;
+  background-size: cover;
+  background-position: center;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.34);
+  border: 2px solid rgba(var(--text-rgb), 0.12);
+}
+.artist-cover-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 56px;
+  font-weight: 800;
+  background: rgba(var(--accent-rgb), 0.18);
+  color: var(--accent);
+}
+.artist-hero-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+.artist-name {
+  margin: 0 !important;
+}
+.artist-meta-line {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.artist-genres {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 2px 0 0;
+}
+.artist-genre-pill {
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: rgba(var(--text-rgb), 0.08);
+  color: var(--muted);
+}
+.artist-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 8px;
+}
+.artist-btn-primary {
+  background: var(--accent) !important;
+  color: var(--color-accent-ink, #090b10) !important;
+  border-color: transparent !important;
+  font-weight: 700 !important;
+}
+.artist-actions .collection-like {
+  width: 40px;
+  height: 40px;
+  border-radius: 50% !important;
+  border: 1px solid var(--color-border);
+  background: rgba(var(--text-rgb), 0.06);
+}
+.artist-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  gap: 14px;
+  margin-top: 10px;
+}
+.artist-tile {
+  position: relative;
+  border-radius: 18px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  overflow: hidden;
+  transition: transform 0.16s ease, border-color 0.16s ease;
+}
+.artist-tile:hover {
+  transform: translateY(-2px);
+  border-color: rgba(var(--accent-rgb), 0.4);
+}
+.artist-tile-body {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 12px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.artist-tile-cover {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 12px;
+  background-size: cover;
+  background-position: center;
+  background-color: rgba(var(--text-rgb), 0.08);
+  margin-bottom: 4px;
+}
+.artist-tile-cover.is-round {
+  border-radius: 50%;
+}
+.artist-tile-title {
+  display: block;
+  width: 100%;
+  font-size: 13.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.artist-tile-sub {
+  display: block;
+  width: 100%;
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.artist-tile-like {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+}
+.artist-tile-like .collection-like {
+  width: 32px;
+  height: 32px;
+  border-radius: 50% !important;
+  background: rgba(10, 10, 14, 0.65);
+  color: #fff;
+  backdrop-filter: blur(8px);
+}
+.artist-about-card {
+  padding: 18px 20px;
+  border-radius: var(--radius-panel);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+@media (max-width: 720px) {
+  .artist-hero {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .artist-cover {
+    width: 124px;
+    height: 124px;
+    flex-basis: 124px;
+  }
+}
