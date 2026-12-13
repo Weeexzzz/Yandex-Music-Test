@@ -7809,3 +7809,22 @@ html[data-ui-theme="glass-md3e"] body:not(.low-spec) :is(.panel, .panel-wide, .h
   -webkit-backdrop-filter: blur(var(--glass-blur, 18px)) saturate(180%);
   backdrop-filter: blur(var(--glass-blur, 18px)) saturate(180%);
 }
+
+/* ================================================================== */
+/* v1.9.1 — чистый интерфейс без лишних горизонтальных полос          */
+/* ================================================================== */
+
+.topbar {
+  border-bottom: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.settings-group-title {
+  border-bottom: 0 !important;
+  padding-bottom: 2px !important;
+}
+html[data-ui-theme="liquid-glass"] .setting-row {
+  border-bottom: 0 !important;
+}
