@@ -99,6 +99,7 @@ contextBridge.exposeInMainWorld('volna', {
       return { ok: false, error: (error && error.message) || String(error) };
     }
   },
+  installUpdate: (payload) => invoke('volna:install-update', payload),
   discordUpdate: (payload) => invoke('volna:discord-update', payload),
 
   minimize: () => invoke('volna:window-minimize'),
@@ -112,4 +113,5 @@ contextBridge.exposeInMainWorld('volna', {
   onTogetherStatus: (callback) => listen('volna:together-status', callback),
   onTogetherMessage: (callback) => listen('volna:together-message', callback),
   onTogetherLog: (callback) => listen('volna:together-log', callback),
+  onUpdateProgress: (callback) => listen('volna:update-progress', callback),
 });

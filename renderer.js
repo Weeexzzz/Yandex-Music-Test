@@ -2211,6 +2211,7 @@ function findTrack(id, listName) {
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Разработчик</div><div class="setting-hint">weeexzzz</div></div><span class="setting-value">standalone</span></div>' +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Версия</div><div class="setting-hint">meoWWave ' + escapeHtml(state.version || '1.2.1') + '</div></div><span class="setting-value">v' + escapeHtml(state.version || '1.2.1') + '</span></div>' +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Обновления</div><div class="setting-hint">Проверить GitHub Release</div></div><div class="action-row" style="margin-top:0"><button type="button" class="small-button" data-extra-action="check-updates">Проверить</button></div></div>' +
+        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Мастер настройки</div><div class="setting-hint">Открыть окно первоначальной настройки</div></div><div class="action-row" style="margin-top:0"><button type="button" class="small-button" data-extra-action="open-onboarding">Открыть</button></div></div>' +
         '<div id="update-status" class="update-status"></div>', true) +
       (state.hooks.settingsExtra ? state.hooks.settingsExtra() : '') + '</div></div>' +
       '<aside class="settings-index">' + SETTINGS_CATEGORIES.map(([key, label]) =>

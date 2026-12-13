@@ -1976,6 +1976,28 @@
   /* Обновления                                                           */
   /* ------------------------------------------------------------------ */
 
+  let updateProgressSubscribed = false;
+
+  function ensureUpdateProgressListener() {
+    if (updateProgressSubscribed || !api.onUpdateProgress) return;
+    updateProgressSubscribed = true;
+    api.onUpdateProgress((data) => {
+      const wrap = $('#update-progress-wrap');
+      const fill = $('#update-progress-fill');
+      const text = $('#update-progress-text');
+      const btn = $('[data-extra-action="update-install"]');
+      if (!wrap) return;
+      wrap.hidden = false;
+      const pct = Math.min(100, Math.max(0, Number(data && data.percent) || 0));
+      if (fill) fill.style.width = pct + '%';
+      if (text) text.textContent = String((data && data.text) || (pct + '%'));
+      if (data && data.stage === 'error') {
+        wrap.classList.add('is-error');
+        if (btn) { btn.disabled = false; btn.textContent = 'Повторить обновление'; }
+      }
+    });
+  }
+
   function openUpdateModal(info) {
     const host = $('#overlay-host');
     if (!host || !info) return;
@@ -1983,25 +2005,30 @@
       setTimeout(() => openUpdateModal(info), 1500);
       return;
     }
+    ensureUpdateProgressListener();
     state.updateInfo = info;
     const notes = info.notes
-      ? '<p class="account-modal-hint">' + escapeHtml(info.notes.slice(0, 420)) + '</p>'
+      ? '<div class="update-notes-box">' + escapeHtml(info.notes) + '</div>'
       : '';
-    const download = info.installerUrl
-      ? '<button type="button" class="small-button" data-extra-action="update-download">Скачать обновление</button>'
-      : '';
+    const canSelfUpdate = Boolean(api.installUpdate && (info.installerUrl || info.zipUrl));
+    const installBtn = canSelfUpdate
+      ? '<button type="button" class="small-button onboarding-primary" data-extra-action="update-install">Обновить сейчас</button>'
+      : (info.installerUrl ? '<button type="button" class="small-button onboarding-primary" data-extra-action="update-download">Скачать обновление</button>' : '');
     const release = info.url
       ? '<button type="button" class="small-button" data-extra-action="update-release">Открыть релиз</button>'
       : '';
     host.innerHTML = '<div class="modal-backdrop" data-extra-action="close-update-modal">' +
       '<div class="modal account-modal update-modal" role="dialog" aria-modal="true" aria-label="Обновление">' +
       '<div class="modal-head"><div><h2>Доступно обновление</h2>' +
-      '<p class="sound-head-sub">Новая версия ' + escapeHtml(info.version || '') + '</p></div>' +
+      '<p class="sound-head-sub">Новая версия v' + escapeHtml(info.version || '') + ' (сейчас v' + escapeHtml(state.version || '') + ')</p></div>' +
       '<button type="button" class="mini-button" data-extra-action="close-update-modal" aria-label="Закрыть">' +
       icon('close') + '</button></div>' + notes +
-      '<div class="account-modal-actions">' + download + release +
+      '<div id="update-progress-wrap" class="update-progress-wrap" hidden>' +
+      '<div class="update-progress-track"><div id="update-progress-fill" class="update-progress-fill"></div></div>' +
+      '<div id="update-progress-text" class="update-progress-text">Подготовка…</div></div>' +
+      '<div class="account-modal-actions">' + installBtn + release +
       '<button type="button" class="small-button" data-extra-action="close-update-modal">Позже</button>' +
-      '<button type="button" class="small-button danger" data-extra-action="update-skip">Пропустить версию</button>' +
+      '<button type="button" class="small-button danger" data-extra-action="update-skip">Пропустить</button>' +
       '</div></div></div>';
   }
 
@@ -2018,9 +2045,10 @@
     return {
       available,
       version: String(data.version || data.latest || data.latestVersion || ''),
-      notes: String(data.notes || data.changelog || data.description || '').slice(0, 600),
+      notes: String(data.notes || data.changelog || data.description || '').slice(0, 1200),
       url: String(data.url || data.releaseUrl || data.pageUrl || ''),
       installerUrl: String(data.installerUrl || data.downloadUrl || data.exeUrl || data.assetUrl || ''),
+      zipUrl: String(data.zipUrl || ''),
       error: String(data.error || ''),
     };
   }
@@ -2048,13 +2076,15 @@
         } else if (state.settings.skipVersion === info.version) {
           status.textContent = 'Версия ' + info.version + ' пропущена';
         } else {
+          state.updateInfo = info;
           const release = info.url
             ? '<button type="button" class="small-button" data-extra-action="open-url" data-url="' + escapeAttr(info.url) + '">Открыть релиз</button>' : '';
-          const installer = info.installerUrl
-            ? '<button type="button" class="small-button" data-extra-action="open-url" data-url="' + escapeAttr(info.installerUrl) + '">Скачать установщик</button>' : '';
-          status.innerHTML = '<div class="update-offer"><strong>Доступна версия ' + escapeHtml(info.version || 'обновления') + '</strong>' +
-            (info.notes ? '<span class="update-notes">' + escapeHtml(info.notes) + '</span>' : '') +
-            '<span class="action-row" style="margin-top:0">' + release + installer + '</span></div>';
+          const installBtn = api.installUpdate && (info.installerUrl || info.zipUrl)
+            ? '<button type="button" class="small-button onboarding-primary" data-extra-action="update-open-modal">Обновить сейчас</button>'
+            : (info.installerUrl ? '<button type="button" class="small-button" data-extra-action="open-url" data-url="' + escapeAttr(info.installerUrl) + '">Скачать установщик</button>' : '');
+          status.innerHTML = '<div class="update-offer"><strong>Доступна версия v' + escapeHtml(info.version || '') + '</strong>' +
+            (info.notes ? '<span class="update-notes">' + escapeHtml(info.notes.slice(0, 260)) + '</span>' : '') +
+            '<span class="action-row" style="margin-top:0">' + installBtn + release + '</span></div>';
         }
       }
       return info;
@@ -2085,17 +2115,19 @@
     if (action === 'set-ui-theme') {
       const styleId = String((element && element.dataset ? element.dataset.uiTheme : '') || 'classic');
       const normalized = ['liquid-glass', 'md3e'].includes(styleId) ? styleId : 'classic';
+      const coverActive = coverModeValue(state.settings.coverTheme) !== 'off';
       const currentPreset = String(state.settings.themePreset || 'mono');
       const isMatchingPreset =
         (normalized === 'liquid-glass' && (currentPreset === 'liquid-glass' || currentPreset === 'liquid-glass-light')) ||
         (normalized === 'md3e' && (currentPreset === 'md3e' || currentPreset === 'md3e-dark')) ||
         (normalized === 'classic' && !['liquid-glass', 'liquid-glass-light', 'md3e', 'md3e-dark'].includes(currentPreset));
-      if (!isMatchingPreset && app.applyThemePreset) {
+      if (!coverActive && !isMatchingPreset && app.applyThemePreset) {
         const targetPreset = normalized === 'liquid-glass' ? 'liquid-glass' : (normalized === 'md3e' ? 'md3e-dark' : 'mono');
         app.applyThemePreset(targetPreset);
       } else {
         state.settings.uiTheme = normalized;
         applyAppearance();
+        if (coverActive && state.hooks.coverPaletteToggle) state.hooks.coverPaletteToggle();
         scheduleSettingsSave();
         if (state.view === 'settings') {
           const top = view.scrollTop;
@@ -2105,27 +2137,92 @@
       }
       return true;
     }
+    if (action === 'open-onboarding') {
+      openOnboarding(true);
+      return true;
+    }
     if (action === 'onboarding-next') {
-      if (onboardingStepIndex >= 2) { finishOnboarding(); return true; }
+      if (onboardingStepIndex >= 3) { finishOnboarding(); return true; }
       onboardingStepIndex += 1;
+      onboardingRender();
+      return true;
+    }
+    if (action === 'onboarding-prev') {
+      onboardingStepIndex = Math.max(0, onboardingStepIndex - 1);
       onboardingRender();
       return true;
     }
     if (action === 'onboarding-theme') {
       const id = String((element && element.dataset ? element.dataset.onboardingTheme : '') || 'classic');
-      const presetId = id === 'classic' ? 'mono' : id;
-      if (app.applyThemePreset && app.applyThemePreset(presetId)) {
-        onboardingStepIndex = 2;
+      const normalized = ['liquid-glass', 'md3e'].includes(id) ? id : 'classic';
+      const coverActive = coverModeValue(state.settings.coverTheme) !== 'off';
+      if (coverActive) {
+        state.settings.uiTheme = normalized;
+        applyAppearance();
+        if (state.hooks.coverPaletteToggle) state.hooks.coverPaletteToggle();
+        scheduleSettingsSave();
+      } else if (app.applyThemePreset) {
+        const presetId = normalized === 'classic' ? 'mono' : (normalized === 'md3e' ? 'md3e-dark' : 'liquid-glass');
+        app.applyThemePreset(presetId);
+      }
+      onboardingRender();
+      return true;
+    }
+    if (action === 'onboarding-tone') {
+      const tone = String((element && element.dataset ? element.dataset.tone : '') || 'dark');
+      const style = state.settings.uiTheme || 'classic';
+      let presetId = tone === 'light' ? 'mono-light' : 'mono';
+      if (style === 'liquid-glass') presetId = tone === 'light' ? 'liquid-glass-light' : 'liquid-glass';
+      else if (style === 'md3e') presetId = tone === 'light' ? 'md3e' : 'md3e-dark';
+      if (app.applyThemePreset) app.applyThemePreset(presetId);
+      onboardingRender();
+      return true;
+    }
+    if (action === 'onboarding-cover') {
+      const mode = String((element && element.dataset ? element.dataset.coverMode : '') || 'off');
+      state.settings.coverTheme = ['light', 'dark'].includes(mode) ? mode : 'off';
+      applyAppearance();
+      if (state.hooks.coverPaletteToggle) state.hooks.coverPaletteToggle();
+      scheduleSettingsSave();
+      onboardingRender();
+      return true;
+    }
+    if (action === 'onboarding-quality') {
+      const q = String((element && element.dataset ? element.dataset.quality : '') || 'hq');
+      state.settings.quality = ['lossless', 'hq', 'nq'].includes(q) ? q : 'hq';
+      scheduleSettingsSave();
+      onboardingRender();
+      return true;
+    }
+    if (action === 'onboarding-crossfade') {
+      const sec = Math.min(12, Math.max(0, Number(element && element.dataset ? element.dataset.crossfade : 0) || 0));
+      state.settings.crossfade = sec;
+      scheduleSettingsSave();
+      onboardingRender();
+      return true;
+    }
+    if (action === 'onboarding-toggle') {
+      const key = String((element && element.dataset ? element.dataset.key : '') || '');
+      if (['autoCheckUpdates', 'minimizeToTray', 'startupAnimation'].includes(key)) {
+        state.settings[key] = !state.settings[key];
+        applyAppearance();
+        scheduleSettingsSave();
         onboardingRender();
       }
       return true;
     }
-    if (action === 'onboarding-skip' || action === 'onboarding-finish') {
+    if (action === 'onboarding-login') {
       finishOnboarding();
+      if (app.login) app.login();
       return true;
     }
-    if (action === 'onboarding-close') {
-      fadeOutOverlay();
+    if (action === 'onboarding-guest') {
+      finishOnboarding();
+      if (app.enterGuest) app.enterGuest();
+      return true;
+    }
+    if (action === 'onboarding-skip' || action === 'onboarding-finish' || action === 'onboarding-close') {
+      finishOnboarding();
       return true;
     }
     if (action === 'collection-like') {
@@ -2145,6 +2242,34 @@
     }
     if (action === 'open-sound') {
       openSoundModal();
+      return true;
+    }
+    if (action === 'update-open-modal') {
+      if (state.updateInfo) openUpdateModal(state.updateInfo);
+      return true;
+    }
+    if (action === 'update-install') {
+      const info = state.updateInfo;
+      if (!info || !api.installUpdate) return true;
+      ensureUpdateProgressListener();
+      const wrap = $('#update-progress-wrap');
+      const text = $('#update-progress-text');
+      if (wrap) { wrap.hidden = false; wrap.classList.remove('is-error'); }
+      if (text) text.textContent = 'Подготовка к загрузке…';
+      if (element) { element.disabled = true; element.textContent = 'Обновляю…'; }
+      api.installUpdate({
+        installerUrl: info.installerUrl,
+        zipUrl: info.zipUrl,
+        version: info.version,
+      }).then((res) => {
+        if (res && res.ok === false) {
+          toast('Не удалось обновить: ' + (res.error || 'ошибка'), true);
+          if (element) { element.disabled = false; element.textContent = 'Повторить обновление'; }
+        }
+      }).catch((err) => {
+        toast('Не удалось обновить: ' + (err && err.message || err), true);
+        if (element) { element.disabled = false; element.textContent = 'Повторить обновление'; }
+      });
       return true;
     }
     if (action === 'update-download') {
@@ -2695,49 +2820,100 @@
 
   function onboardingRender() {
     if (!overlay) return;
+    const s = state.settings;
+    const currentStyle = ['liquid-glass', 'md3e'].includes(s.uiTheme) ? s.uiTheme : 'classic';
+    const currentPreset = String(s.themePreset || 'mono');
+    const isLightTone = ['mono-light', 'liquid-glass-light', 'md3e', 'cream'].includes(currentPreset);
+    const coverMode = coverModeValue(s.coverTheme);
+    const quality = s.quality || 'hq';
+    const crossfade = Number(s.crossfade) || 0;
+
     let stepHtml = '';
     if (onboardingStepIndex === 0) {
-      stepHtml = '<div class="onboarding-step">' +
+      stepHtml = '<div class="onboarding-step onboarding-welcome">' +
+        '<div class="onboarding-logo"><img src="assets/logo.png" alt="meoWWave"></div>' +
         '<h3 class="onboarding-title">Добро пожаловать в meoWWave</h3>' +
-        '<p class="onboarding-text">Это первый запуск приложения. Выберите стиль интерфейса: Apple Liquid Glass, Material Design 3 Expressive (MD3E) или классический. Всё можно изменить позже в настройках.</p>' +
-      '</div>';
+        '<p class="onboarding-text">Давайте за минуту настроим внешний вид, звук и обновления под тебя. Всё это можно поменять позже в «Настройках».</p>' +
+        '</div>';
     } else if (onboardingStepIndex === 1) {
-      const presets = app.allThemePresets ? app.allThemePresets() : {};
-      const current = state.settings.uiTheme || 'classic';
-      const choices = ['liquid-glass', 'md3e', 'classic'].map((id) => {
-        const presetId = id === 'classic' ? 'mono' : id;
-        const preset = presets[presetId] || null;
-        const sub = id === 'liquid-glass' ? 'Стеклянные поверхности' : (id === 'md3e' ? 'Тональные поверхности Material 3' : 'Тёмная базовая тема');
-        return '<button type="button" class="theme-choice' + (current === id ? ' is-on' : '') + '" data-extra-action="onboarding-theme" data-onboarding-theme="' + id + '">' +
-          '<span class="theme-choice-name">' + (preset ? preset.label : id) + '</span>' +
-          '<span class="theme-choice-sub">' + sub + '</span>' +
-        '</button>';
-      }).join('');
+      const styleCards = [
+        ['classic', 'Классический', 'Строгий чёрно-белый минимализм meoWWave'],
+        ['liquid-glass', 'Apple Liquid Glass', 'Стеклянные поверхности, блики, парящий плеер и SF-типографика'],
+        ['md3e', 'MD3E (Material 3)', 'Тональные контейнеры, крупные формы-пилюли и Expressive-типографика'],
+      ].map(([id, title, sub]) =>
+        '<button type="button" class="theme-choice' + (currentStyle === id ? ' is-on' : '') +
+        '" data-extra-action="onboarding-theme" data-onboarding-theme="' + id + '">' +
+        '<span class="theme-choice-name">' + title + '</span>' +
+        '<span class="theme-choice-sub">' + sub + '</span></button>').join('');
+      const tonePills = '<div class="onboarding-row"><span class="onboarding-label">Палитра</span><div class="onboarding-pills">' +
+        '<button type="button" class="onboarding-pill' + (!isLightTone && coverMode === 'off' ? ' is-on' : '') + '" data-extra-action="onboarding-tone" data-tone="dark">Тёмная</button>' +
+        '<button type="button" class="onboarding-pill' + (isLightTone && coverMode === 'off' ? ' is-on' : '') + '" data-extra-action="onboarding-tone" data-tone="light">Светлая</button>' +
+        '</div></div>';
+      const coverPills = '<div class="onboarding-row"><span class="onboarding-label">Тема по обложке</span><div class="onboarding-pills">' +
+        [['off', 'Выкл'], ['dark', 'Тёмная'], ['light', 'Светлая']].map(([m, lbl]) =>
+          '<button type="button" class="onboarding-pill' + (coverMode === m ? ' is-on' : '') + '" data-extra-action="onboarding-cover" data-cover-mode="' + m + '">' + lbl + '</button>').join('') +
+        '</div></div>';
       stepHtml = '<div class="onboarding-step">' +
-        '<h3 class="onboarding-title">Выберите стиль</h3>' +
-        '<p class="onboarding-text">Liquid Glass — новые стеклянные поверхности. MD3E — тональные поверхности Material 3. Классический — текущий вид.</p>' +
-        '<div class="onboarding-choices">' + choices + '</div>' +
-      '</div>';
+        '<h3 class="onboarding-title">Стиль интерфейса</h3>' +
+        '<p class="onboarding-text">Изменения видны сразу на фоне — выбери то, что ближе.</p>' +
+        '<div class="onboarding-choices">' + styleCards + '</div>' +
+        tonePills + coverPills + '</div>';
+    } else if (onboardingStepIndex === 2) {
+      const qPills = [['lossless', 'Максимальное'], ['hq', 'Высокое'], ['nq', 'Обычное']].map(([val, lbl]) =>
+        '<button type="button" class="onboarding-pill' + (quality === val ? ' is-on' : '') + '" data-extra-action="onboarding-quality" data-quality="' + val + '">' + lbl + '</button>').join('');
+      const cfPills = [[0, 'Выкл'], [3, '3 с'], [6, '6 с']].map(([val, lbl]) =>
+        '<button type="button" class="onboarding-pill' + (crossfade === val ? ' is-on' : '') + '" data-extra-action="onboarding-crossfade" data-crossfade="' + val + '">' + lbl + '</button>').join('');
+      const toggleItem = (key, title, hint) =>
+        '<button type="button" class="onboarding-toggle' + (s[key] !== false && Boolean(s[key]) ? ' is-on' : '') + '" data-extra-action="onboarding-toggle" data-key="' + key + '">' +
+        '<span><strong>' + title + '</strong><small>' + hint + '</small></span>' +
+        '<span class="onboarding-check">' + (s[key] !== false && Boolean(s[key]) ? 'Вкл' : 'Выкл') + '</span></button>';
+      stepHtml = '<div class="onboarding-step">' +
+        '<h3 class="onboarding-title">Звук и поведение</h3>' +
+        '<div class="onboarding-row"><span class="onboarding-label">Качество звука</span><div class="onboarding-pills">' + qPills + '</div></div>' +
+        '<div class="onboarding-row"><span class="onboarding-label">Кроссфейд</span><div class="onboarding-pills">' + cfPills + '</div></div>' +
+        '<div class="onboarding-toggles">' +
+        toggleItem('autoCheckUpdates', 'Автопроверка обновлений', 'Показывать окно при выходе новой версии') +
+        toggleItem('minimizeToTray', 'Сворачивать в трей', 'Закрытие окна оставляет музыку в фоне') +
+        toggleItem('startupAnimation', 'Анимация запуска', 'Быстрый полёт кота по дуге при старте') +
+        '</div></div>';
     } else {
-      stepHtml = '<div class="onboarding-step"><h3 class="onboarding-title">Готово!</h3><p class="onboarding-text">Тема выбрана. Окно больше не появится.</p></div>';
+      const authBlock = state.authed
+        ? '<p class="onboarding-text">Аккаунт Яндекса уже подключён — полные треки и «Моя волна» готовы.</p>'
+        : '<p class="onboarding-text">Войди в аккаунт Яндекса для полных треков и библиотеки, либо начни в гостевом режиме (поиск и превью).</p>' +
+          '<div class="onboarding-auth-row">' +
+          '<button type="button" class="small-button" data-extra-action="onboarding-login">Войти по коду</button>' +
+          '<button type="button" class="small-button" data-extra-action="onboarding-guest">Слушать как гость</button>' +
+          '</div>';
+      stepHtml = '<div class="onboarding-step">' +
+        '<h3 class="onboarding-title">Всё готово!</h3>' +
+        authBlock +
+        '<p class="onboarding-text">При желании этот мастер всегда можно открыть снова в «Настройки → О приложении».</p>' +
+        '</div>';
     }
-    const skip = onboardingStepIndex === 0 ? '<button type="button" class="small-button" data-extra-action="onboarding-skip">Пропустить</button>' : '';
-    const nextAction = onboardingStepIndex === 2 ? 'onboarding-finish' : 'onboarding-next';
-    const nextText = onboardingStepIndex === 2 ? 'Закрыть' : 'Далее';
+
+    const dots = [0, 1, 2, 3].map((i) => '<span class="onboarding-dot' + (i === onboardingStepIndex ? ' is-on' : '') + '"></span>').join('');
+    const leftBtn = onboardingStepIndex === 0
+      ? '<button type="button" class="small-button" data-extra-action="onboarding-skip">Пропустить</button>'
+      : '<button type="button" class="small-button" data-extra-action="onboarding-prev">Назад</button>';
+    const nextAction = onboardingStepIndex >= 3 ? 'onboarding-finish' : 'onboarding-next';
+    const nextText = onboardingStepIndex === 0 ? 'Начать настройку' : (onboardingStepIndex >= 3 ? 'Готово' : 'Далее');
+
     overlay.innerHTML =
       '<div class="modal-backdrop onboarding-backdrop" data-extra-action="onboarding-close">' +
-      '<div class="onboarding-window" role="dialog" aria-modal="true" aria-label="Первый запуск">' +
-      '<div class="onboarding-head"><div class="onboarding-kicker">meoWWave · настройка</div>' +
+      '<div class="onboarding-window" role="dialog" aria-modal="true" aria-label="Первоначальная настройка">' +
+      '<div class="onboarding-head"><div class="onboarding-kicker">meoWWave · первый запуск</div>' +
+      '<div class="onboarding-dots">' + dots + '</div>' +
       '<button type="button" class="mini-button" data-extra-action="onboarding-close" aria-label="Закрыть">✕</button></div>' +
       stepHtml +
-      '<div class="onboarding-actions">' + skip + '<button type="button" class="small-button" data-extra-action="' + nextAction + '">' + nextText + '</button>' +
-      '</div>' +
-      '</div></div>';
+      '<div class="onboarding-actions">' + leftBtn +
+      '<button type="button" class="small-button onboarding-primary" data-extra-action="' + nextAction + '">' + nextText + '</button>' +
+      '</div></div></div>';
   }
 
-  function openOnboarding() {
-    if (state.settings.onboardingDone) return;
+  function openOnboarding(force) {
+    if (!force && state.settings.onboardingDone) return;
     if (!overlay) return;
+    onboardingStepIndex = 0;
     onboardingRender();
   }
 

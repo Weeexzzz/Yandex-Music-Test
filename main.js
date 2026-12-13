@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const os = require('node:os');
+const { spawn } = require('node:child_process');
 
 const APP_NAME = 'meoWWave';
 const APP_DISPLAY = 'meoWWave';
@@ -1529,7 +1530,9 @@ ipcMain.handle('volna:check-updates', async () => {
     const assets = Array.isArray(release.assets) ? release.assets : [];
     const asset = assets.find((item) => /\.exe$/i.test(String(item.name || '')))
       || assets.find((item) => /\.exe($|\?)/i.test(String(item.browser_download_url || '')))
-      || assets[0]
+      || null;
+    const zipAsset = assets.find((item) => /\.zip$/i.test(String(item.name || '')))
+      || assets.find((item) => /\.zip($|\?)/i.test(String(item.browser_download_url || '')))
       || null;
     return {
       ok: true,
@@ -1538,6 +1541,7 @@ ipcMain.handle('volna:check-updates', async () => {
       updateAvailable: Boolean(latestVersion) && compareVersions(latestVersion, currentVersion) > 0,
       releaseUrl: String(release.html_url || ''),
       assetUrl: asset ? String(asset.browser_download_url || '') : '',
+      zipUrl: zipAsset ? String(zipAsset.browser_download_url || '') : '',
       publishedAt: String(release.published_at || ''),
       notes: String(release.body || ''),
     };
@@ -1545,6 +1549,125 @@ ipcMain.handle('volna:check-updates', async () => {
     return { ok: false, error: (error && error.message) || String(error) };
   } finally {
     clearTimeout(timer);
+  }
+});
+
+let updateInProgress = false;
+
+function sendUpdateProgress(payload) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('volna:update-progress', payload);
+  }
+}
+
+ipcMain.handle('volna:install-update', async (_event, payload) => {
+  if (updateInProgress) return { ok: false, error: 'Обновление уже выполняется' };
+  const installerUrl = String((payload && payload.installerUrl) || '');
+  const zipUrl = String((payload && payload.zipUrl) || '');
+  const version = String((payload && payload.version) || 'latest').replace(/[^0-9A-Za-z._-]/g, '');
+  if (!installerUrl && !zipUrl) return { ok: false, error: 'Не найдена ссылка на файл обновления' };
+
+  updateInProgress = true;
+  try {
+    const exePath = process.execPath;
+    const appDir = path.dirname(exePath);
+    const hasUninstaller = fs.existsSync(path.join(appDir, 'Uninstall meoWWave.exe'))
+      || /[\\/]Programs[\\/]/i.test(appDir);
+    const useInstaller = Boolean(installerUrl && (hasUninstaller || !zipUrl));
+    const downloadUrl = useInstaller ? installerUrl : zipUrl;
+    const tempDir = path.join(os.tmpdir(), 'meoWWave-update-' + Date.now());
+    fs.mkdirSync(tempDir, { recursive: true });
+    const targetFile = path.join(tempDir, useInstaller ? ('meoWWave-Setup-' + version + '.exe') : ('meoWWave-' + version + '.zip'));
+
+    sendUpdateProgress({ stage: 'downloading', percent: 0, text: 'Подключение к GitHub…' });
+
+    const response = await net.fetch(downloadUrl, {
+      headers: { 'User-Agent': APP_NAME + '/' + app.getVersion() },
+    });
+    if (!response.ok || !response.body) throw new Error('Не удалось скачать обновление (HTTP ' + response.status + ')');
+
+    const total = Number(response.headers.get('content-length')) || 0;
+    let downloaded = 0;
+    let lastEmit = 0;
+    const writer = fs.createWriteStream(targetFile);
+    const reader = response.body.getReader();
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      writer.write(Buffer.from(value));
+      downloaded += value.byteLength;
+      const now = Date.now();
+      if (now - lastEmit >= 120) {
+        lastEmit = now;
+        const percent = total > 0 ? Math.min(99, Math.round((downloaded / total) * 100)) : 0;
+        const mbDone = (downloaded / (1024 * 1024)).toFixed(1);
+        const mbTotal = total > 0 ? ' / ' + (total / (1024 * 1024)).toFixed(1) + ' МБ' : ' МБ';
+        sendUpdateProgress({
+          stage: 'downloading',
+          percent,
+          text: 'Скачивание: ' + (total > 0 ? percent + '% (' + mbDone + mbTotal + ')' : mbDone + ' МБ'),
+        });
+      }
+    }
+    await new Promise((resolve, reject) => {
+      writer.on('finish', resolve);
+      writer.on('error', reject);
+      writer.end();
+    });
+
+    sendUpdateProgress({ stage: 'installing', percent: 100, text: 'Установка обновления и перезапуск…' });
+
+    const scriptPath = path.join(tempDir, 'apply-update.ps1');
+    const esc = (str) => String(str).replace(/'/g, "''");
+    const psLines = [
+      "$ErrorActionPreference = 'SilentlyContinue'",
+      '$pidToWait = ' + process.pid,
+      'for ($i = 0; $i -lt 60; $i++) {',
+      '  if (-not (Get-Process -Id $pidToWait -ErrorAction SilentlyContinue)) { break }',
+      '  Start-Sleep -Milliseconds 300',
+      '}',
+      'Start-Sleep -Milliseconds 400',
+    ];
+    if (useInstaller) {
+      psLines.push(
+        "$setup = '" + esc(targetFile) + "'",
+        "Start-Process -FilePath $setup -ArgumentList '/S' -Wait",
+        "Start-Process -FilePath '" + esc(exePath) + "'",
+        "Remove-Item -LiteralPath '" + esc(tempDir) + "' -Recurse -Force"
+      );
+    } else {
+      psLines.push(
+        "$zip = '" + esc(targetFile) + "'",
+        "$extract = '" + esc(path.join(tempDir, 'extracted')) + "'",
+        "$appDir = '" + esc(appDir) + "'",
+        'Expand-Archive -LiteralPath $zip -DestinationPath $extract -Force',
+        "$exeFound = Get-ChildItem -Path $extract -Filter 'meoWWave.exe' -Recurse | Select-Object -First 1",
+        '$srcDir = if ($exeFound) { $exeFound.DirectoryName } else { $extract }',
+        'Copy-Item -Path (Join-Path $srcDir "*") -Destination $appDir -Recurse -Force',
+        "Start-Process -FilePath '" + esc(exePath) + "'",
+        "Remove-Item -LiteralPath '" + esc(tempDir) + "' -Recurse -Force"
+      );
+    }
+    fs.writeFileSync(scriptPath, psLines.join('\r\n'), 'utf8');
+
+    const child = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', scriptPath], {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+    });
+    child.unref();
+
+    setTimeout(() => {
+      app.isQuitting = true;
+      app.quit();
+    }, 350);
+
+    return { ok: true };
+  } catch (error) {
+    updateInProgress = false;
+    const message = (error && error.message) || String(error);
+    sendUpdateProgress({ stage: 'error', percent: 0, text: message });
+    return { ok: false, error: message };
   }
 });
 
