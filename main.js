@@ -1571,13 +1571,26 @@ ipcMain.handle('volna:install-update', async (_event, payload) => {
   try {
     const exePath = process.execPath;
     const appDir = path.dirname(exePath);
-    const hasUninstaller = fs.existsSync(path.join(appDir, 'Uninstall meoWWave.exe'))
-      || /[\\/]Programs[\\/]/i.test(appDir);
-    const useInstaller = Boolean(installerUrl && (hasUninstaller || !zipUrl));
-    const downloadUrl = useInstaller ? installerUrl : zipUrl;
+
+    // Проверяем, можем ли писать напрямую в папку приложения (AppData\Local\Programs и portable — можем).
+    let canWriteAppDir = false;
+    try {
+      const probe = path.join(appDir, '.update-write-test-' + Date.now());
+      fs.writeFileSync(probe, 'ok');
+      fs.unlinkSync(probe);
+      canWriteAppDir = true;
+    } catch (_) {
+      canWriteAppDir = false;
+    }
+
+    // Если есть права записи и есть zip — обновляем через zip: распаковываем ДО закрытия,
+    // потом мгновенно копируем через robocopy и сразу перезапускаем (1-2 сек простоя).
+    const useZip = Boolean(zipUrl && canWriteAppDir);
+    const downloadUrl = useZip ? zipUrl : (installerUrl || zipUrl);
     const tempDir = path.join(os.tmpdir(), 'meoWWave-update-' + Date.now());
     fs.mkdirSync(tempDir, { recursive: true });
-    const targetFile = path.join(tempDir, useInstaller ? ('meoWWave-Setup-' + version + '.exe') : ('meoWWave-' + version + '.zip'));
+    const targetFile = path.join(tempDir, useZip ? ('meoWWave-' + version + '.zip') : ('meoWWave-Setup-' + version + '.exe'));
+    const logFile = path.join(app.getPath('userData'), 'update.log');
 
     sendUpdateProgress({ stage: 'downloading', percent: 0, text: 'Подключение к GitHub…' });
 
@@ -1599,13 +1612,14 @@ ipcMain.handle('volna:install-update', async (_event, payload) => {
       const now = Date.now();
       if (now - lastEmit >= 120) {
         lastEmit = now;
-        const percent = total > 0 ? Math.min(99, Math.round((downloaded / total) * 100)) : 0;
+        const maxPct = useZip ? 85 : 95;
+        const percent = total > 0 ? Math.min(maxPct, Math.round((downloaded / total) * maxPct)) : 0;
         const mbDone = (downloaded / (1024 * 1024)).toFixed(1);
         const mbTotal = total > 0 ? ' / ' + (total / (1024 * 1024)).toFixed(1) + ' МБ' : ' МБ';
         sendUpdateProgress({
           stage: 'downloading',
           percent,
-          text: 'Скачивание: ' + (total > 0 ? percent + '% (' + mbDone + mbTotal + ')' : mbDone + ' МБ'),
+          text: 'Скачивание: ' + (total > 0 ? Math.round((downloaded / total) * 100) + '% (' + mbDone + mbTotal + ')' : mbDone + ' МБ'),
         });
       }
     }
@@ -1615,39 +1629,85 @@ ipcMain.handle('volna:install-update', async (_event, payload) => {
       writer.end();
     });
 
-    sendUpdateProgress({ stage: 'installing', percent: 100, text: 'Установка обновления и перезапуск…' });
+    const esc = (str) => String(str).replace(/'/g, "''");
+    let srcDir = '';
+
+    if (useZip) {
+      // Распаковываем архив ДО закрытия приложения, чтобы перезапуск занял 1–2 секунды.
+      sendUpdateProgress({ stage: 'extracting', percent: 90, text: 'Распаковка обновления…' });
+      const extractDir = path.join(tempDir, 'extracted');
+      fs.mkdirSync(extractDir, { recursive: true });
+      await new Promise((resolve, reject) => {
+        const psExtract = spawn('powershell.exe', [
+          '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden',
+          '-Command', "Expand-Archive -LiteralPath '" + esc(targetFile) + "' -DestinationPath '" + esc(extractDir) + "' -Force",
+        ], { windowsHide: true });
+        let errText = '';
+        if (psExtract.stderr) psExtract.stderr.on('data', (chunk) => { errText += String(chunk); });
+        psExtract.on('error', reject);
+        psExtract.on('close', (code) => {
+          if (code === 0) resolve();
+          else reject(new Error('Ошибка распаковки архива' + (errText ? ': ' + errText.trim() : '')));
+        });
+      });
+      const findExeDir = (dir) => {
+        if (fs.existsSync(path.join(dir, 'meoWWave.exe'))) return dir;
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+          if (entry.isDirectory()) {
+            const found = findExeDir(path.join(dir, entry.name));
+            if (found) return found;
+          }
+        }
+        return '';
+      };
+      srcDir = findExeDir(extractDir);
+      if (!srcDir) throw new Error('В архиве обновления не найден meoWWave.exe');
+    }
+
+    sendUpdateProgress({ stage: 'installing', percent: 100, text: 'Применение обновления и перезапуск…' });
 
     const scriptPath = path.join(tempDir, 'apply-update.ps1');
-    const esc = (str) => String(str).replace(/'/g, "''");
     const psLines = [
-      "$ErrorActionPreference = 'SilentlyContinue'",
-      '$pidToWait = ' + process.pid,
-      'for ($i = 0; $i -lt 60; $i++) {',
-      '  if (-not (Get-Process -Id $pidToWait -ErrorAction SilentlyContinue)) { break }',
-      '  Start-Sleep -Milliseconds 300',
+      "$log = '" + esc(logFile) + "'",
+      'function Log($m) { Add-Content -LiteralPath $log -Value ("[" + (Get-Date -Format "HH:mm:ss") + "] " + $m) -Encoding UTF8 -ErrorAction SilentlyContinue }',
+      'Log "=== Start update to ' + esc(version) + ' ==="',
+      "$exe = '" + esc(exePath) + "'",
+      "$appDir = '" + esc(appDir) + "'",
+      // Ждём закрытия ВСЕХ процессов meoWWave из этой папки (main + GPU + renderer).
+      'for ($i = 0; $i -lt 25; $i++) {',
+      '  $procs = @(Get-Process -Name meoWWave -ErrorAction SilentlyContinue | Where-Object { try { $_.Path -eq $exe } catch { $true } })',
+      '  if ($procs.Count -eq 0) { break }',
+      '  Start-Sleep -Milliseconds 200',
       '}',
-      'Start-Sleep -Milliseconds 400',
+      // Если остались «хвосты» GPU/renderer — принудительно завершаем, чтобы освободить файлы.
+      '$left = @(Get-Process -Name meoWWave -ErrorAction SilentlyContinue | Where-Object { try { $_.Path -eq $exe } catch { $false } })',
+      'foreach ($p in $left) { Log ("Killing leftover pid " + $p.Id); Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }',
+      'Start-Sleep -Milliseconds 300',
     ];
-    if (useInstaller) {
+
+    if (useZip) {
       psLines.push(
-        "$setup = '" + esc(targetFile) + "'",
-        "Start-Process -FilePath $setup -ArgumentList '/S' -Wait",
-        "Start-Process -FilePath '" + esc(exePath) + "'",
-        "Remove-Item -LiteralPath '" + esc(tempDir) + "' -Recurse -Force"
+        "$src = '" + esc(srcDir) + "'",
+        'Log "Robocopy $src -> $appDir"',
+        '& robocopy $src $appDir /E /IS /IT /R:8 /W:1 /NFL /NDL /NJH /NJS | Out-Null',
+        'Log ("Robocopy exit=" + $LASTEXITCODE)',
+        'Log "Launching updated exe"',
+        'Start-Process -FilePath $exe -WorkingDirectory $appDir',
+        'Start-Sleep -Milliseconds 600',
+        "Remove-Item -LiteralPath '" + esc(tempDir) + "' -Recurse -Force -ErrorAction SilentlyContinue"
       );
     } else {
       psLines.push(
-        "$zip = '" + esc(targetFile) + "'",
-        "$extract = '" + esc(path.join(tempDir, 'extracted')) + "'",
-        "$appDir = '" + esc(appDir) + "'",
-        'Expand-Archive -LiteralPath $zip -DestinationPath $extract -Force',
-        "$exeFound = Get-ChildItem -Path $extract -Filter 'meoWWave.exe' -Recurse | Select-Object -First 1",
-        '$srcDir = if ($exeFound) { $exeFound.DirectoryName } else { $extract }',
-        'Copy-Item -Path (Join-Path $srcDir "*") -Destination $appDir -Recurse -Force',
-        "Start-Process -FilePath '" + esc(exePath) + "'",
-        "Remove-Item -LiteralPath '" + esc(tempDir) + "' -Recurse -Force"
+        "$setup = '" + esc(targetFile) + "'",
+        'Log "Running NSIS installer /S"',
+        "Start-Process -FilePath $setup -ArgumentList '/S' -Wait",
+        'Start-Sleep -Milliseconds 500',
+        'Log "Launching updated exe"',
+        'Start-Process -FilePath $exe -WorkingDirectory $appDir',
+        "Remove-Item -LiteralPath '" + esc(tempDir) + "' -Recurse -Force -ErrorAction SilentlyContinue"
       );
     }
+
     fs.writeFileSync(scriptPath, psLines.join('\r\n'), 'utf8');
 
     const child = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', scriptPath], {
@@ -1660,7 +1720,7 @@ ipcMain.handle('volna:install-update', async (_event, payload) => {
     setTimeout(() => {
       app.isQuitting = true;
       app.quit();
-    }, 350);
+    }, 250);
 
     return { ok: true };
   } catch (error) {
