@@ -1436,6 +1436,9 @@
   }
 
   function primeAudioNext(id, url) {
+    // Во время кроссфейда в запасной деке плавно затухает уходящий трек —
+    // трогать её нельзя, иначе конец песни резко обрежется.
+    if (state.crossfading) return;
     if (!url || (state.audioNextReadyId === String(id) && audioNext.src === url)) return;
     audioNext.pause();
     audioNext.removeAttribute('src');
@@ -1443,7 +1446,7 @@
     audioNext.preload = 'auto';
     audioNext.load();
     audioNext.currentTime = 0;
-    if (!state.crossfading) setNextOutputVolume(currentVolume());
+    setNextOutputVolume(currentVolume());
     state.audioNextReadyId = String(id);
   }
 
