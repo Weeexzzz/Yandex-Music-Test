@@ -3161,34 +3161,42 @@ function findTrack(id, listName) {
     if (guestButton) guestButton.addEventListener('click', enterGuest);
     const overlayHost = $('#overlay-host');
     if (overlayHost) overlayHost.addEventListener('click', async (event) => {
-      if (event.target.closest('[data-extra-action="close-overlay"]') && state.deviceLoginActive && !state.deviceLoginDismissed) {
-        closeDeviceModal(true);
-        if (api.cancelDeviceLogin) api.cancelDeviceLogin().catch(() => {});
-        toast('Код отменён');
-      }
       const button = event.target.closest('[data-device-action]');
-      if (!button) return;
-      const action = button.dataset.deviceAction;
-      const info = state.deviceLoginInfo || {};
-      if (action === 'cancel') {
-        if (state.deviceLoginDismissed) return;
-        closeDeviceModal(true);
-        if (api.cancelDeviceLogin) api.cancelDeviceLogin().catch(() => {});
-        toast('Код отменён');
+      if (button) {
+        event.stopPropagation();
+        const action = button.dataset.deviceAction;
+        const info = state.deviceLoginInfo || {};
+        if (action === 'cancel') {
+          if (state.deviceLoginDismissed) return;
+          closeDeviceModal(true);
+          if (api.cancelDeviceLogin) api.cancelDeviceLogin().catch(() => {});
+          toast('Код отменён');
+          return;
+        }
+        if (action === 'copy-code') {
+          const code = info.userCode || ($('#device-code-value') || {}).textContent || '';
+          if (!code || code === '…') return;
+          try {
+            if (api.copyText) await api.copyText(code);
+            else await navigator.clipboard.writeText(code);
+            setDeviceStatus('Код скопирован — введите его на открывшейся странице Яндекса');
+          } catch (_) { toast(code); }
+          return;
+        }
+        if (action === 'open-site') {
+          const url = info.verificationUrl || DEVICE_VERIFY_URL;
+          setDeviceStatus('Открываем браузер… После подтверждения вход завершится автоматически');
+          if (api.openExternal) await api.openExternal(url);
+          return;
+        }
         return;
       }
-      if (action === 'copy-code') {
-        const code = info.userCode || ($('#device-code-value') || {}).textContent || '';
-        if (!code || code === '…') return;
-        try {
-          if (api.copyText) await api.copyText(code);
-          else await navigator.clipboard.writeText(code);
-          toast('Код скопирован');
-        } catch (_) { toast(code); }
-      }
-      if (action === 'open-site') {
-        const url = info.verificationUrl || DEVICE_VERIFY_URL;
-        if (api.openExternal) await api.openExternal(url);
+      if (event.target.classList && event.target.classList.contains('modal-backdrop') &&
+          event.target.dataset.extraAction === 'close-overlay' &&
+          state.deviceLoginActive && !state.deviceLoginDismissed) {
+        closeDeviceModal(true);
+        if (api.cancelDeviceLogin) api.cancelDeviceLogin().catch(() => {});
+        toast('Код отменён');
       }
     });
     $('.win-btn[data-win="min"]').addEventListener('click', () => api.minimize());

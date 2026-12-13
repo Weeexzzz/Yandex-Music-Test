@@ -3061,6 +3061,11 @@
   overlay.addEventListener('click', (event) => {
     const target = event.target.closest('[data-extra-action]');
     if (!target) return;
+    if (target.dataset.extraAction === 'onboarding-close') {
+      if (target.classList.contains('modal-backdrop') && event.target !== target) return;
+      finishOnboarding();
+      return;
+    }
     if (target.dataset.extraAction === 'close-sound-modal') {
       if (target.classList.contains('modal-backdrop') && event.target !== target) return;
       closeSoundModal();
