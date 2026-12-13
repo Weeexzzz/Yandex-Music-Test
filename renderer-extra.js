@@ -610,28 +610,25 @@
     const graph = applyAudioGraph();
     if (!graph || !graph.deckGains || !graph.deckGains[outIndex] || !graph.deckGains[inIndex]) return;
     if (graph.context.state === 'suspended') graph.context.resume().catch(() => {});
-    const duration = Math.max(0.25, Number(seconds) || 1);
-    const steps = 64;
-    const outCurve = new Float32Array(steps);
-    const inCurve = new Float32Array(steps);
-    for (let i = 0; i < steps; i += 1) {
-      const p = i / (steps - 1);
-      outCurve[i] = Math.cos(p * 0.5 * Math.PI);
-      inCurve[i] = Math.sin(p * 0.5 * Math.PI);
-    }
+    const duration = Math.max(0.3, Number(seconds) || 1);
     const now = graph.context.currentTime;
     const outParam = graph.deckGains[outIndex].gain;
     const inParam = graph.deckGains[inIndex].gain;
+    const segments = 24;
     try {
       outParam.cancelScheduledValues(now);
       inParam.cancelScheduledValues(now);
-      outParam.setValueAtTime(outCurve[0], now);
-      inParam.setValueAtTime(inCurve[0], now);
-      outParam.setValueCurveAtTime(outCurve, now, duration);
-      inParam.setValueCurveAtTime(inCurve, now, duration);
+      outParam.setValueAtTime(1, now);
+      inParam.setValueAtTime(0, now);
+      for (let i = 1; i <= segments; i += 1) {
+        const p = i / segments;
+        const t = now + p * duration;
+        outParam.linearRampToValueAtTime(Math.cos(p * 0.5 * Math.PI), t);
+        inParam.linearRampToValueAtTime(Math.sin(p * 0.5 * Math.PI), t);
+      }
     } catch (_) {
-      outParam.linearRampToValueAtTime(0, now + duration);
-      inParam.linearRampToValueAtTime(1, now + duration);
+      outParam.value = 0;
+      inParam.value = 1;
     }
   }
 
@@ -1643,8 +1640,6 @@
       '<p class="panel-text">Выберите дизайн-систему — классическую, Apple Liquid Glass или Material Design 3 Expressive (MD3E) — и при желании настройте цветовую палитру.</p>' +
       '<div class="ui-style-grid">' + uiStyleCards + '</div>' +
       select('Цветовой пресет', 'themePreset', presetOptions) +
-      '<div class="action-row">' + smallButton('theme-apply', 'Применить') +
-      smallButton('theme-save', 'Сохранить как…') + smallButton('theme-delete', 'Удалить') + '</div>' +
       select('Тема по обложке', 'coverTheme',
         '<option value="off"' + (coverModeValue(s.coverTheme) === 'off' ? ' selected' : '') + '>Выключено</option>' +
         '<option value="light"' + (coverModeValue(s.coverTheme) === 'light' ? ' selected' : '') + '>Светлая</option>' +

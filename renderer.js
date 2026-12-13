@@ -1696,7 +1696,7 @@
     const beginFade = () => {
       if (!state.crossfading || request !== playRequest) { abortBeforeSwitch(); return; }
       const remNow = Number.isFinite(outgoingEl.duration) ? Math.max(0.35, outgoingEl.duration - outgoingEl.currentTime) : duration;
-      const fadeSec = Math.min(duration, remNow);
+      const fadeSec = (outgoingEl.ended || outgoingEl.paused) ? 0.35 : Math.min(duration, Math.max(0.5, remNow));
 
       // Переключаем активную деку сразу: входящий трек играет в своей деке без
       // перекладывания src и без перемотки — никакого стыка и повтора.
@@ -1714,7 +1714,7 @@
       state.crossfadeTimer = setTimeout(() => {
         if (request !== playRequest) return;
         finishCrossfade();
-      }, Math.round(fadeSec * 1000) + 120);
+      }, Math.round(fadeSec * 1000) + 160);
     };
 
     const startStandby = (source) => {
@@ -3274,8 +3274,13 @@ function findTrack(id, listName) {
         const remaining = audio.duration - audio.currentTime;
         const trim = Math.min(Number(state.settings.trimSilence) || 0, audio.duration / 4);
         const fade = Math.min(Number(state.settings.crossfade) || 0, audio.duration / 2);
-        if (fade >= 0.4 && remaining <= fade + 0.35) startCrossfade();
-        else if (trim > 0 && remaining <= trim && state.settings.repeat !== 'one') playNext(1, 'ended');
+        if (fade >= 0.4) {
+          // Заранее прогреваем запасную деку за 5 сек до начала кроссфейда, чтобы не терять время на буферизацию.
+          if (remaining <= fade + trim + 5 && !state.audioNextReadyId) preloadNextTrack().catch(() => {});
+          if (remaining <= fade + trim + 0.35) startCrossfade();
+        } else if (trim > 0 && remaining <= trim && state.settings.repeat !== 'one') {
+          playNext(1, 'ended');
+        }
       }
       if (state.hooks.timeupdate) state.hooks.timeupdate(viewTime * 1000);
       if (Date.now() >= state.waveAutoLoadNextAt) {
