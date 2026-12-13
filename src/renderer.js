@@ -117,6 +117,19 @@
         lyricsText: 'rgba(28, 28, 30, 0.45)', lyricsActive: '#007aff',
       },
     },
+    'glass-md3e': {
+      label: 'Glass + MD3E',
+      style: 'glass-md3e',
+      colors: {
+        text: '#f3eefb', textMuted: '#b7aec9', background: '#0e0b16', backgroundAlt: '#171224',
+        surface: 'rgba(34, 28, 52, 0.48)', surfaceAlt: 'rgba(46, 38, 68, 0.68)',
+        border: 'rgba(216, 196, 255, 0.20)', sidebar: 'rgba(26, 21, 40, 0.46)',
+        sidebarButton: 'transparent', sidebarButtonHover: 'rgba(208, 188, 255, 0.14)',
+        sidebarButtonActive: '#d0bcff', accent: '#d0bcff', player: 'rgba(24, 20, 38, 0.72)',
+        playerText: '#f3eefb', lyricsBg: 'rgba(208, 188, 255, 0.10)',
+        lyricsText: 'rgba(243, 238, 251, 0.46)', lyricsActive: '#d0bcff',
+      },
+    },
     'md3e-dark': {
       label: 'MD3E (Тёмная)',
       style: 'md3e',
@@ -194,6 +207,8 @@
       themeColors: Object.assign({}, DEFAULT_THEME_COLORS),
       coverTheme: 'off',
       animations: true,
+      lowSpecMode: false,
+      uiSounds: false,
       thinScrollbars: false,
       uiScale: 100,
       listDensity: 'comfortable',
@@ -865,14 +880,21 @@
 
     root.setAttribute('data-theme', mode);
     root.setAttribute('data-surface-tone', lightMaterial ? 'light' : 'dark');
-    root.setAttribute('data-ui-theme', ['liquid-glass', 'md3e'].includes(s.uiTheme) ? s.uiTheme : 'classic');
-    document.body.classList.toggle('no-animations', s.animations === false);
+    root.setAttribute('data-ui-theme', ['liquid-glass', 'md3e', 'glass-md3e'].includes(s.uiTheme) ? s.uiTheme : 'classic');
+    document.body.classList.toggle('no-animations', s.animations === false || Boolean(s.lowSpecMode));
+    document.body.classList.toggle('low-spec', Boolean(s.lowSpecMode));
     document.body.classList.toggle('thin-scrollbars', !!s.thinScrollbars);
-    document.body.classList.toggle('no-glass-blur', blur === 0);
+    document.body.classList.toggle('no-glass-blur', blur === 0 || Boolean(s.lowSpecMode));
     document.body.classList.toggle('density-compact', s.listDensity === 'compact');
     document.body.classList.toggle('no-covers', s.showCovers === false);
-    document.body.classList.remove('cover-rounded', 'cover-circle', 'cover-square');
-    document.body.classList.add('cover-' + (['circle', 'square'].includes(s.coverShape) ? s.coverShape : 'rounded'));
+    const coverShapes = ['square', 'rounded', 'squircle', 'circle', 'cookie', 'clover', 'hex', 'diamond', 'heart'];
+    coverShapes.forEach((shape) => document.body.classList.remove('cover-' + shape));
+    document.body.classList.add('cover-' + (coverShapes.includes(s.coverShape) ? s.coverShape : 'rounded'));
+    const wpVideo = document.querySelector('#wallpaper .wallpaper-video');
+    if (wpVideo) {
+      if (s.lowSpecMode || document.hidden) wpVideo.pause();
+      else wpVideo.play().catch(() => {});
+    }
     const uiScale = Math.min(1.5, Math.max(0.8, (Number(s.uiScale) || 100) / 100));
     root.style.setProperty('--ui-scale', String(uiScale));
 
@@ -939,7 +961,7 @@
     state.settings.themePreset = id;
     state.settings.themeColors = colors;
     state.settings.accent = colors.accent;
-    state.settings.uiTheme = preset.style === 'liquid-glass' || preset.style === 'md3e' ? preset.style : 'classic';
+    state.settings.uiTheme = ['liquid-glass', 'md3e', 'glass-md3e'].includes(preset.style) ? preset.style : 'classic';
     state.settings.coverTheme = 'off';
     applyAppearance();
     scheduleSettingsSave();
@@ -996,13 +1018,31 @@
   function setWallpaper(payload) {
     const layer = $('#wallpaper');
     if (!layer) return;
-    if (payload && payload.dataUrl) {
+    const oldVideo = layer.querySelector('.wallpaper-video');
+    if (oldVideo) { try { oldVideo.pause(); } catch (_) {} oldVideo.remove(); }
+    if (payload && payload.kind === 'video' && payload.url) {
+      layer.style.backgroundImage = '';
+      const video = document.createElement('video');
+      video.className = 'wallpaper-video';
+      video.src = payload.url;
+      video.autoplay = true;
+      video.muted = true;
+      video.loop = true;
+      video.playsInline = true;
+      layer.appendChild(video);
+      if (!state.settings.lowSpecMode && !document.hidden) video.play().catch(() => {});
+      state.wallpaperDataUrl = payload.url;
+      state.wallpaperIsVideo = true;
+      state.settings.wallpaperPath = payload.path || state.settings.wallpaperPath;
+    } else if (payload && payload.dataUrl) {
       layer.style.backgroundImage = 'url("' + payload.dataUrl + '")';
       state.wallpaperDataUrl = payload.dataUrl;
+      state.wallpaperIsVideo = false;
       state.settings.wallpaperPath = payload.path || state.settings.wallpaperPath;
     } else {
       layer.style.backgroundImage = '';
       state.wallpaperDataUrl = null;
+      state.wallpaperIsVideo = false;
       state.settings.wallpaperPath = null;
     }
     applyAppearance();
@@ -2189,8 +2229,8 @@ function findTrack(id, listName) {
     view.innerHTML = '<div class="section-head"><div><div class="eyebrow">Настройки</div><h1 class="page-title">Сделай по-своему</h1><p class="page-subtitle">Стекло, обои и звук — всё в одном месте.</p></div></div>' +
       listNote + '<div class="settings-layout"><div class="settings-content"><div class="settings-grid">' +
 
-      panel('appearance', 'Обои и стекло', '<p class="panel-text">Своя картинка за панелями и плотность стекла.</p>' +
-        '<div class="wallpaper-preview" id="wallpaper-preview" style="' + wallpaperStyle + '"><span>' + (s.wallpaperPath ? escapeHtml(s.wallpaperPath.split(/[\\/]/).pop()) : 'Стандартный градиент') + '</span></div>' +
+      panel('appearance', 'Обои и стекло', '<p class="panel-text">Своя картинка, GIF или живые видео-обои (.mp4 / .webm) за панелями и плотность стекла.</p>' +
+        '<div class="wallpaper-preview" id="wallpaper-preview" style="' + (state.wallpaperIsVideo ? 'background-image:linear-gradient(135deg,rgba(var(--accent-rgb),.36),rgba(var(--accent-3-rgb),.26))' : wallpaperStyle) + '"><span>' + (s.wallpaperPath ? (state.wallpaperIsVideo ? 'Видео: ' : '') + escapeHtml(s.wallpaperPath.split(/[\\/]/).pop()) : 'Стандартный градиент') + '</span></div>' +
         '<div class="action-row"><button type="button" class="small-button" data-action="pick-wallpaper">Выбрать</button><button type="button" class="small-button danger" data-action="clear-wallpaper">Убрать</button></div>' +
         textSlider('Прозрачность', 'glassOpacity', 0, 100, Math.round((1 - Math.min(1, Math.max(0, s.glassOpacity == null || !Number.isFinite(Number(s.glassOpacity)) ? 0.9 : Number(s.glassOpacity)))) * 100), '%') +
         textSlider('Размытие', 'glassBlur', 0, 48, Math.min(48, Math.max(0, s.glassBlur == null || !Number.isFinite(Number(s.glassBlur)) ? 12 : Number(s.glassBlur))), 'px') +
@@ -2199,8 +2239,12 @@ function findTrack(id, listName) {
 
       panel('text', 'Текст приложения', '<p class="panel-text">Цвет, шрифт, градиент и свечение всех надписей.</p>' +
         colorRow('Цвет текста', 'Основной цвет надписей', 'textColor', s.textColor || '#f8f4f7') +
-        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Шрифт</div><div class="setting-hint">Название шрифта или список через запятую</div></div>' +
+        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Шрифт</div><div class="setting-hint">Выберите готовый или введите название шрифта</div></div>' +
         '<input class="text-input text-font-input" data-setting="textFontFamily" value="' + escapeAttr(s.textFontFamily || '') + '" placeholder="По умолчанию"></div>' +
+        '<div class="font-presets-row">' +
+        [['', 'Стандарт'], ['"Segoe UI Variable Display", "Segoe UI", sans-serif', 'Segoe'], ['"Cascadia Code", Consolas, monospace', 'Консольный'], ['Georgia, "Times New Roman", serif', 'Книжный'], ['"Comic Sans MS", "Segoe Print", cursive', 'Мягкий']].map(([fam, lbl]) =>
+          '<button type="button" class="onboarding-pill' + ((s.textFontFamily || '') === fam ? ' is-on' : '') + '" data-action="set-font-preset" data-font="' + escapeAttr(fam) + '">' + lbl + '</button>').join('') +
+        '</div>' +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Свой файл шрифта</div>' +
         '<div class="setting-hint">' + (s.fontFileName ? escapeHtml(s.fontFileName) : 'TTF, OTF, WOFF, WOFF2 — применяется ко всему интерфейсу') + '</div></div>' +
         '<div class="action-row" style="margin-top:0"><button type="button" class="small-button" data-action="pick-font">Выбрать файл</button>' +
@@ -2848,6 +2892,17 @@ function findTrack(id, listName) {
     if (action === 'clear-wallpaper') { clearWallpaper(); return; }
     if (action === 'pick-font') { pickFont(); return; }
     if (action === 'clear-font') { clearFont(); return; }
+    if (action === 'set-font-preset') {
+      state.settings.textFontFamily = String((element && element.dataset ? element.dataset.font : '') || '');
+      applyAppearance();
+      scheduleSettingsSave();
+      if (state.view === 'settings') {
+        const top = view.scrollTop;
+        renderSettings();
+        view.scrollTop = top;
+      }
+      return true;
+    }
     if (action === 'add-music-folder') {
       if (!api.pickMusicFolder) return;
       api.pickMusicFolder().then((res) => {
@@ -3905,7 +3960,7 @@ function findTrack(id, listName) {
         const value = Number(state.settings[key]);
         if (Number.isFinite(value)) state.settings[key] = value;
       });
-      if (!['liquid-glass', 'md3e', 'classic'].includes(state.settings.uiTheme)) state.settings.uiTheme = 'classic';
+      if (!['liquid-glass', 'md3e', 'glass-md3e', 'classic'].includes(state.settings.uiTheme)) state.settings.uiTheme = 'classic';
       state.settings.themeColors = Object.assign({}, DEFAULT_THEME_COLORS, state.settings.themeColors || {});
       state.settings.themePresets = state.settings.themePresets && typeof state.settings.themePresets === 'object'
         ? state.settings.themePresets : {};

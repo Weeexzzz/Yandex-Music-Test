@@ -101,6 +101,8 @@ const DEFAULT_SETTINGS = {
   // Внешний вид
   theme: 'dark',
   animations: true,
+  lowSpecMode: false,
+  uiSounds: false,
   thinScrollbars: false,
   uiScale: 100,
   listDensity: 'comfortable',
@@ -240,7 +242,7 @@ function getSettings() {
   if (!Object.prototype.hasOwnProperty.call(stored || {}, 'onboardingDone')) {
     result.onboardingDone = existingSettings;
   }
-  if (!['classic', 'liquid-glass', 'md3e'].includes(result.uiTheme)) result.uiTheme = 'classic';
+  if (!['classic', 'liquid-glass', 'md3e', 'glass-md3e'].includes(result.uiTheme)) result.uiTheme = 'classic';
   if (!result.splitMigrationDone) {
     if (!stored || !stored.actionPlacement || stored.actionPlacement === 'right') result.actionPlacement = 'split';
     result.splitMigrationDone = true;
@@ -911,12 +913,23 @@ function getLocalAudio(filePath) {
 /* Wallpaper                                                           */
 /* ------------------------------------------------------------------ */
 
+const VIDEO_WALLPAPER_EXTS = new Set(['.mp4', '.webm']);
+
 function wallpaperPayload(filePath) {
   if (!filePath || !fs.existsSync(filePath)) return null;
   try {
-    const mime = IMAGE_MIME[path.extname(filePath).toLowerCase()] || 'application/octet-stream';
+    const ext = path.extname(filePath).toLowerCase();
+    if (VIDEO_WALLPAPER_EXTS.has(ext)) {
+      return {
+        path: filePath,
+        kind: 'video',
+        url: 'file:///' + filePath.replace(/\\/g, '/').replace(/^\/+/, ''),
+      };
+    }
+    const mime = IMAGE_MIME[ext] || 'application/octet-stream';
     return {
       path: filePath,
+      kind: 'image',
       dataUrl: 'data:' + mime + ';base64,' + fs.readFileSync(filePath).toString('base64'),
     };
   } catch (_) {
@@ -926,9 +939,11 @@ function wallpaperPayload(filePath) {
 
 async function pickWallpaper() {
   const result = await dialog.showOpenDialog(mainWindow, {
-    title: 'Обои для meoWWave',
+    title: 'Обои для meoWWave (фото, GIF или видео)',
     properties: ['openFile'],
     filters: [
+      { name: 'Фото, GIF и видео', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'mp4', 'webm'] },
+      { name: 'Видео-обои', extensions: ['mp4', 'webm'] },
       { name: 'Изображения', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] },
       { name: 'Все файлы', extensions: ['*'] },
     ],
@@ -936,9 +951,10 @@ async function pickWallpaper() {
   if (result.canceled || !result.filePaths.length) return null;
   const source = result.filePaths[0];
   const stat = fs.statSync(source);
-  if (stat.size > 25 * 1024 * 1024) throw new Error('Файл слишком большой (максимум 25 МБ)');
-  fs.mkdirSync(WALLPAPER_DIR, { recursive: true });
   const ext = path.extname(source).toLowerCase() || '.png';
+  const maxBytes = VIDEO_WALLPAPER_EXTS.has(ext) ? 80 * 1024 * 1024 : 25 * 1024 * 1024;
+  if (stat.size > maxBytes) throw new Error('Файл слишком большой (максимум ' + (VIDEO_WALLPAPER_EXTS.has(ext) ? '80' : '25') + ' МБ)');
+  fs.mkdirSync(WALLPAPER_DIR, { recursive: true });
   const target = path.join(WALLPAPER_DIR, 'wallpaper-' + Date.now() + ext);
   fs.copyFileSync(source, target);
   const settings = getSettings();

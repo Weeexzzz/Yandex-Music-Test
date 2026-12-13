@@ -1494,7 +1494,7 @@
         '" value="' + value + '" style="--fill:' + rangeFill(value, min, max) + '" data-setting="' + key +
         '"><span class="setting-value" data-value-for="' + key + '">' + label + '</span></div>');
 
-    const speedValue = clampNumber(Math.round((Number(s.speed) || 1) * 100), 100, 50, 200);
+    const speedValue = clampNumber(Math.round((Number(s.speed) || 1) * 100), 100, 50, 300);
     const crossfadeValue = clampNumber(s.crossfade, 0, 0, 12);
     const trimValue = clampNumber(s.trimSilence, 0, 0, 15);
     const sleepValue = clampNumber(s.sleepMinutes, 0, 0, 180);
@@ -1528,7 +1528,7 @@
         '<option value="lossless"' + ((s.quality || 'hq') === 'lossless' ? ' selected' : '') + '>Максимальное</option>' +
         '<option value="hq"' + ((s.quality || 'hq') === 'hq' ? ' selected' : '') + '>Высокое</option>' +
         '<option value="nq"' + (s.quality === 'nq' ? ' selected' : '') + '>Обычное</option></select>') +
-      sliderRow('Скорость', '', 'speed', 50, 200, speedValue, settingLabel('speed', speedValue)) +
+      sliderRow('Скорость', 'От 0.5x до 3x', 'speed', 50, 300, speedValue, settingLabel('speed', speedValue)) +
       sliderRow('Кроссфейд', 'Плавный переход между треками', 'crossfade', 0, 12, crossfadeValue, settingLabel('crossfade', crossfadeValue)) +
       sliderRow('Обрезка тишины', '', 'trimSilence', 0, 15, trimValue, settingLabel('trimSilence', trimValue)) +
       sliderRow('Таймер сна', '', 'sleepMinutes', 0, 180, sleepValue, settingLabel('sleepMinutes', sleepValue)) +
@@ -1614,7 +1614,7 @@
         '<span class="color-hex" data-color-hex="' + escapeAttr(key) + '">' + parsed.hex.toUpperCase() + ' · ' + parsed.alpha + '%</span></div></div>';
     };
     const presetList = app.allThemePresets ? app.allThemePresets() : {};
-    const presetOrder = ['mono', 'mono-light', 'liquid-glass', 'liquid-glass-light', 'md3e-dark', 'md3e', 'dark', 'violet', 'mint', 'cream'];
+    const presetOrder = ['mono', 'mono-light', 'liquid-glass', 'liquid-glass-light', 'glass-md3e', 'md3e-dark', 'md3e', 'dark', 'violet', 'mint', 'cream'];
     const presetKeys = Object.keys(presetList).sort((a, b) => {
       const left = presetOrder.indexOf(a);
       const right = presetOrder.indexOf(b);
@@ -1630,11 +1630,12 @@
     const layoutToggles = layoutKeys.map(([key, label]) => '<label class="chip-toggle" title="Показать или скрыть: ' + escapeAttr(label) + '">' +
       '<input type="checkbox" data-layout="' + key + '"' + (s.playerLayout && s.playerLayout[key] !== false ? ' checked' : '') + '> ' + label + '</label>').join('');
 
-    const uiStyleCurrent = ['liquid-glass', 'md3e'].includes(s.uiTheme) ? s.uiTheme : 'classic';
+    const uiStyleCurrent = ['liquid-glass', 'md3e', 'glass-md3e'].includes(s.uiTheme) ? s.uiTheme : 'classic';
     const uiStyleCards = [
       ['classic', 'Классический', 'Строгий чёрно-белый стиль meoWWave'],
-      ['liquid-glass', 'Apple Liquid Glass', 'Полупрозрачное стекло, блики и парящий плеер в стиле Apple'],
-      ['md3e', 'MD3E (Material 3)', 'Тональные поверхности и выразительные формы Google Material 3'],
+      ['liquid-glass', 'Apple Liquid Glass', 'Полупрозрачное стекло, блики и SF-типографика Apple'],
+      ['md3e', 'MD3E (Material 3)', 'Тональные карточки и выразительные формы Material 3'],
+      ['glass-md3e', 'Glass + MD3E', 'Гибрид: выразительные формы Material 3 + жидкое стекло'],
     ].map(([id, title, sub]) =>
       '<button type="button" class="ui-style-card' + (uiStyleCurrent === id ? ' is-on' : '') +
       '" data-extra-action="set-ui-theme" data-ui-theme="' + id + '">' +
@@ -1672,9 +1673,14 @@
       panel('Интерфейс',
       toggle('Плавные анимации', 'animations', 'Отключите для максимальной отзывчивости') +
       toggle('Звук запуска', 'startupSound', 'Короткий аккорд при старте приложения') +
+      toggle('Басовые звуки интерфейса', 'uiSounds', 'Мягкий тактильный отклик при кликах и переключениях') +
       toggle('Тонкие полосы прокрутки', 'thinScrollbars', 'Компактный вид скроллбаров') +
-      select('Форма обложек', 'coverShape', options(['square', 'rounded', 'circle'],
-        { square: 'Квадрат', rounded: 'Скруглённые', circle: 'Круг' }, s.coverShape || 'rounded')) +
+      '<div class="setting-row" style="flex-direction:column;align-items:stretch;gap:10px"><div class="setting-copy"><div class="setting-name">Форма обложек</div><div class="setting-hint">9 выразительных фигур (Apple, Material 3 и декоративные)</div></div>' +
+      '<div class="cover-shape-grid">' +
+      [['square', 'Квадрат'], ['rounded', 'Скругл.'], ['squircle', 'Скверкл'], ['circle', 'Круг'], ['cookie', 'Печенье'], ['clover', 'Клевер'], ['hex', 'Гекса'], ['diamond', 'Ромб'], ['heart', 'Сердце']].map(([id, lbl]) =>
+        '<button type="button" class="cover-shape-card' + ((s.coverShape || 'rounded') === id ? ' is-on' : '') + '" data-extra-action="set-cover-shape" data-shape="' + id + '">' +
+        '<span class="cover-shape-demo shape-demo-' + id + '"></span><span>' + lbl + '</span></button>').join('') +
+      '</div></div>' +
       select('Плотность списков', 'listDensity', options(['comfortable', 'compact'],
         { comfortable: 'Свободно', compact: 'Компактно' }, s.listDensity === 'compact' ? 'compact' : 'comfortable')) +
       toggle('Показывать обложки', 'showCovers', 'Скрыть для минималистичного вида'), true, 'appearance') +
@@ -1710,6 +1716,7 @@
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Discord Client ID</div></div>' +
         '<input class="text-input" data-setting="discordClientId" value="' + escapeAttr(s.discordClientId || '') + '"></div>' +
         toggle('Автоматическая проверка обновлений', 'autoCheckUpdates', 'Раз в сутки, при запуске') +
+        toggle('Режим слабого ПК', 'lowSpecMode', 'Отключает тяжёлые блюры, анимации и ставит видео-обои на паузу') +
         toggle('Сворачивать в трей', 'minimizeToTray', 'Кнопка закрытия скрывает окно') +
         toggle('Глобальные горячие клавиши', 'globalHotkeys', 'Ctrl+Alt+P / ← / → / ↓') +
         '<div class="action-row">' + smallButton('open-together', 'Комната') + smallButton('open-stats', 'Статистика') + '</div>', false, 'system');
@@ -2113,17 +2120,30 @@
   /* ------------------------------------------------------------------ */
 
   function handleAction(action, element) {
+    if (action === 'set-cover-shape') {
+      const shape = String((element && element.dataset ? element.dataset.shape : '') || 'rounded');
+      state.settings.coverShape = shape;
+      applyAppearance();
+      scheduleSettingsSave();
+      if (state.view === 'settings') {
+        const top = view.scrollTop;
+        renderCurrentView();
+        view.scrollTop = top;
+      }
+      return true;
+    }
     if (action === 'set-ui-theme') {
       const styleId = String((element && element.dataset ? element.dataset.uiTheme : '') || 'classic');
-      const normalized = ['liquid-glass', 'md3e'].includes(styleId) ? styleId : 'classic';
+      const normalized = ['liquid-glass', 'md3e', 'glass-md3e'].includes(styleId) ? styleId : 'classic';
       const coverActive = coverModeValue(state.settings.coverTheme) !== 'off';
       const currentPreset = String(state.settings.themePreset || 'mono');
       const isMatchingPreset =
         (normalized === 'liquid-glass' && (currentPreset === 'liquid-glass' || currentPreset === 'liquid-glass-light')) ||
         (normalized === 'md3e' && (currentPreset === 'md3e' || currentPreset === 'md3e-dark')) ||
-        (normalized === 'classic' && !['liquid-glass', 'liquid-glass-light', 'md3e', 'md3e-dark'].includes(currentPreset));
+        (normalized === 'glass-md3e' && currentPreset === 'glass-md3e') ||
+        (normalized === 'classic' && !['liquid-glass', 'liquid-glass-light', 'md3e', 'md3e-dark', 'glass-md3e'].includes(currentPreset));
       if (!coverActive && !isMatchingPreset && app.applyThemePreset) {
-        const targetPreset = normalized === 'liquid-glass' ? 'liquid-glass' : (normalized === 'md3e' ? 'md3e-dark' : 'mono');
+        const targetPreset = normalized === 'liquid-glass' ? 'liquid-glass' : (normalized === 'md3e' ? 'md3e-dark' : (normalized === 'glass-md3e' ? 'glass-md3e' : 'mono'));
         app.applyThemePreset(targetPreset);
       } else {
         state.settings.uiTheme = normalized;
@@ -2155,7 +2175,7 @@
     }
     if (action === 'onboarding-theme') {
       const id = String((element && element.dataset ? element.dataset.onboardingTheme : '') || 'classic');
-      const normalized = ['liquid-glass', 'md3e'].includes(id) ? id : 'classic';
+      const normalized = ['liquid-glass', 'md3e', 'glass-md3e'].includes(id) ? id : 'classic';
       const coverActive = coverModeValue(state.settings.coverTheme) !== 'off';
       if (coverActive) {
         state.settings.uiTheme = normalized;
@@ -2163,7 +2183,7 @@
         if (state.hooks.coverPaletteToggle) state.hooks.coverPaletteToggle();
         scheduleSettingsSave();
       } else if (app.applyThemePreset) {
-        const presetId = normalized === 'classic' ? 'mono' : (normalized === 'md3e' ? 'md3e-dark' : 'liquid-glass');
+        const presetId = normalized === 'classic' ? 'mono' : (normalized === 'md3e' ? 'md3e-dark' : normalized);
         app.applyThemePreset(presetId);
       }
       onboardingRender();
@@ -2828,7 +2848,7 @@
   function onboardingRender() {
     if (!overlay) return;
     const s = state.settings;
-    const currentStyle = ['liquid-glass', 'md3e'].includes(s.uiTheme) ? s.uiTheme : 'classic';
+    const currentStyle = ['liquid-glass', 'md3e', 'glass-md3e'].includes(s.uiTheme) ? s.uiTheme : 'classic';
     const currentPreset = String(s.themePreset || 'mono');
     const isLightTone = ['mono-light', 'liquid-glass-light', 'md3e', 'cream'].includes(currentPreset);
     const coverMode = coverModeValue(s.coverTheme);
@@ -2845,8 +2865,9 @@
     } else if (onboardingStepIndex === 1) {
       const styleCards = [
         ['classic', 'Классический', 'Строгий чёрно-белый минимализм meoWWave'],
-        ['liquid-glass', 'Apple Liquid Glass', 'Стеклянные поверхности, блики, парящий плеер и SF-типографика'],
-        ['md3e', 'MD3E (Material 3)', 'Тональные контейнеры, крупные формы-пилюли и Expressive-типографика'],
+        ['liquid-glass', 'Apple Liquid Glass', 'Стеклянные поверхности, блики и SF-типографика'],
+        ['md3e', 'MD3E (Material 3)', 'Тональные контейнеры и Expressive-формы'],
+        ['glass-md3e', 'Glass + MD3E', 'Гибрид стекла Liquid Glass и форм Material 3'],
       ].map(([id, title, sub]) =>
         '<button type="button" class="theme-choice' + (currentStyle === id ? ' is-on' : '') +
         '" data-extra-action="onboarding-theme" data-onboarding-theme="' + id + '">' +
@@ -3225,4 +3246,41 @@
   refreshTogether();
 
   if (state.view === 'settings') renderCurrentView();
+
+  // Басовые звуки интерфейса (как в MawGram): мягкий тактильный отклик через Web Audio.
+  let uiAudioCtx = null;
+  function playUiSound(isToggle) {
+    if (!state.settings.uiSounds) return;
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      if (!uiAudioCtx) uiAudioCtx = new Ctx();
+      if (uiAudioCtx.state === 'suspended') uiAudioCtx.resume().catch(() => {});
+      const now = uiAudioCtx.currentTime;
+      const osc = uiAudioCtx.createOscillator();
+      const gain = uiAudioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(isToggle ? 175 : 140, now);
+      osc.frequency.exponentialRampToValueAtTime(isToggle ? 82 : 56, now + 0.055);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.13, now + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.06);
+      osc.connect(gain);
+      gain.connect(uiAudioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.065);
+    } catch (_) {}
+  }
+  document.addEventListener('click', (event) => {
+    if (!state.settings.uiSounds) return;
+    const hit = event.target && event.target.closest ? event.target.closest('.nav-item, .small-button, .play-button, .fs-play, .switch, .ui-style-card, .cover-shape-card, .onboarding-pill') : null;
+    if (!hit) return;
+    playUiSound(hit.classList.contains('switch'));
+  }, { passive: true });
+  document.addEventListener('visibilitychange', () => {
+    const wpVideo = document.querySelector('#wallpaper .wallpaper-video');
+    if (!wpVideo) return;
+    if (document.hidden || state.settings.lowSpecMode) wpVideo.pause();
+    else wpVideo.play().catch(() => {});
+  });
 })();
