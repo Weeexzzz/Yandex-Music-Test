@@ -7828,3 +7828,20 @@ html[data-ui-theme="glass-md3e"] body:not(.low-spec) :is(.panel, .panel-wide, .h
 html[data-ui-theme="liquid-glass"] .setting-row {
   border-bottom: 0 !important;
 }
+
+/* ================================================================== */
+/* v1.9.2 — скрываем системный скроллбар в выпадающих меню и модалках */
+/* ================================================================== */
+
+.themed-select-menu,
+.onboarding-window,
+.update-notes-box {
+  scrollbar-width: none !important;
+}
+.themed-select-menu::-webkit-scrollbar,
+.onboarding-window::-webkit-scrollbar,
+.update-notes-box::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
