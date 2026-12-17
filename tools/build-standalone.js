@@ -5,7 +5,7 @@ const path = require('node:path');
 
 const root = path.resolve(__dirname, '..');
 const runtime = process.env.VOLNA_ELECTRON_DIST || path.join(root, 'electron-dist');
-const source = root;
+const source = path.join(root, 'src');
 const target = process.env.VOLNA_DIST || path.join(root, 'dist', 'meoWWave');
 
 if (!fs.existsSync(path.join(runtime, 'electron.exe'))) {

@@ -1,0 +1,55 @@
+
+#desktop .vinyl-toolbar {
+  position:absolute; z-index:8; top:16px; left:22px; display:flex; gap:3px;
+  padding:4px; background:rgba(15,15,20,.50); border:1px solid #ffffff24;
+  border-radius:14px; -webkit-app-region:no-drag;
+}
+#desktop .vinyl-toolbar button {
+  display:flex; align-items:center; justify-content:center; gap:7px; color:#f8f8fc;
+  padding:0 12px; height:32px; border:none; border-radius:10px;
+  font-size:12px; font-weight:600; background:none; cursor:pointer;
+  transition:background-color .2s ease;
+}
+#desktop .vinyl-toolbar button:hover {background:#ffffff18}
+#desktop .vinyl-toolbar [aria-pressed=true] {background:#ffffff2e}
+#desktop .vinyl-toolbar svg {width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+#desktop .vinyl-toolbar #vinyl-reset {width:32px;padding:0}
+#desktop #fullscreen-player:not(.vinyl-mode) :is(#vinyl-stage,#vinyl-reset),
+#desktop #fullscreen-player.vinyl-mode #fs-cover {display:none!important}
+#desktop #fullscreen-player.vinyl-mode {padding:64px clamp(18px,3vw,56px) clamp(18px,3vh,40px)}
+#desktop #fullscreen-player.vinyl-mode .fs-body {max-width:1680px;width:100%;height:100%;min-height:0}
+#desktop #fullscreen-player.vinyl-mode .fs-stage {
+  width:100%;max-width:none;min-height:0;height:100%;gap:clamp(7px,1.45vh,16px);
+}
+#desktop .vinyl-mode .fs-stage > :not(#vinyl-stage) {flex-shrink:0;max-width:100%}
+#desktop .vinyl-mode .fs-stage :is(.fs-title,.fs-artist) {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#desktop .vinyl-mode .fs-stage .fs-progress-row {width:min(440px,100%)}
+#vinyl-stage {width:100%;min-height:0;flex:1;display:flex;flex-direction:column;align-items:center;gap:4px}
+#vinyl-view {position:relative;width:100%;min-height:0;flex:1;cursor:grab;touch-action:none;outline-offset:-3px}
+#vinyl-view:active {cursor:grabbing}
+#vinyl-view canvas {position:absolute;inset:0;display:block;width:100%;height:100%}
+#vinyl-view:empty::after {content:"Загрузка проигрывателя…";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);white-space:nowrap}
+#vinyl-guide {font-size:11px;color:inherit;opacity:.67;pointer-events:none}
+@media (max-height:700px) {
+  #desktop #fullscreen-player.vinyl-mode .fs-stage {gap:6px}
+  #vinyl-guide {display:none}
+}
+
+
+#desktop #fullscreen-player.vinyl-mode:not(.show-lyrics) .fs-body {
+  grid-template-columns:minmax(0,1fr) minmax(0,0fr);
+}
+#desktop #fullscreen-player.vinyl-mode:not(.show-lyrics) .fs-lyrics {padding-inline:0}
+
+
+#desktop .vinyl-toolbar {max-width:calc(100% - 102px);overflow-x:auto;scrollbar-width:none}
+#desktop .vinyl-toolbar button {flex:none;white-space:nowrap}
+#desktop .vinyl-toolbar button[aria-pressed=true] {background:var(--desk-accent)!important;color:var(--accent-ink)!important}
+#desktop .vinyl-toolbar button svg {color:inherit!important}
+@media(max-width:850px) {
+  #desktop .vinyl-toolbar {left:12px;gap:1px}
+  #desktop .vinyl-toolbar button {padding:0 8px;gap:4px}
+}
+@media(max-width:690px) {
+  #desktop .vinyl-toolbar button:not(#vinyl-reset) svg {display:none}
+}

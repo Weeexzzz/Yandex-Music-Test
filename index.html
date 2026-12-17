@@ -6,16 +6,20 @@
   <title>meoWWave</title>
 
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="desktop.css">
+  <link rel="stylesheet" href="assets/vinyl/style.css">
 </head>
-<body>
-  <div id="startup-splash" class="startup-splash" aria-hidden="true">
-    <div class="startup-orbit"></div>
-    <div class="startup-ww">ww</div>
-    <div class="startup-logo"><img src="assets/logo.png" alt="meoWWave"></div>
-    <div class="startup-logo-glow"></div>
-    <div class="startup-title">meoWWave</div>
-    <div class="startup-subtitle">музыка в твоей волне</div>
-    <div class="startup-progress"><i></i></div>
+<body id="desktop">
+  <div id="startup-splash" class="boot-splash">
+    <div class="splash-black" aria-hidden="true"></div>
+
+    <div class="splash-ww" aria-hidden="true"><span>W</span><span>W</span></div>
+    <img class="splash-cat" src="assets/logo.png" alt="">
+    <div class="splash-brand" aria-hidden="true"><strong>meoWWave</strong><p>музыка в твоей волне</p></div>
+    <div class="splash-status" role="status" aria-label="Загружаю оформление">
+      <span class="splash-meter" aria-hidden="true"><i></i></span>
+    </div>
+    <i class="splash-ripple" aria-hidden="true"></i>
   </div>
 
   <div id="wallpaper" aria-hidden="true"></div>
@@ -23,15 +27,11 @@
 
   <div class="app-shell">
     <div class="app-body">
-      <aside class="sidebar">
-        <div class="side-brand">
-          <div class="side-logo">
-            <img src="assets/logo.png" alt="">
-          </div>
-          <div>
-            <div class="side-title">meoWWave</div>
-            <div class="side-subtitle">музыка в твоей волне</div>
-          </div>
+      <aside class="sidebar" id="music-sidebar">
+        <div class="side-brand" title="meoWWave">
+          <button type="button" class="side-logo" aria-label="На главную"><img src="assets/logo.png" alt=""></button>
+          <span class="rail-name">meoWWave</span>
+          
         </div>
 
         <nav class="nav">
@@ -61,7 +61,7 @@
           </button>
         </nav>
 
-        <div class="side-spacer"></div>
+        <div id="shortcuts" aria-label="Плейлисты"></div><div class="side-spacer"></div>
 
         <div class="side-card">
           <div class="side-card-kicker">Сейчас играет</div>
@@ -70,6 +70,9 @@
           <div class="wave-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
         </div>
 
+        <button type="button" id="rail-toggle" aria-controls="music-sidebar" aria-expanded="false" aria-label="Развернуть боковую панель">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+          <span>Свернуть меню</span></button>
         <button type="button" class="profile-card" id="profile-card">
           <span class="avatar" id="side-avatar">В</span>
           <span class="profile-copy">
@@ -82,6 +85,8 @@
 
       <main class="main">
         <header class="titlebar">
+          <button class="route" id="go-back" title="Назад (Alt + ←)" disabled><svg data-icon="back"></svg></button>
+          <button class="route" id="go-forward" title="Вперёд (Alt + →)" disabled><svg data-icon="forward"></svg></button>
           <div class="titlebar-drag"></div>
           <div class="window-controls">
             <button type="button" class="win-btn" data-win="min" aria-label="Свернуть">
@@ -98,7 +103,7 @@
         <header class="topbar">
           <label class="search-box">
             <svg data-icon="search" viewBox="0 0 24 24"></svg>
-            <input id="search-input" type="search" autocomplete="off" placeholder="Найти трек, исполнителя или настроение">
+            <input id="search-input" type="search" autocomplete="off" placeholder="Трек, артист, альбом или ссылка Яндекс Музыки">
             <kbd>Ctrl K</kbd>
           </label>
           <button type="button" class="login-pill" id="login-button">Код</button>
@@ -111,7 +116,7 @@
 
     <footer class="player" id="player">
       <div class="player-track">
-        <div class="player-cover" id="player-cover">
+        <div class="player-cover" id="player-cover" role="button" tabindex="0" title="Развернуть плеер" aria-label="Развернуть плеер">
           <svg data-icon="note" viewBox="0 0 24 24"></svg>
         </div>
         <div class="player-meta">
@@ -156,18 +161,17 @@
       </div>
 
       <div class="player-right">
+        <button class="mini-button" id="desk-queue" title="Очередь"><svg data-icon="queue"></svg></button>
         <span class="player-actions" id="player-actions-right"></span>
         <button type="button" class="mini-button" id="player-eq" aria-label="Эквалайзер" title="Эквалайзер">
           <svg data-icon="eq" viewBox="0 0 24 24"></svg>
-        </button>
-        <button type="button" class="mini-button" id="download-current" aria-label="Скачать трек">
-          <svg data-icon="download" viewBox="0 0 24 24"></svg>
         </button>
         <div class="volume-wrap">
           <svg class="volume-icon" data-icon="speaker" viewBox="0 0 24 24"></svg>
           <input id="volume" type="range" min="0" max="100" value="82" aria-label="Громкость">
           <span class="volume-value" id="volume-value">82%</span>
         </div>
+
       </div>
     </footer>
   </div>
@@ -175,10 +179,23 @@
   <div id="fullscreen-player" class="fullscreen-player" aria-hidden="true">
     <div class="fs-backdrop" id="fs-backdrop" aria-hidden="true"></div>
     <button type="button" class="fs-close" id="fs-close" aria-label="Закрыть полноэкранный плеер"><svg data-icon="close" viewBox="0 0 24 24"></svg></button>
+    <div class="vinyl-toolbar" role="group" aria-label="Вид плеера">
+      <button type="button" id="view-cover" aria-pressed="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="m3 16 6-6 5 5 3-3 4 4"/></svg>Обложка</button>
+      <button type="button" id="view-vinyl" data-model="vinyl" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6 12a6 6 0 0 1 6-6m0 12a6 6 0 0 0 6-6"/></svg>Винил</button>
+      <button type="button" id="view-dj" data-model="dj" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2 5h20v14H2z M16 9h3m-1 0v7 M13 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0"/></svg>DJ-винил</button>
+      <button type="button" id="view-cassette" data-model="cassette" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2 M5 20l2-4h10l2 4 M7 8h10a2 2 0 0 1 0 4H7a2 2 0 0 1 0-4 M8 10h.1m7.9 0h.1"/></svg>Кассета</button>
+      <button type="button" id="view-reel" data-model="reel" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 18h16 M11 10a4.5 4.5 0 1 1-9 0 4.5 4.5 0 1 1 9 0 M22 10a4.5 4.5 0 1 1-9 0 4.5 4.5 0 1 1 9 0 M6.5 10h.1m10.9 0h.1"/></svg>Катушки</button>
+      <button type="button" id="view-cd" data-model="cd" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M6 13l2 3m8-8 2 3"/></svg>CD</button>
+      <button type="button" id="vinyl-reset" aria-label="Вернуть исходный ракурс" title="Вернуть исходный ракурс"><svg viewBox="0 0 24 24"><path d="M3 5v6h6M3 11a9 9 0 1 1 2 7"/></svg></button>
+    </div>
+    <div class="fs-wave" id="fs-wave" aria-hidden="true"></div>
     <div class="fs-body">
       <section class="fs-stage">
-        <div class="fs-wave" id="fs-wave" aria-hidden="true"></div>
         <div class="fs-cover" id="fs-cover"></div>
+        <div id="vinyl-stage">
+          <div id="vinyl-view" tabindex="0" role="group" aria-label="3D-проигрыватель. Перетаскивайте мышью или используйте стрелки. Колесо меняет масштаб, двойной щелчок возвращает исходный ракурс."></div>
+          <span id="vinyl-guide">Поворот мышью　·　Масштаб колёсиком</span>
+        </div>
         <div class="fs-trackinfo">
           <div class="fs-eyebrow">Сейчас играет</div>
           <div class="fs-title" id="fs-title">Ничего не играет</div>
@@ -214,7 +231,10 @@
       <section class="fs-lyrics" id="fs-lyrics-panel">
         <div class="fs-lyrics-head">
           <span>Текст песни</span>
-          <span class="fs-lyrics-source" id="fs-lyrics-source"></span>
+          <details class="fs-lyrics-tools" id="fs-lyrics-tools">
+            <summary title="Источник и синхронизация текста" aria-label="Источник и синхронизация текста"><span class="fs-lyrics-source" id="fs-lyrics-source"></span><svg data-icon="eq"></svg></summary>
+            <div class="fs-lyrics-options"></div>
+          </details>
         </div>
         <div class="fs-lyrics-lines" id="fs-lyrics-lines"></div>
       </section>
@@ -227,7 +247,10 @@
   <audio id="audio" preload="metadata"></audio>
   <audio id="audio-next" preload="none"></audio>
   <input id="language-file-input" type="file" accept=".json,.txt,.yaml,.yml" hidden>
+  <script src="hotkeys.js"></script>
   <script src="renderer.js"></script>
   <script src="renderer-extra.js"></script>
+  <script src="assets/vinyl/player.js"></script>
+  <script src="desktop.js"></script>
 </body>
 </html>

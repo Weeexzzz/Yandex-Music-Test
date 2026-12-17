@@ -120,13 +120,13 @@ module.exports.register = function register(ctx) {
   function normalizePlaylist(raw) {
     if (!raw) return null;
     return {
-      kind: String(raw.kind || ''),
+      kind: String(raw.kind ?? ''),
       title: raw.title || 'Плейлист',
       description: raw.description || '',
       visibility: raw.visibility || 'private',
       trackCount: Number(raw.trackCount) || arr(raw.tracks).length,
       cover: normalizeCover((raw.cover && raw.cover.uri) || raw.ogImage || ''),
-      ownerUid: raw.owner && raw.owner.uid ? String(raw.owner.uid) : '',
+      ownerUid: String(raw.owner?.uid || raw.uid || raw.ownerUid || ''),
     };
   }
 
@@ -309,31 +309,29 @@ module.exports.register = function register(ctx) {
   async function likesPage(bucket, kind) {
     const user = getUser() || { uid: uid() };
     if (!user.uid) return [];
-    const json = result(await apiFetch('/users/' + user.uid + '/' + bucket + '/' + kind + '?limit=10000')) || {};
-    const library = json.library || json;
-    return arr(library[kind] || (kind === 'tracks' ? library.tracks : library[kind]));
+    const query = kind === 'albums' ? '?rich=true' : kind === 'artists' ? '?with-timestamps=true' : kind === 'tracks' ? '?limit=10000' : '';
+    const json = result(await apiFetch('/users/' + user.uid + '/' + bucket + '/' + kind + query));
+    const library = json?.library || json;
+    const items = Array.isArray(library) ? library : library?.[kind];
+    if (!Array.isArray(items)) throw new Error('Не удалось прочитать коллекцию Яндекс Музыки');
+    return items;
+  }
+
+  async function savedItems(kind) {
+    if (!uid()) throw new Error('Сначала войдите в аккаунт');
+    if (!['artists', 'albums', 'playlists'].includes(kind)) throw new Error('Неизвестный раздел');
+    const items = await likesPage('likes', kind);
+    if (kind === 'playlists') return items.map(row => normalizePlaylist(row?.playlist || row))
+      .filter(item => item?.ownerUid && item.kind);
+    return items.map(row => kind === 'artists' ? normalizeArtist(row?.artist || row) : normalizeAlbum(row?.album || row))
+      .filter(item => item?.id);
   }
 
   async function getLibrary() {
-    const user = getUser() || { uid: uid() };
-    if (!user.uid) throw new Error('Сначала войдите в аккаунт');
-    const [likedTracks, dislikedTracks, likedAlbums, likedArtists] = await Promise.all([
-      likesPage('likes', 'tracks').catch(() => []),
-      likesPage('dislikes', 'tracks').catch(() => []),
-      likesPage('likes', 'albums').catch(() => []),
-      likesPage('likes', 'artists').catch(() => []),
-    ]);
-    const [tracks, dislikes, albums, artists] = await Promise.all([
-      hydrateTracks(likedTracks.map((item) => item.id || item.trackId)),
-      hydrateTracks(dislikedTracks.map((item) => item.id || item.trackId)),
-      Promise.all(likedAlbums.slice(0, 200).map((item) => normalizeAlbum(item))),
-      Promise.all(likedArtists.slice(0, 200).map((item) => normalizeArtist(item))),
-    ]);
-    return {
-      tracks, dislikes,
-      albums: albums.filter(Boolean),
-      artists: artists.filter(Boolean),
-    };
+    if (!uid()) throw new Error('Сначала войдите в аккаунт');
+    const load = async bucket => hydrateTracks((await likesPage(bucket, 'tracks')).map(item => item.id || item.trackId));
+    const [tracks, dislikes] = await Promise.all([load('likes'), load('dislikes')]);
+    return { tracks, dislikes };
   }
 
   async function setLike(trackId, bucket, remove) {
@@ -360,7 +358,10 @@ module.exports.register = function register(ctx) {
     if (!user) throw new Error('Сначала войдите в аккаунт');
     const action = remove ? 'remove' : 'add-multiple';
     const field = kind === 'albums' ? 'album-ids' : kind === 'playlists' ? 'playlist-ids' : 'artist-ids';
-    await postForm('/users/' + user + '/likes/' + kind + '/' + action, { [field]: id });
+    if (!['artists','albums','playlists'].includes(kind) ||
+        !(kind === 'playlists' ? /^\d+:\d+$/ : /^\d+$/).test(String(id))) throw new Error('Некорректный объект коллекции');
+    const response = await postForm('/users/' + user + '/likes/' + kind + '/' + action, { [field]: id });
+    if (response !== 'ok' && response !== true && !response?.revision) throw new Error('Яндекс Музыка не подтвердила изменение');
     return true;
   }
 
@@ -370,7 +371,10 @@ module.exports.register = function register(ctx) {
     const user = uid();
     if (!user) return [];
     const json = result(await apiFetch('/users/' + user + '/playlists/list')) || [];
-    return arr(json).map(normalizePlaylist).filter((item) => item.kind);
+    const playlists = json.playlists || json;
+    if (!Array.isArray(playlists)) throw new Error('Не удалось прочитать список плейлистов');
+    return playlists.map(normalizePlaylist).filter(item => item?.kind)
+      .map(item => ({ ...item, ownerUid: item.ownerUid || String(user) }));
   }
 
   async function getPlaylist(kind) {
@@ -378,13 +382,30 @@ module.exports.register = function register(ctx) {
     if (!user) throw new Error('Сначала войдите в аккаунт');
     const rawKind = String(kind || '').replace(/^local:/, '');
     const parts = rawKind.split(':');
-    const owner = parts.length > 1 ? parts[0] : user;
+    const owner = parts.length > 1 ? parts[0] || user : user;
     const clean = parts.length > 1 ? parts[1] : rawKind;
-    const json = result(await apiFetch('/users/' + owner + '/playlists?kinds=' + encodeURIComponent(clean))) || [];
+    if (parts.length > 2 || !/^\d+$/.test(String(owner)) || !/^\d+$/.test(clean)) {
+      throw new Error('Некорректный идентификатор плейлиста');
+    }
+    const json = result(await apiFetch('/users/' + owner + '/playlists/' + clean));
     const raw = Array.isArray(json) ? json[0] : json;
     if (!raw) throw new Error('Плейлист не найден');
     const playlist = normalizePlaylist(raw);
-    const tracks = await hydrateTracks(arr(raw.tracks).map((item) => item.id || item.trackId));
+    playlist.ownerUid = playlist.ownerUid || String(owner);
+    // Some playlist responses embed full tracks. Only hydrate missing IDs,
+    // then reconstruct the original order, including intentional repeats.
+    const rows = arr(raw.tracks).map(item=>{
+      const data = item.track || item;
+      const id = String(data.id || item.trackId || item.id || '').split(':')[0];
+      const embedded = data.title && data.durationMs && data.artists?.length ? normalizeTrack(data) : null;
+      return {id, embedded};
+    });
+    const byId = new Map(rows.filter(r=>r.embedded).map(r=>[r.id,r.embedded]));
+    const missing = rows.filter(r=>r.id && !byId.has(r.id)).map(r=>r.id);
+    if (missing.length) {
+      for (const t of await hydrateTracks(missing)) byId.set(String(t.id),t);
+    }
+    const tracks = rows.map(r=>byId.get(r.id)).filter(Boolean);
     return { playlist, tracks };
   }
 
@@ -462,7 +483,7 @@ module.exports.register = function register(ctx) {
       const map = {};
       Object.keys(source || {}).forEach((id) => {
         const url = source[id];
-        if (typeof url === 'string' && url) map[String(id).split(':')[0]] = url;
+        if (/^\d+(?::\d+)?$/.test(id) && typeof url === 'string' && /^https?:\/\//i.test(url)) map[id.split(':')[0]] = url;
       });
       if (Object.keys(map).length) {
         setCache('censor', { at: Date.now(), map });
@@ -508,7 +529,7 @@ module.exports.register = function register(ctx) {
       const value = json && (json.ai ?? json.isAi ?? json.slopless);
       const ratio = totalTracks > 0 ? aiTracks / totalTracks : 0;
       return {
-        ai: value === true || ratio >= 0.05,
+        ai: value === true,
         aiTracks,
         totalTracks,
         ratio,
@@ -519,16 +540,17 @@ module.exports.register = function register(ctx) {
   }
 
   async function aiTrackInfo(id) {
-    const clean = String(id || '').replace(/^\d+:/, '');
-    if (!clean) return { ai: false };
+    const clean = String(id || '').split(':')[0];
+    if (!/^\d+$/.test(clean)) return { ai: false, known:false };
     try {
       const json = await fetchJson('https://slopless.art/api/track/' + encodeURIComponent(clean), {
         'User-Agent': 'Volna',
       }, 10000);
-      const score = Number((json && json.score) || 0);
-      return { ai: score > 0.5, score };
+      const score = Number(json?.score ?? -1);
+      const flag = json?.ai ?? json?.isAi;
+      return { ai: flag === true || score > 0.5, score, known: typeof flag==='boolean' || score>=0 };
     } catch (_) {
-      return { ai: false };
+      return { ai: false, known:false };
     }
   }
 
@@ -1086,21 +1108,71 @@ module.exports.register = function register(ctx) {
     return nativeImage.createFromDataURL('data:image/svg+xml;base64,' + Buffer.from(svg).toString('base64'));
   }
 
+  // Preserve existing registrations if a proposed key is already owned by another app.
+  const shortcuts = require('./hotkeys');
+  let activeKeys = new Map(), unavailableKeys = [], lastRegistration;
+  function registerKeys(settings, strict=false) {
+    const keys=shortcuts.normalize(settings.hotkeys);
+    const wanted=new Map();
+    if (settings.globalHotkeys) {
+      for (const [action,combo] of Object.entries(keys.global)) {
+        if (combo && !wanted.has(combo)) wanted.set(combo,action);
+      }
+    }
+    const signature=JSON.stringify([...wanted]);
+    if (signature===lastRegistration && (!strict || !unavailableKeys.length)) return [];
+    const added=[], failed=[];
+    for (const [combo,action] of wanted) {
+      if (activeKeys.has(combo)) continue;
+      let ok=false;
+      try {
+        ok=globalShortcut.register(combo,()=>{
+          const bound=activeKeys.get(combo);
+          if (bound) send('volna:hotkey',{action:bound,combo});
+        });
+      } catch (_) {}
+      if (ok) added.push(combo);
+      else failed.push({action,combo});
+    }
+    if (failed.length && strict) {
+      for (const combo of added) globalShortcut.unregister(combo);
+      return failed;
+    }
+    for (const combo of activeKeys.keys()) if (!wanted.has(combo)) globalShortcut.unregister(combo);
+    for (const {combo} of failed) wanted.delete(combo);
+    activeKeys=wanted;
+    unavailableKeys=failed;
+    lastRegistration=signature;
+    return failed;
+  }
+
+  ipcMain.handle('volna:hotkey-status',()=>unavailableKeys);
+  ipcMain.handle('volna:configure-hotkeys',(_event,patch)=>{
+    const hotkeys=shortcuts.normalize(patch?.hotkeys);
+    for (const scope of ['local','global']) {
+      for (const [action,combo] of Object.entries(hotkeys[scope])) {
+        if (patch?.hotkeys?.[scope]?.[action]!==combo || shortcuts.conflict(hotkeys,scope,action,combo)) {
+          return {ok:false,error:'Проверьте сочетания клавиш и повторяющиеся назначения.'};
+        }
+      }
+    }
+    const before=getSettings();
+    const settings={globalHotkeys:patch.globalHotkeys===true,hotkeys};
+    const failed=registerKeys(settings,true);
+    if (failed.length) return {ok:false,failed};
+    try {
+      saveSettings(settings);
+      return {ok:true};
+    } catch (_) {
+      registerKeys(before);
+      return {ok:false,error:'Не удалось записать настройки.'};
+    }
+  });
+
   function applySystemSettings(settings) {
     const s = settings || getSettings();
-    globalShortcut.unregisterAll();
-    if (s.globalHotkeys) {
-      const pairs = [
-        ['CmdOrCtrl+Alt+P', 'play'],
-        ['CmdOrCtrl+Alt+Right', 'next'],
-        ['CmdOrCtrl+Alt+Left', 'prev'],
-      ];
-      pairs.forEach(([accelerator, action]) => {
-        try {
-          globalShortcut.register(accelerator, () => send('volna:hotkey', { action }));
-        } catch (_) {}
-      });
-    }
+    registerKeys(s);
+
     if (s.discordEnabled && !discordSocket) discordConnect();
     if (!s.discordEnabled && discordSocket) {
       discordState = null;
@@ -1178,6 +1250,7 @@ module.exports.register = function register(ctx) {
   handle('volna:get-album', async (payload) => ok(await getAlbum(payload.albumId)));
   handle('volna:get-artist', async (payload) => ok(await getArtist(payload.artistId)));
   handle('volna:get-similar-tracks', async (payload) => ok(await getSimilarTracks(payload.trackId)));
+  handle('volna:get-saved', async payload => ok(await savedItems(payload.kind)));
   handle('volna:get-library', async () => ok(await getLibrary()));
   handle('volna:set-like', async (payload) => ok(await setLike(payload.trackId, payload.bucket, Boolean(payload.remove))));
   handle('volna:set-collection-like', async (payload) => ok(await setCollectionLike(payload.kind, payload.id, Boolean(payload.remove))));

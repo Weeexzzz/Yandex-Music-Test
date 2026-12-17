@@ -18,9 +18,74 @@ const API_ROOT = 'https://api.music.yandex.net';
 const HMAC_SECRET = 'kzqU4XhfCaY6B6JTHODeq5';
 const MUSIC_CLIENT = 'YandexMusicDesktopAppWindows/5.129.0';
 
+function prepareProfileDirectory(appData, appName) {
+  const destination = path.join(appData, appName);
+  const legacy = path.join(appData, 'VolnaMusic');
+  let staging;
+
+  function populated(dir) {
+    return fs.existsSync(dir) && fs.readdirSync(dir).length > 0;
+  }
+
+  try {
+    if (populated(destination)) return destination;
+    if (!fs.existsSync(legacy)) {
+      fs.mkdirSync(destination, { recursive: true });
+      return destination;
+    }
+
+    staging = fs.mkdtempSync(path.join(appData, '.' + appName + '-migration-'));
+    const caches = new Set(['Cache', 'Code Cache', 'GPUCache', 'DawnGraphiteCache', 'DawnWebGPUCache', 'Crashpad']);
+    fs.cpSync(legacy, staging, {
+      recursive: true,
+      filter(file) {
+        const name = path.basename(file);
+        return !caches.has(name) && !/^Singleton/.test(name) && name !== 'LOCK' && !fs.lstatSync(file).isSymbolicLink();
+      },
+    });
+
+    const settingsFile = path.join(staging, 'settings.json');
+    if (fs.existsSync(settingsFile)) {
+      try {
+        const settings = JSON.parse(fs.readFileSync(settingsFile, 'utf8').replace(/^\uFEFF/, ''));
+        const relocate = value => {
+          if (typeof value !== 'string' || !path.isAbsolute(value)) return value;
+          const relative = path.relative(legacy, value);
+          if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) return value;
+          return fs.existsSync(path.join(staging, relative)) ? path.join(destination, relative) : value;
+        };
+        for (const key of ['wallpaperPath', 'fontFilePath', 'downloadFolder']) {
+          if (settings[key]) settings[key] = relocate(settings[key]);
+        }
+        if (Array.isArray(settings.localMusicFolders)) settings.localMusicFolders = settings.localMusicFolders.map(relocate);
+        fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2), 'utf8');
+      } catch (error) {
+        if (!(error instanceof SyntaxError)) throw error;
+      }
+    }
+
+    if (populated(destination)) return destination;
+    if (fs.existsSync(destination)) fs.rmdirSync(destination);
+    fs.renameSync(staging, destination);
+    staging = undefined;
+    return destination;
+  } catch (error) {
+    if (fs.existsSync(destination)) return destination;
+    if (!fs.existsSync(legacy)) throw error;
+    // An older running version can still have the profile open. Keep its data
+    // available and retry migration on the next start.
+    console.warn('Папка профиля пока недоступна для переноса:', error.code || error.message);
+    return legacy;
+  } finally {
+    if (staging) {
+      try { fs.rmSync(staging, { recursive: true, force: true }); } catch (_) {}
+    }
+  }
+}
+
 app.setName(APP_NAME);
 app.setAppUserModelId('com.meowwave.music');
-app.setPath('userData', path.join(app.getPath('appData'), 'VolnaMusic'));
+app.setPath('userData', prepareProfileDirectory(app.getPath('appData'), APP_NAME));
 
 const SETTINGS_PATH = path.join(app.getPath('userData'), 'settings.json');
 const AUTH_PATH = path.join(app.getPath('userData'), 'auth.json');
@@ -72,7 +137,7 @@ const DEFAULT_SETTINGS = {
   wallpaperRepeat: false,
   wallpaperBlur: 0,
   wallpaperOpacity: 100,
-  wallpaperSaturate: 118,
+  wallpaperSaturate: 100,
   startupAnimation: true,
   startupSound: true,
   glassOpacity: 0.9,
@@ -95,6 +160,7 @@ const DEFAULT_SETTINGS = {
     lyricsText: 'rgba(245, 245, 245, 0.38)', lyricsActive: '#ffffff',
   },
   coverTheme: 'off',
+  manualThemeKeys: [],
   compact: false,
   showWave: true,
 
@@ -107,6 +173,7 @@ const DEFAULT_SETTINGS = {
   uiScale: 100,
   listDensity: 'comfortable',
   coverShape: 'rounded',
+  coverMotion: 'playing',
   showCovers: true,
   wallpaperDim: 38,
 
@@ -162,6 +229,7 @@ const DEFAULT_SETTINGS = {
   showCensorshipMarker: true,
   censorWords: [],
   censorReplacements: {},
+  checkAiBadges: false,
   hideAiMusic: false,
   aiAutoDislike: false,
   preferLocalFiles: true,
@@ -173,7 +241,9 @@ const DEFAULT_SETTINGS = {
 
   // Система
   minimizeToTray: false,
+  fullscreenStyle: 'cover',
   globalHotkeys: false,
+  hotkeys: {},
   discordEnabled: false,
   discordClientId: '',
   togetherEnabled: false,
@@ -296,8 +366,8 @@ const NUMERIC_SETTING_RANGES = {
   sidebarBlur: [0, 48],
   wallpaperDim: [0, 90],
   wallpaperOpacity: [0, 100],
-  wallpaperBlur: [0, 40],
-  wallpaperSaturate: [40, 240],
+  wallpaperBlur: [0, 48],
+  wallpaperSaturate: [0, 200],
   wallpaperScale: [20, 400],
   wallpaperScaleX: [20, 400],
   wallpaperScaleY: [20, 400],
@@ -348,6 +418,7 @@ function loadAuth() {
 }
 
 function saveAuth(token, user, expiresIn) {
+  resetWaveStation();
   authToken = token;
   authUser = user || null;
   const expiresAt = expiresIn ? Date.now() + Number(expiresIn) * 1000 : null;
@@ -358,7 +429,7 @@ function saveAuth(token, user, expiresIn) {
 function clearAuth() {
   authToken = null;
   authUser = null;
-  waveSessionId = null;
+  resetWaveStation();
   try { fs.unlinkSync(AUTH_PATH); } catch (_) {}
   notifyAuth();
 }
@@ -462,14 +533,59 @@ function normalizeTrack(raw) {
     artistsIds,
     artistId: artistsIds[0] || null,
     album: album.title || '',
+    genre: String(album.genre || raw.genre || ''),
+    mood: String(raw.mood || album.mood || ''),
+    ai: raw.isAi === true || raw.ai === true,
     albumId: album.id ? String(album.id) : null,
     year: album.year || null,
     trackNumber: album.trackPosition && album.trackPosition.index ? album.trackPosition.index : null,
-    cover: normalizeCover(raw.coverUri || album.coverUri || ''),
+    cover: normalizeCover(raw.coverUri || raw.ogImage || albums.find(a=>a?.coverUri)?.coverUri || ''),
     duration: Number(raw.durationMs) || 0,
     explicit: Boolean(raw.contentWarning),
     available: raw.available !== false,
   };
+}
+
+// Music returns different avatar fields depending on account type. Only
+// display Yandex-hosted images and keep the original size placeholder usable.
+function accountPhoto(info) {
+  if (!info || info.is_avatar_empty || info.isAvatarEmpty) return '';
+  const src = info.avatarUri || info.avatarUrl || info.avatar_url || info.avatarURL || info.avatar?.uri || info.avatar?.url || (typeof info.avatar==='string' ? info.avatar : '');
+  if (typeof src==='string' && src) {
+    try {
+      const url = new URL(src.replace(/^\/\//,'').replace(/^(?:https?:\/\/)?/,'https://').replace('%%','islands-200'));
+      if (/^avatars(?:\.mds)?\.yandex\.(net|ru)$/.test(url.hostname) && !url.username && !url.password) return url.href;
+    } catch {}
+  }
+  const id = info.default_avatar_id || info.avatarId || info.avatarHash || info.defaultAvatarId || info.default_avatar_id || info.avatar?.id;
+  return id && /^[\w-]+(?:\/[\w-]+)*$/.test(String(id))
+    ? 'https://avatars.yandex.net/get-yapic/' + id + '/islands-200' : '';
+}
+
+async function profilePhoto() {
+  const account = authUser;
+  if (!account?.uid || !authToken) return null;
+  let avatar = account.avatar;
+  try {
+    // The existing sign-in may not include permission to read the Yandex ID photo.
+    const response = await net.fetch('https://login.yandex.ru/info?format=json', {
+      headers:{Authorization:apiHeaders().Authorization},redirect:'error',
+      signal:AbortSignal.timeout(4500)
+    });
+    if (!response.ok) throw Error();
+    const profile = await response.json();
+    if (String(profile.id)!==String(account.uid)) return null;
+    avatar = accountPhoto(profile) || avatar;
+  } catch { /* Music profile may still have the photo. */ }
+  if(!avatar && account===authUser){
+    try{
+      const data=unwrap(await apiFetch('/users/'+encodeURIComponent(account.uid),{timeout:4000}));
+      const user=data?.user||data;
+      if(String(user?.uid||user?.id)===String(account.uid))avatar=accountPhoto(user);
+    }catch{}
+  }
+  if (account!==authUser) return null;
+  return {uid:account.uid,avatar};
 }
 
 async function getAccount() {
@@ -478,12 +594,12 @@ async function getAccount() {
   const data = unwrap(json) || {};
   const account = data.account || data;
   if (!account || !account.uid) return null;
-  const avatarId = account.avatarId || data.avatarId || '';
+  const avatar = accountPhoto(account) || accountPhoto(data);
   authUser = {
     uid: account.uid,
     login: account.login || '',
     name: account.displayName || account.firstName || account.login || 'Слушатель',
-    avatar: avatarId ? 'https://avatars.yandex.net/get-yapic/' + avatarId + '/islands-200' : '',
+    avatar,
     plus: Boolean((data.plus && data.plus.hasPlus) || account.hasPlus || account.hasMusicSubscription),
   };
   if (authToken) {
@@ -554,161 +670,96 @@ async function getLikedTracks() {
   return tracks;
 }
 
-let waveSessionId = null;
-let waveBatchId = null;
-let waveSessionQueue = [];
-let guestWaveSession = { batchId: null, radioSessionId: null, seen: new Set() };
-let waveMoreCache = null;
+// Keep the cursor and the exclusion list on the same station. Responses from
+// an old station can finish in flight without modifying the current station.
+let waveStation = null;
+function resetWaveStation() { waveStation = null; }
 
-async function fetchGuestRecommendations(batches, limit) {
-  const wanted = Math.max(1, Math.min(50, Number(limit) || 5));
-  const tracks = [];
-  const collect = (raw) => {
-    if (tracks.length >= wanted) return;
-    const track = normalizeTrack(raw && raw.track ? raw.track : raw);
-    if (track && track.id && !guestWaveSession.seen.has(String(track.id))) {
-      guestWaveSession.seen.add(String(track.id));
-      tracks.push(track);
-    }
-  };
-  const applySession = (data) => {
-    if (!data) return false;
-    if (data.batchId) guestWaveSession.batchId = data.batchId;
-    if (data.radioSessionId) guestWaveSession.radioSessionId = data.radioSessionId;
-    (data.sequence || []).forEach(collect);
-    return Boolean(data.batchId && data.radioSessionId);
-  };
-
-  try {
-    if (!guestWaveSession.radioSessionId) {
-      const first = await apiFetch('/rotor/station/genre:pop/tracks');
-      if (!applySession(unwrap(first) || first)) return tracks;
-    }
-    for (let i = 0; i < Math.max(1, batches) && tracks.length < wanted; i += 1) {
-      if (!guestWaveSession.batchId || !guestWaveSession.radioSessionId) break;
-      const params = new URLSearchParams({
-        'batch-id': String(guestWaveSession.batchId),
-        'radio-session-id': String(guestWaveSession.radioSessionId),
-      });
-      const json = await apiFetch('/rotor/station/genre:pop/tracks?' + params.toString());
-      if (!applySession(unwrap(json) || json)) break;
-    }
-  } catch (error) {
-    logOnce('guest-wave', '[volna] guest wave failed', error);
-    guestWaveSession = { batchId: null, radioSessionId: null, seen: new Set() };
+async function readStationPage(station,timeout) {
+  const personal = station.key === 'user:onyourwave';
+  let response;
+  if (personal) {
+    const url = station.session
+      ? '/rotor/session/' + encodeURIComponent(station.session) + '/tracks'
+      : '/rotor/session/new';
+    const body = station.session
+      ? { queue: [...station.seen].slice(-300) }
+      : { seeds: [station.key], includeTracksInResponse: true };
+    response = await apiFetch(url, {
+      method: 'POST', timeout, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    });
+  } else {
+    const query = station.batch && station.session ? '?' + new URLSearchParams({
+      'batch-id': station.batch, 'radio-session-id': station.session
+    }) : '';
+    response = await apiFetch('/rotor/station/' + station.key + '/tracks' + query,{timeout});
   }
-  return tracks;
+  if (station !== waveStation) return;
+  const data = unwrap(response) || response || {};
+  station.batch = data.batchId || station.batch;
+  station.session = data.radioSessionId || station.session;
+  for (const raw of data.sequence || []) {
+    const track = normalizeTrack(raw?.track || raw);
+    if (!track?.id || station.seen.has(track.id)) continue;
+    station.seen.add(track.id);
+    station.pending.push(track);
+  }
+  if (data.terminated || data.unknownSession) {
+    station.batch = null;
+    station.session = null;
+  }
 }
 
-async function fetchWaveRecommendations(batches, limit) {
-  if (!authToken) {
-    return getSettings().guest ? fetchGuestRecommendations(batches, limit) : [];
+async function requestWave(options, limit) {
+  if (!authToken && !getSettings().guest) return { ok:false, tracks:[] };
+  const genre = String(options?.genre || '').trim().toLowerCase();
+  const key = genre && /^[a-z0-9_-]{1,60}$/.test(genre)
+    ? 'genre:' + genre : (authToken ? 'user:onyourwave' : 'genre:pop');
+  if (waveStation?.key !== key) {
+    waveStation = { key, session:null, batch:null, seen:new Set(), pending:[], loading:null };
   }
-  const wanted = Math.max(1, Math.min(50, Number(limit) || 5));
-  const headers = { 'Content-Type': 'application/json' };
-  const tracks = [];
-  const seen = new Set();
-  const collect = (raw) => {
-    if (tracks.length >= wanted) return;
-    const track = normalizeTrack(raw && raw.track ? raw.track : raw);
-    const id = String(track && track.id || '');
-    if (!id || seen.has(id)) return;
-    seen.add(id);
-    if (!waveSessionQueue.includes(id)) waveSessionQueue.push(id);
-    tracks.push(track);
-  };
-
-  let sessionId = waveSessionId;
-  if (!sessionId) {
-    const json = await apiFetch('/rotor/session/new', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ seeds: ['user:onyourwave'], includeTracksInResponse: true }),
-    });
-    const session = unwrap(json) || json || {};
-    sessionId = session.radioSessionId || null;
-    waveBatchId = session.batchId || null;
-    waveSessionQueue = [];
-    (session.sequence || []).forEach(collect);
-    if (!sessionId) return tracks;
-    waveSessionId = sessionId;
-  }
-  if (tracks.length >= wanted) return tracks;
-
-  for (let i = 0; i < Math.max(1, batches) && tracks.length < wanted; i += 1) {
-    try {
-      const json = await apiFetch('/rotor/session/' + encodeURIComponent(sessionId) + '/tracks', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ queue: waveSessionQueue.slice() }),
-      });
-      const data = unwrap(json) || json || {};
-      if (data.batchId) waveBatchId = data.batchId;
-      (data.sequence || []).forEach(collect);
-      if (data.terminated || data.unknownSession) {
-        waveSessionId = null;
-        waveBatchId = null;
-        waveSessionQueue = [];
+  const station = waveStation;
+  if (station.loading) return station.loading;
+  station.loading = (async () => {
+    let error = '';
+    const deadline=Date.now()+6500;
+    for (let page=0; page<3 && station.pending.length<limit; page++) {
+      if (waveStation !== station || Date.now() >= deadline) break;
+      try {
+        const before=station.pending.length;
+        await readStationPage(station,Math.max(1,deadline-Date.now()));
+        if (station.pending.length===before && page>0) {
+          station.session=station.batch=null;
+          break;
+        }
+        if (!station.session) break;
+      } catch (e) {
+        error = e.message || String(e);
+        station.session = station.batch = null;
         break;
       }
-    } catch (error) {
-      logOnce('wave-batch', '[volna] wave batch failed', error);
-      waveSessionId = null;
-      waveBatchId = null;
-      waveSessionQueue = [];
-      break;
     }
-  }
-  return tracks;
+    const tracks = station.pending.splice(0,limit);
+    while (station.seen.size > 1200) station.seen.delete(station.seen.values().next().value);
+    return { ok:!error || tracks.length>0, tracks, error };
+  })();
+  try { return await station.loading; }
+  finally { station.loading = null; }
 }
+
 
 // Волна по конкретному треку или исполнителю: отдельная сессия с сидом.
-async function fetchSeedWaveTracks(seedType, seedId, limit) {
-  const wanted = Math.max(1, Math.min(50, Number(limit) || 20));
-  if (!seedId) return [];
-  const headers = { 'Content-Type': 'application/json' };
-  const seed = (seedType === 'artist' ? 'artist:' : 'track:') + String(seedId);
-  const json = await apiFetch('/rotor/session/new', {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({ seeds: [seed], includeTracksInResponse: true }),
-  });
-  const session = unwrap(json) || json || {};
-  const seen = new Set();
-  const tracks = [];
-  (session.sequence || []).forEach((raw) => {
-    const track = normalizeTrack(raw && raw.track ? raw.track : raw);
-    const id = String(track && track.id || '');
-    if (!id || seen.has(id)) return;
-    seen.add(id);
-    tracks.push(track);
-  });
-  return tracks.slice(0, wanted);
+async function fetchSeedWaveTracks({type,id,session,queue}) {
+  if (!id) throw Error('Нет источника волны');
+  const seed = (type === 'artist' ? 'artist:' : 'track:') + String(id);
+  const url = session ? '/rotor/session/' + encodeURIComponent(session) + '/tracks' : '/rotor/session/new';
+  const body = session ? {queue:queue.slice(-300)} : {seeds:[seed],includeTracksInResponse:true};
+  const json = await apiFetch(url, {method:'POST',timeout:8500,
+    headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const data = unwrap(json) || json || {};
+  const tracks = (data.sequence || []).map(raw=>normalizeTrack(raw?.track || raw)).filter(t=>t?.id);
+  return {ok:true,session:data.radioSessionId || session || null,tracks};
 }
-async function getWaveData() {
-  if (!authToken) {
-    if (!getSettings().guest) return { tracks: [], likes: [] };
-    // «Обновить» должно дать свежую порцию, а не остаток уже показанных треков.
-    guestWaveSession = { batchId: null, radioSessionId: null, seen: new Set() };
-    return { tracks: await fetchGuestRecommendations(1, 5), likes: [] };
-  }
-  const user = authUser || await getAccount();
-  if (!user) return { tracks: [], likes: [] };
-
-  // В меню «Моя волна» загружаем только порцию рекомендаций, без всей библиотеки лайков.
-  try {
-    return { tracks: await fetchWaveRecommendations(1, 5), likes: [] };
-  } catch (error) {
-    logOnce('wave-start', '[volna] wave start failed', error);
-    return { tracks: [], likes: [] };
-  }
-}
-
-async function getMyWaveTracks() {
-  const data = await getWaveData();
-  return data.tracks;
-}
-
 function getFileInfo(trackId, quality, codecs, transports) {
   const ts = Math.floor(Date.now() / 1000);
   const data = '' + ts + trackId + quality + codecs.join('') + transports.join('');
@@ -1352,7 +1403,7 @@ async function setTokenManually(token) {
   if (!clean) throw new Error('Пустой токен');
   const previous = authToken;
   authToken = clean;
-  waveSessionId = null;
+  resetWaveStation();
   try {
     const user = await getAccount();
     saveAuth(clean, user, null);
@@ -1376,7 +1427,7 @@ function createWindow() {
     show: false,
     frame: false,
     transparent: false,
-    backgroundColor: '#050505',
+    backgroundColor: '#000000',
     roundedCorners: false,
     hasShadow: true,
     title: APP_NAME,
@@ -1500,7 +1551,7 @@ ipcMain.handle('volna:get-bootstrap', async () => {
     guest: !authToken && !!settings.guest,
     downloads: listDownloads(),
     defaultDownloads: DEFAULT_DOWNLOADS,
-    version: app.getVersion(),
+    version: require('./package.json').testBuild || app.getVersion(),
   };
 });
 
@@ -1607,7 +1658,7 @@ ipcMain.handle('volna:check-updates', async () => {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 12000);
   try {
-    const response = await net.fetch('https://api.github.com/repos/Weeexzzz/Yandex-Music-Test/releases/latest', {
+    const response = await net.fetch('https://api.github.com/repos/Weeexzzz/meoWWave/releases/latest', {
       headers: {
         Accept: 'application/vnd.github+json',
         'User-Agent': APP_NAME + '/' + app.getVersion(),
@@ -1826,6 +1877,8 @@ ipcMain.handle('volna:install-update', async (_event, payload) => {
   }
 });
 
+ipcMain.handle('volna:profile-photo', async () => { try { return await profilePhoto(); } catch { return null; } });
+
 ipcMain.handle('volna:auth-status', async () => {
   const guest = !authToken && !!getSettings().guest;
   if (!authToken) return { authed: false, user: null, guest };
@@ -1848,7 +1901,7 @@ ipcMain.handle('volna:logout', async () => {
 });
 ipcMain.handle('volna:set-guest', async (_event, enabled) => {
   const guest = Boolean(enabled) && !authToken;
-  guestWaveSession = { batchId: null, radioSessionId: null, seen: new Set() };
+  resetWaveStation();
   saveSettings({ guest });
   notifyAuth();
   return { ok: true, guest, authed: !!authToken, user: authUser };
@@ -1869,51 +1922,29 @@ ipcMain.handle('volna:get-likes', async () => {
   try { return { ok: true, tracks: await getLikedTracks() }; }
   catch (error) { return { ok: false, error: error.message || String(error), tracks: [] }; }
 });
-ipcMain.handle('volna:get-my-wave', async () => {
-  try {
-    const data = await getWaveData();
-    return { ok: true, tracks: data.tracks, likes: data.likes };
-  } catch (error) {
-    return { ok: false, error: error.message || String(error), tracks: [], likes: [] };
-  }
-});
+ipcMain.handle('volna:get-my-wave', (_event, options) => requestWave(options, 24));
 ipcMain.handle('volna:reset-wave-session', async () => {
-  waveSessionId = null;
-  waveBatchId = null;
-  waveSessionQueue = [];
-  waveMoreCache = null;
-  guestWaveSession = { batchId: null, radioSessionId: null, seen: new Set() };
+  resetWaveStation();
   return { ok: true };
+});
+ipcMain.handle('volna:cover-options', async (_,id) => {
+  if (!/^\d+$/.test(String(id))) return [];
+  try {
+    const data=unwrap(await apiFetch('/tracks?trackIds='+id,{timeout:4500}));
+    const track=data?.[0];
+    if (!track) return [];
+    return [...new Set([track.coverUri,track.ogImage,...(track.albums || []).map(a=>a?.coverUri)]
+      .filter(Boolean).map(normalizeCover))];
+  } catch { return []; }
 });
 ipcMain.handle('volna:get-wave-seed', async (event, payload) => {
   try {
-    const type = payload && payload.type === 'artist' ? 'artist' : 'track';
-    const id = payload && payload.id ? String(payload.id) : '';
-    const tracks = await fetchSeedWaveTracks(type, id, payload && payload.limit);
-    return { ok: true, tracks };
+    return await fetchSeedWaveTracks(payload);
   } catch (error) {
     return { ok: false, error: error.message || String(error), tracks: [] };
   }
 });
-ipcMain.handle('volna:get-wave-more', async () => {
-  const now = Date.now();
-  if (waveMoreCache && now - waveMoreCache.at < 4000) {
-    return waveMoreCache.promise || waveMoreCache.result;
-  }
-  const entry = { at: now, promise: null, result: null };
-  waveMoreCache = entry;
-  entry.promise = (async () => {
-    try {
-      const tracks = await fetchWaveRecommendations(1, 5);
-      entry.result = { ok: true, tracks };
-    } catch (error) {
-      entry.result = { ok: false, error: error.message || String(error), tracks: [] };
-    }
-    entry.promise = null;
-    return entry.result;
-  })();
-  return entry.promise;
-});
+ipcMain.handle('volna:get-wave-more', (_event, options) => requestWave(options, 16));
 ipcMain.handle('volna:get-stream', async (_event, payload) => {
   try {
     const stream = await getStreamUrl(payload && payload.trackId, payload && payload.quality);
@@ -1960,9 +1991,9 @@ require('./backend-extra.js').register({
   setMainWindow: (window) => { mainWindow = window; },
   getToken: () => authToken,
   getUser: () => authUser,
-  getWaveSession: () => waveSessionId,
-  getWaveBatch: () => waveBatchId,
-  clearWaveSession: () => { waveSessionId = null; waveBatchId = null; waveSessionQueue = []; },
+  getWaveSession: () => waveStation?.session,
+  getWaveBatch: () => waveStation?.batch,
+  clearWaveSession: resetWaveStation,
   setSettingsHook: (fn) => { settingsHook = fn; },
   DEFAULT_DOWNLOADS,
   DATA_DIR: app.getPath('userData'),

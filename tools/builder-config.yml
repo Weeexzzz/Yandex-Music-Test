@@ -1,24 +1,10 @@
 appId: com.meowwave.music
 productName: meoWWave
 electronVersion: 32.3.3
-electronDist: electron-dist
-icon: build/icon.png
+icon: build/icon.ico
 directories:
-  app: .
-  output: dist/installer
-files:
-  - main.js
-  - preload.js
-  - renderer.js
-  - renderer-extra.js
-  - backend-extra.js
-  - mini-preload.js
-  - mini-renderer.js
-  - index.html
-  - mini.html
-  - styles.css
-  - package.json
-  - assets/logo.png
+  app: src
+  output: dist
 asar: false
 artifactName: meoWWave-Setup-${version}.${ext}
 win:
@@ -26,6 +12,7 @@ win:
     - target: nsis
       arch:
         - x64
+  signAndEditExecutable: false
 nsis:
   oneClick: false
   perMachine: false

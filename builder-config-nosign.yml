@@ -1,13 +1,12 @@
 appId: com.meowwave.music
 productName: meoWWave
 electronVersion: 32.3.3
-electronDist: electron-dist
 icon: build/icon.ico
 directories:
-  app: standalone-src
-  output: setup-output
+  app: src
+  output: dist
 asar: false
-artifactName: meoWWave-Setup-1.9.3.${ext}
+artifactName: meoWWave-Setup-${version}.${ext}
 win:
   target:
     - target: nsis

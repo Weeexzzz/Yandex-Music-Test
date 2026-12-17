@@ -6,7 +6,7 @@
 
   const {
     state, api, audio, audioEls, deck, $, $$, icon, escapeHtml, escapeAttr, toast, formatTime, formatBytes, coverStyle,
-    emptyState, trackRow, applyAppearance, switchView, playTrack, playNext, findTrack,
+    emptyState, trackRow, trackTotalDuration, trackTableHeading, applyAppearance, switchView, playTrack, playNext, findTrack,
     toggleFavorite, toggleDislike, scheduleSettingsSave, renderCurrentView, renderSearch, closeDeviceModal,
     applyTranslations, setCustomLanguage, isDisliked, updateRangeFill,
   } = app;
@@ -27,8 +27,7 @@
   state.lyricsTrack = null;
   state.geniusSong = null;
   state.audioGraph = null;
-  state.visualizer = { analyser: null };
-  state.waveBars = { frame: null, levels: [], data: null, waveData: null, bars: [], host: null, bass: 0, pulse: 0, beatAt: 0 };
+  state.waveBars = { frame: null, lastFrame: 0, host: null };
   state.fullscreenOpen = false;
   state.fullscreenLyrics = false;
   state.fsSwitchTimer = null;
@@ -97,9 +96,11 @@
       '<h2 class="panel-title">' + escapeHtml(title) + '</h2>' + body + '</section>';
   }
 
-  function rows(tracks, listName) {
+  function rows(tracks, listName, showColumns = false) {
     if (!tracks || !tracks.length) return emptyState({ icon: icon('note'), title: 'Пока пусто', text: 'Здесь появятся треки.' });
-    return '<div class="track-list">' + tracks.slice(0, 300).map((track, index) => trackRow(track, index, listName)).join('') + '</div>';
+    return '<div class="track-list' + (showColumns ? ' detailed-tracks' : '') + '">' +
+      (showColumns ? trackTableHeading() : '') + tracks.slice(0, state.catalogVisible || 300).map((track, index) => trackRow(track, index, listName)).join('') + '</div>' +
+      (tracks.length > (state.catalogVisible || 300) ? '<button class="small-button" data-more-catalog>Показать ещё</button>' : '');
   }
 
   function clampNumber(value, fallback, min, max) {
@@ -129,7 +130,7 @@
   function rgbaToHexAlpha(value) {
     const text = String(value == null ? '' : value).trim();
     const functional = /^rgba?\(\s*[\d.]+\s*[, ]\s*[\d.]+\s*[, ]\s*[\d.]+(?:\s*[,/]\s*([\d.]+)\s*(%)?)?\s*\)$/i.exec(text);
-    let alpha = 100;
+    let alpha = text.toLowerCase() === 'transparent' ? 0 : 100;
     if (functional && functional[1] != null) {
       const raw = clampNumber(functional[1], 100, 0, functional[2] ? 100 : 1);
       alpha = functional[2] ? raw : Math.round(raw * 100);
@@ -460,19 +461,20 @@
     paletteAppearanceGuard = true;
     try { app.applyAppearance(); } finally { paletteAppearanceGuard = false; }
     if (state.fullscreenOpen) renderFullscreen();
-    if (state.view === 'lyrics') renderCurrentView();
   }
 
   async function applyCoverPalette(track) {
     const root = document.documentElement;
     const mode = coverModeValue(state.settings.coverTheme);
-    const cover = track && !track.localPath ? track.cover : '';
+    const cover = track?.cover || '';
     const derived = track && track.derivedColors;
     const hasDerived = Boolean(derived && (derived.accent || derived.average || derived.waveText || derived.miniPlayer));
     if (mode === 'off' || (!cover && !hasDerived)) {
+      if (!lastPaletteCover && !state.coverThemeColors) return;
       paletteToken++;
       lastPaletteCover = '';
       state.coverThemeColors = null;
+      root.style.removeProperty('--cover-ink');
       root.style.removeProperty('--cover-rgb');
       root.style.removeProperty('--cover-2-rgb');
       root.style.removeProperty('--cover-3-rgb');
@@ -480,22 +482,30 @@
       app.applyAppearance();
       return;
     }
+    const signature = cover || ('derived:' + track.id);
+    if (signature === lastPaletteCover) return;
+    lastPaletteCover = signature;
+    const token = ++paletteToken;
     if (hasDerived) {
       const accent = colorToRgb(derived.accent || derived.average);
       const average = colorToRgb(derived.average || derived.accent);
       const third = colorToRgb(derived.waveText || derived.miniPlayer || derived.accent);
       setCoverColors([accent, average, third], mode);
     }
-    if (!cover || (cover === lastPaletteCover && !hasDerived && state.coverThemeColors)) return;
-    const token = ++paletteToken;
-    lastPaletteCover = cover;
+    if (!cover) return;
     try {
-      const result = await api.fetchImageDataUrl(cover);
-      if (!result || !result.ok || token !== paletteToken) return;
+      const result = cover.startsWith('data:image/') ? {ok:true, dataUrl:cover} : await api.fetchImageDataUrl(cover);
+      if (token !== paletteToken) return;
+      if (!result?.ok) throw Error('cover unavailable');
       const clusters = await extractPalette(result.dataUrl);
       if (token !== paletteToken) return;
       setCoverColors(pickCoverColors(clusters), mode);
-    } catch (_) {}
+    } catch (_) {
+      if (token !== paletteToken || hasDerived) return;
+      state.coverThemeColors = null;
+      for (const key of ['rgb','2-rgb','3-rgb','4-rgb','ink']) root.style.removeProperty('--cover-'+key);
+      app.applyAppearance();
+    }
   }
   function smallButton(action, label, extra) {
     return '<button type="button" class="small-button" data-extra-action="' + escapeAttr(action) + '"' + (extra || '') + '>' + label + '</button>';
@@ -563,14 +573,15 @@
         return filter;
       });
       const analyser = context.createAnalyser();
-      analyser.fftSize = 1024;
-      analyser.smoothingTimeConstant = 0.8;
+      analyser.fftSize = 4096;
+      analyser.minDecibels = -95;
+      analyser.maxDecibels = -23;
+      analyser.smoothingTimeConstant = 0.64;
       let tail = gain;
       filters.forEach((filter) => { tail.connect(filter); tail = filter; });
       tail.connect(analyser);
       analyser.connect(context.destination);
       state.audioGraph = { context, source: deckSources[0], deckSources, deckGains, gain, filters, analyser };
-      state.visualizer.analyser = analyser;
       if (context.state === 'suspended') context.resume().catch(() => {});
       setEqualizer(state.settings.equalizerEnabled, state.settings.equalizerBands);
       return state.audioGraph;
@@ -681,75 +692,188 @@
   /* Страница: Коллекция                                                 */
   /* ------------------------------------------------------------------ */
 
-  async function ensureLibrary() {
-    if (state.libraryLoaded || !state.authed) return;
-    try {
-      const [library, playlists] = await Promise.all([api.getLibrary(), api.getPlaylists()]);
-      if (library && library.ok) state.library = library.value;
-      if (playlists && playlists.ok) state.playlists = playlists.value;
-      state.libraryLoaded = true;
-    } catch (_) {}
+  const playlistKey = item => item.ownerUid && item.kind ? item.ownerUid + ':' + item.kind : '';
+  const isOwn = item => String(state.user?.uid) === item.ownerUid;
+  const playlistRef = item => isOwn(item) ? item.kind : playlistKey(item);
+  const buckets = ['artists', 'albums', 'playlists'];
+  let account;
+  function checkAccount() {
+    const uid = state.authed && state.user?.uid;
+    if (account && account.uid === uid) return account;
+    state.library = { tracks: [], dislikes: [], artists: [], albums: [] };
+    state.playlists = [];
+    state.libraryLoaded = false;
+    state.librarySyncIssue = false;
+    account = { uid, playlistCache:new Map(), own: [], playlists: [], pending: new Set(), ready: new Set(), requests: {}, likes: new Set() };
+    return account;
   }
+
+  function updateHearts() {
+    for (const el of view.querySelectorAll('.collection-like')) {
+      const { kind, id } = el.dataset;
+      const liked = isCollectionLiked(kind, id);
+      el.classList.toggle('is-active', liked);
+      el.setAttribute('aria-pressed', String(liked));
+      el.title = liked ? 'Убрать из коллекции' : 'Сохранить в коллекцию';
+      el.setAttribute('aria-label', el.title);
+      el.innerHTML = icon(liked ? 'heartFill' : 'heart');
+    }
+  }
+
+  function mergePlaylists(ctx) {
+    const list = new Map();
+    for (const item of [...ctx.own, ...ctx.playlists]) list.set(playlistKey(item), item);
+    state.playlists = [...list.values()];
+    state.hooks.refreshShortcuts?.();
+  }
+
+  function readSaved(ctx, bucket) {
+    if (ctx.requests[bucket]) return ctx.requests[bucket];
+    const kind = bucket.slice(0,-1);
+    ctx.requests[bucket] = (async () => {
+      const result = await api.getSaved(bucket);
+      if (ctx !== checkAccount()) return;
+      if (!result?.ok) throw new Error(result?.error || 'Не удалось загрузить коллекцию');
+      const items = result.value;
+      for (const key of ctx.likes) if (key.startsWith(kind + ':')) ctx.likes.delete(key);
+      for (const item of items) ctx.likes.add(collectionKey(kind, kind === 'playlist' ? playlistKey(item) : item.id));
+      if (bucket === 'playlists') {
+        ctx.playlists = items;
+        mergePlaylists(ctx);
+      } else state.library[bucket] = items;
+      ctx.ready.add(bucket);
+      updateHearts();
+    })().finally(() => { delete ctx.requests[bucket]; });
+    return ctx.requests[bucket];
+  }
+
+  function primeHearts() {
+    const ctx = checkAccount();
+    for (const bucket of buckets) if (!ctx.ready.has(bucket)) readSaved(ctx, bucket).catch(() => {});
+  }
+
+  async function ensureLibrary() {
+    if (!state.authed || state.libraryLoaded) return;
+    const ctx = checkAccount();
+    if (ctx.loading) return ctx.loading;
+    ctx.playlistCache.clear();
+    ctx.loading = (async () => {
+      const results = await Promise.allSettled([
+        ...buckets.map(bucket => readSaved(ctx, bucket)),
+        api.getPlaylists().then(result => {
+          if (ctx !== checkAccount()) return;
+          if (!result?.ok) throw new Error(result?.error || 'Не удалось загрузить плейлисты');
+          ctx.own = result.value;
+          mergePlaylists(ctx);
+        }),
+        api.getLibrary().then(result => {
+          if (ctx !== checkAccount()) return;
+          if (!result?.ok) throw new Error(result?.error || 'Не удалось загрузить треки');
+          Object.assign(state.library, result.value);
+        })
+      ]);
+      if (ctx !== checkAccount()) return;
+      state.libraryLoaded = true;
+      const failed = results.find(res => res.status === 'rejected');
+      state.librarySyncIssue = Boolean(failed);
+      if (failed) toast('Коллекция обновлена частично. ' + failed.reason.message, true);
+    })().finally(() => { ctx.loading = null; });
+    return ctx.loading;
+  }
+
+  function isCollectionLiked(kind, id) {
+    return state.authed && checkAccount().likes.has(collectionKey(kind, id));
+  }
+
+  async function toggleCollectionLike(kind, id, button) {
+    if (!state.authed) return toast('Войдите в Яндекс Музыку, чтобы сохранить', true);
+    const ctx = checkAccount();
+    const key = collectionKey(kind, id);
+    const bucket = kind + 's';
+    if (!id || ctx.pending.has(key)) return;
+    ctx.pending.add(key);
+    button.disabled = true;
+    try {
+      if (!ctx.ready.has(bucket) || ctx.requests[bucket]) await readSaved(ctx, bucket);
+      if (ctx !== checkAccount()) return;
+      const remove = ctx.likes.has(key);
+      const response = await api.setCollectionLike({ kind: bucket, id, remove });
+      if (ctx !== checkAccount()) return;
+      if (!response?.ok) throw new Error(response?.error || 'Не удалось сохранить изменение');
+      if (ctx.requests[bucket]) await ctx.requests[bucket].catch(() => {});
+      if (ctx !== checkAccount()) return;
+      if (remove) ctx.likes.delete(key); else ctx.likes.add(key);
+      updateHearts();
+      toast(remove ? 'Убрано из коллекции' : 'Сохранено · '+'Яндекс Музыка');
+      if (state.view === 'library') {
+        await readSaved(ctx, bucket);
+        if (state.view === 'library' && ctx === checkAccount()) renderCurrentView();
+      }
+    } catch (error) {
+      if (ctx === checkAccount()) toast(error.message, true);
+    } finally {
+      ctx.pending.delete(key);
+      button.disabled = false;
+    }
+  }
+
 
   function renderLibrary() {
     if (!state.authed) return gate('Коллекция', 'note', 'Треки, альбомы и плейлисты вашего аккаунта.');
-    const tabs = [
-      ['tracks', 'Треки'], ['albums', 'Альбомы'], ['artists', 'Артисты'],
-      ['playlists', 'Плейлисты'], ['dislikes', 'Дизлайки'],
+    const sections = [
+      ['tracks', 'Треки', state.library.tracks.length],
+      ['albums', 'Альбомы', state.library.albums.length],
+      ['artists', 'Артисты', state.library.artists.length],
+      ['playlists', 'Плейлисты', state.playlists.length],
+      ['dislikes', 'Дизлайки', state.library.dislikes.length],
     ];
-    const tabBar = '<div class="tab-bar">' + tabs.map(([key, label]) =>
-      '<button type="button" class="tab-button' + (state.libraryTab === key ? ' is-active' : '') +
-      '" data-extra-action="library-tab" data-tab="' + key + '">' + label + '</button>').join('') + '</div>';
+    const tabBar = '<div class="tab-bar collection-tabs" aria-label="Разделы коллекции">' + sections.map(([key, label, count]) => {
+      const active = state.libraryTab === key;
+      return '<button type="button" class="tab-button' + (active ? ' is-active' : '') + '" aria-pressed="' + active +
+        '" data-extra-action="library-tab" data-tab="' + key + '">' + label +
+        ((state.libraryLoaded || count) ? ' <span class="collection-tab-count">' + count.toLocaleString('ru-RU') + '</span>' : '') +
+        '</button>';
+    }).join('') + '</div>';
     let body = '';
     if (state.libraryTab === 'tracks' || state.libraryTab === 'dislikes') {
-      const tracks = state.libraryTab === 'tracks' ? state.library.tracks : state.library.dislikes;
+      const tracks = state.hooks.filterLibrary(state.libraryTab === 'tracks' ? state.library.tracks : state.library.dislikes);
       setCatalog(tracks, 'catalog');
-      body = rows(tracks, 'catalog') +
+      body = rows(tracks, 'catalog', true) +
         '<div class="action-row">' +
         smallButton('export-likes', 'Экспорт лайков') +
         smallButton('export-dislikes', 'Экспорт дизлайков') +
         smallButton('import-likes', 'Импорт из txt/csv') + '</div>';
     } else if (state.libraryTab === 'albums') {
       body = state.library.albums.length
-        ? '<div class="card-grid">' + state.library.albums.map((item) =>
-          '<button type="button" class="mood-card" data-extra-action="open-album" data-id="' + escapeAttr(item.id) + '" style="' + coverStyle(item.cover) + '">' +
-          '<span class="mood-title">' + escapeHtml(item.title) + '</span><span class="mood-sub">' + escapeHtml(item.artist || 'Альбом') + '</span></button>').join('') + '</div>'
+        ? artistCards(state.hooks.filterLibrary(state.library.albums), 'open-album', state.library.albums.length)
         : emptyState({ icon: icon('note'), title: 'Нет альбомов', text: 'Ставьте лайки альбомам — они появятся здесь.' });
     } else if (state.libraryTab === 'artists') {
       body = state.library.artists.length
-        ? '<div class="card-grid">' + state.library.artists.map((item) =>
-          '<button type="button" class="mood-card" data-extra-action="open-artist" data-id="' + escapeAttr(item.id) + '" style="' + coverStyle(item.cover) + '">' +
-          '<span class="mood-title">' + escapeHtml(item.name) + '</span><span class="mood-sub">Исполнитель</span></button>').join('') + '</div>'
+        ? artistCards(state.hooks.filterLibrary(state.library.artists), 'open-artist', state.library.artists.length)
         : emptyState({ icon: icon('note'), title: 'Нет исполнителей', text: 'Лайкайте артистов, чтобы увидеть их здесь.' });
     } else {
       const hidden = new Set(state.settings.hiddenPlaylists || []);
-      const visible = state.playlists.filter((item) => !hidden.has(item.kind));
+      const visible = state.hooks.filterLibrary(state.playlists.filter((item) => !hidden.has(playlistRef(item))));
       body = (visible.length
         ? '<div class="library-list">' + visible.map((item) =>
           '<div class="library-item">' +
-          '<button type="button" class="library-cover" style="' + coverStyle(item.cover) + '" data-extra-action="open-playlist" data-kind="' + escapeAttr(item.kind) + '"></button>' +
-          '<div class="library-copy"><strong>' + escapeHtml(item.title) + '</strong><small>' + item.trackCount + ' треков · ' +
-          (item.visibility === 'public' ? 'публичный' : 'приватный') + '</small></div>' +
+          '<button type="button" class="library-cover" style="' + coverStyle(item.cover) + '" aria-label="Открыть плейлист" data-extra-action="open-playlist" data-kind="' + escapeAttr(playlistKey(item)) + '"></button>' +
+          '<div class="library-copy"><button type="button" class="library-title-button" data-extra-action="open-playlist" data-kind="' +
+          escapeAttr(playlistKey(item)) + '">' + escapeHtml(item.title) + '</button><small>' + state.hooks.countTracks(item.trackCount) + ' · ' +
+          (!isOwn(item) ? 'сохранённый' : item.visibility === 'public' ? 'публичный' : 'приватный') + '</small></div>' +
           '<div class="library-actions">' +
-          smallButton('playlist-play', icon('play'), ' data-kind="' + escapeAttr(item.kind) + '" aria-label="Слушать плейлист"') +
-          smallButton('playlist-hide', 'Скрыть', ' data-kind="' + escapeAttr(item.kind) + '"') +
-          smallButton('playlist-rename', 'Название', ' data-kind="' + escapeAttr(item.kind) + '"') +
+          smallButton('playlist-play', icon('play'), ' data-kind="' + escapeAttr(playlistRef(item)) + '" aria-label="Слушать плейлист"') +
+          state.hooks.pinButton(item) + smallButton('playlist-hide', 'Скрыть', ' data-kind="' + escapeAttr(playlistRef(item)) + '"') +
+          (isOwn(item) ? smallButton('playlist-rename', 'Название', ' data-kind="' + escapeAttr(item.kind) + '"') +
           smallButton('playlist-visibility', 'Видимость', ' data-kind="' + escapeAttr(item.kind) + '" data-visibility="' + escapeAttr(item.visibility || 'private') + '"') +
-          smallButton('playlist-export', 'Экспорт', ' data-kind="' + escapeAttr(item.kind) + '"') +
-          smallButton('playlist-delete', 'Удалить', ' data-kind="' + escapeAttr(item.kind) + '" class="small-button danger"') +
+          smallButton('playlist-delete', 'Удалить', ' data-kind="' + escapeAttr(item.kind) + '"') : collectionHeart('playlist', playlistKey(item))) +
+          smallButton('playlist-export', 'Экспорт', ' data-kind="' + escapeAttr(playlistKey(item)) + '"') +
           '</div></div>').join('') + '</div>'
         : emptyState({ icon: icon('note'), title: 'Плейлистов пока нет', text: 'Создайте первый плейлист прямо здесь.' })) +
         '<div class="action-row">' + smallButton('playlist-create', 'Создать плейлист') +
-        smallButton('playlist-import', 'Импорт лайков') +
+        smallButton('import-playlist-file', 'Импорт плейлиста') + smallButton('playlist-import', 'Импорт лайков') +
         (hidden.size ? smallButton('playlist-show-hidden', 'Показать скрытые (' + hidden.size + ')') : '') + '</div>';
     }
-    const sections = [
-      ['tracks', 'Треки', (state.library.tracks || []).length],
-      ['albums', 'Альбомы', (state.library.albums || []).length],
-      ['artists', 'Артисты', (state.library.artists || []).length],
-      ['dislikes', 'Дизлайки', (state.library.dislikes || []).length],
-      ['playlists', 'Плейлисты', state.playlists.length],
-    ];
     const menu = state.libraryMenuOpen
       ? '<div class="library-menu">' +
         '<div class="library-menu-group"><h3>Всё сохранённое</h3><div class="library-menu-chips">' +
@@ -760,15 +884,20 @@
         '<div class="library-menu-group"><h3>Все плейлисты (' + state.playlists.length + ')</h3><div class="library-menu-list">' +
         (state.playlists.length
           ? state.playlists.map((item) =>
-            '<button type="button" class="library-menu-item" data-extra-action="library-menu-playlist" data-kind="' + escapeAttr(item.kind) + '">' +
+            '<button type="button" class="library-menu-item" data-extra-action="library-menu-playlist" data-kind="' + escapeAttr(playlistKey(item)) + '">' +
             '<span class="library-menu-cover" style="' + coverStyle(item.cover) + '"></span><span>' + escapeHtml(item.title) + '</span>' +
-            '<small>' + (item.trackCount || 0) + ' треков</small></button>').join('')
+            '<small>' + state.hooks.countTracks(item.trackCount) + '</small></button>').join('')
           : '<p class="panel-text">Плейлистов пока нет.</p>') +
         '</div></div></div>'
       : '';
-    return head('Моя коллекция', 'Коллекция', 'Всё, что вы сохранили в Яндексе и Волне',
-      smallButton('library-menu', state.libraryMenuOpen ? 'Скрыть меню' : 'Всё сохранённое') +
-      smallButton('refresh-library', 'Обновить')) + menu + tabBar + body;
+    const syncStatus = !state.libraryLoaded ? 'Синхронизация…'
+      : state.librarySyncIssue ? 'Обновлено частично' : 'Яндекс Музыка'+' · синхронизировано';
+    return '<section class="collection-page" data-layout-mode="' + state.hooks.libraryLayout() + '"><header class="music-page-heading">' +
+      '<div class="music-page-copy"><div class="music-label"><h1 class="page-title music-page-title">Коллекция</h1>' +
+      '<p class="collection-caption" role="status">' + syncStatus + '</p></div></div>' +
+      '<div class="music-page-tools">' + smallButton('library-menu', state.libraryMenuOpen ? 'Скрыть обзор' : 'Всё сохранённое',
+        ' aria-expanded="' + state.libraryMenuOpen + '"') + smallButton('refresh-library', 'Обновить') + '</div></header>' +
+      menu + tabBar + (state.libraryLoaded ? state.hooks.libraryTools() + body : '<p class="collection-caption">Загружаю сохранённое…</p>') + '</section>';
   }
 
   async function openAlbum(id) {
@@ -793,40 +922,70 @@
     state.view = 'artist';
     app.setActiveNav('');
     renderCurrentView();
-    api.aiArtist(id).then((ai) => {
-      if (!ai || !ai.ok || !ai.value.ai) return;
-      state.catalogTracks.forEach((track) => {
-        state.aiCache.set(String(track.id), true);
-        track.ai = true;
-      });
-      renderCurrentView();
-    }).catch(() => {});
   }
 
+  function playlistData(kind) {
+    const ctx = checkAccount();
+    const key = String(kind).includes(':') ? String(kind) : ctx.uid + ':' + kind;
+    const cache = ctx.playlistCache;
+    const entry = cache.get(key);
+    if (entry && entry.until > Date.now()) return entry.request;
+    if (cache.size >= 12) cache.delete(cache.keys().next().value);
+    const next = {until:Infinity};
+    next.request = api.getPlaylist(key).catch(()=>null).then(result=>{
+      next.until = result?.ok && result.value.tracks?.length ? Date.now()+60000 : 0;
+      return result;
+    });
+    cache.set(key,next);
+    return next.request;
+  }
+  state.hooks.warmPlaylist = playlistData;
   async function openPlaylist(kind) {
-    const result = await api.getPlaylist(kind);
-    if (!result || !result.ok) { toast((result && result.error) || 'Не удалось открыть плейлист', true); return; }
+    const ctx = checkAccount();
+    const pending = {kind:String(kind)};
+    ctx.opening = pending;
+    state.hooks.markShortcut?.();
+    const result = await playlistData(kind);
+    if (ctx !== checkAccount() || ctx.opening !== pending) return;
+    ctx.opening = null;
+    if (!result?.ok) {
+      state.hooks.markShortcut?.();
+      toast(result?.error || 'Не удалось открыть плейлист', true);
+      return;
+    }
     state.catalogItem = result.value.playlist;
     setCatalog(result.value.tracks, 'playlist');
+    state.catalogVisible = 300;
     state.view = 'playlist';
     app.setActiveNav('');
     renderCurrentView();
   }
 
+
   function renderCatalogPage(kind) {
     const item = state.catalogItem || {};
     const title = item.title || item.name || 'Каталог';
     let actions = smallButton('back-home', 'Назад');
+    if (kind === 'album') actions += collectionHeart('album', item.id);
     if (kind === 'playlist') {
-      actions += smallButton('playlist-recommend', 'Рекомендации') +
-        smallButton('playlist-add-current', 'Добавить текущий') +
-        smallButton('playlist-export', 'Экспорт', ' data-kind="' + escapeAttr(item.kind || '') + '"');
+      if (isOwn(item)) actions += smallButton('playlist-recommend', 'Рекомендации') + smallButton('playlist-add-current', 'Добавить текущий');
+      else actions += collectionHeart('playlist', playlistKey(item));
+      actions += smallButton('playlist-export', 'Экспорт', ' data-kind="' + escapeAttr(playlistKey(item)) + '"');
     }
-    const meta = item.artist ? 'Исполнитель: ' + item.artist : kind === 'album' ? 'Альбом' : kind === 'artist' ? 'Исполнитель' : 'Плейлист';
-    return head('Каталог', title, meta + ' · ' + state.catalogTracks.length + ' треков', actions) +
-      (item.cover || item.image ? '<div class="catalog-cover" style="' + coverStyle(item.cover || item.image) + '"></div>' : '') +
-      (item.description ? '<p class="panel-text">' + escapeHtml(item.description) + '</p>' : '') +
-      rows(state.catalogTracks, state.catalogListName || 'catalog');
+    const tracks = state.catalogTracks;
+    const cover = item.cover || item.image;
+    const duration = trackTotalDuration(tracks);
+    const meta = [item.artist, item.year, state.hooks.countTracks(tracks.length), duration].filter(Boolean).join(' · ');
+    const play = tracks.length ? '<button type="button" class="small-button primary-button" data-extra-action="catalog-play">' +
+      icon('play') + '<span>Слушать</span></button>' : '';
+    return '<section class="catalog-page"><header class="music-page-heading">' +
+      (cover ? '<div class="catalog-cover" style="' + coverStyle(cover) + '"></div>' : '') +
+      '<div class="music-page-copy"><div class="music-label"><div class="eyebrow">' + (kind === 'album' ? 'Альбом' : 'Плейлист') + '</div>' +
+      '<h1 class="page-title music-page-title">' + escapeHtml(title) + '</h1>' +
+      '<p class="collection-caption">' + escapeHtml(meta) + '</p></div></div></header>' +
+      '<div class="music-page-tools">' + play + actions + '</div>' +
+      (item.description ? '<p class="collection-caption">' + escapeHtml(item.description) + '</p>' : '') +
+      rows(tracks, state.catalogListName || 'catalog', true) + '</section>';
   }
 
   function artistSection(title, body, wide) {
@@ -837,47 +996,30 @@
 
   // Лайки коллекций: исполнители, альбомы, плейлисты.
   function collectionKey(kind, id) { return String(kind || 'artist') + ':' + String(id || ''); }
-  function collectionLikes() {
-    if (!Array.isArray(state.settings.collectionLikes)) state.settings.collectionLikes = [];
-    return state.settings.collectionLikes;
-  }
-  function isCollectionLiked(kind, id) { return collectionLikes().includes(collectionKey(kind, id)); }
-  function toggleCollectionLike(kind, id) {
-    const key = collectionKey(kind, id);
-    if (!id) return false;
-    const list = collectionLikes();
-    const index = list.indexOf(key);
-    const remove = index >= 0;
-    if (remove) list.splice(index, 1); else list.push(key);
-    scheduleSettingsSave();
-    if (state.authed && api.setCollectionLike) {
-      api.setCollectionLike({ kind: kind === 'playlist' ? 'playlists' : kind === 'album' ? 'albums' : 'artists', id, remove }).catch(() => {});
-    }
-    return !remove;
-  }
   function collectionHeart(kind, id) {
+    if (!id) return '';
     const liked = isCollectionLiked(kind, id);
+    const label = liked ? 'Убрать из коллекции' : 'Сохранить в коллекцию';
     return '<button type="button" class="icon-button collection-like' + (liked ? ' is-active' : '') +
       '" data-extra-action="collection-like" data-kind="' + escapeAttr(kind) + '" data-id="' + escapeAttr(id) +
-      '" aria-label="В любимое" title="В любимое">' + icon(liked ? 'heartFill' : 'heart') + '</button>';
+      '" aria-pressed="' + liked + '" aria-label="' + label + '" title="' + label + '">' + icon(liked ? 'heartFill' : 'heart') + '</button>';
   }
-  function artistCards(items, action) {
+  function artistCards(items, action, limit = 12) {
     const kind = action === 'open-album' ? 'album' : action === 'open-playlist' ? 'playlist' : 'artist';
-    return '<div class="artist-cards-grid">' + items.slice(0, 12).map((item) => {
-      const id = item.id || item.artistId || item.kind || '';
+    return '<div class="artist-cards-grid">' + items.slice(0, limit).map((item) => {
+      const id = kind === 'playlist' ? playlistKey(item) : item.id || item.artistId || '';
       const extra = action === 'open-playlist'
-        ? ' data-kind="' + escapeAttr(item.kind || id) + '"'
+        ? ' data-kind="' + escapeAttr(id) + '"'
         : ' data-id="' + escapeAttr(id) + '"';
       const title = item.title || item.name || '';
       const sub = action === 'open-album'
-        ? [item.year, item.artist].filter(Boolean).join(' · ') || 'Альбом'
+        ? [item.artist, item.year, item.trackCount ? state.hooks.countTracks(item.trackCount) : ''].filter(Boolean).join(' · ') || 'Альбом'
         : action === 'open-playlist' ? 'Плейлист' : 'Исполнитель';
-      const isRound = action === 'open-artist';
       return '<div class="artist-tile">' +
         '<button type="button" class="artist-tile-body" data-extra-action="' + escapeAttr(action) + '"' + extra + '>' +
-        '<div class="artist-tile-cover' + (isRound ? ' is-round' : '') + '" style="' + coverStyle(item.cover || item.image) + '"></div>' +
-        '<span class="artist-tile-title">' + escapeHtml(title) + '</span>' +
-        '<span class="artist-tile-sub">' + escapeHtml(sub) + '</span></button>' +
+        '<div class="artist-tile-cover" style="' + coverStyle(item.cover || item.image) + '"></div>' +
+        '<span class="artist-tile-label"><span class="artist-tile-title" title="' + escapeAttr(title) + '">' + escapeHtml(title) + '</span>' +
+        '<span class="artist-tile-sub" title="' + escapeAttr(sub) + '">' + escapeHtml(sub) + '</span></span></button>' +
         (id ? '<div class="artist-tile-like">' + collectionHeart(kind, id) + '</div>' : '') +
         '</div>';
     }).join('') + '</div>';
@@ -898,13 +1040,14 @@
     const genres = (Array.isArray(item.genres) ? item.genres : Array.isArray(page.genres) ? page.genres : []).slice(0, 4);
     const description = String(item.description || page.description || (page.profile && page.profile.description) || '').trim();
 
-    const metaParts = [];
-    const listeners = Number(stats.lastMonthListeners || stats.listeners || 0);
-    if (listeners > 0) metaParts.push(listeners.toLocaleString('ru-RU') + ' слушателей в месяц');
-    const likesCount = Number(stats.likesCount || stats.likes || 0);
-    if (likesCount > 0) metaParts.push(likesCount.toLocaleString('ru-RU') + ' лайков');
-    if (tracks.length) metaParts.push(tracks.length + ' треков');
-    if (albums.length) metaParts.push(albums.length + ' альбомов');
+    const profileStats = [
+      [Number(stats.lastMonthListeners || stats.listeners), 'Слушатели за месяц'],
+      [Number(stats.likesCount || stats.likes), 'Лайки'],
+      [Number(stats.tracksCount || tracks.length), 'Треки'],
+      [Number(stats.albumsCount || albums.length), 'Альбомы'],
+    ].filter(([value]) => value > 0);
+    const statsHtml = profileStats.length ? '<dl class="artist-profile-stats">' + profileStats.map(([value, label]) =>
+      '<div><dt>' + label + '</dt><dd>' + value.toLocaleString('ru-RU') + '</dd></div>').join('') + '</dl>' : '';
 
     const genreHtml = genres.length ? '<div class="artist-genres">' + genres.map((genre) =>
       '<span class="artist-genre-pill">' + escapeHtml(typeof genre === 'string' ? genre : (genre.name || '')) + '</span>').join('') + '</div>' : '';
@@ -926,7 +1069,7 @@
       '<div class="artist-hero-copy">' +
       '<div class="eyebrow">Исполнитель</div>' +
       '<h1 class="page-title artist-name">' + escapeHtml(name) + '</h1>' +
-      (metaParts.length ? '<p class="artist-meta-line">' + escapeHtml(metaParts.join(' · ')) + '</p>' : '') +
+      statsHtml +
       genreHtml +
       '<div class="artist-actions">' + topBtn + waveBtn + (item.id ? collectionHeart('artist', item.id) : '') + '</div>' +
       '</div></section>';
@@ -935,21 +1078,21 @@
       '<div class="chart-row">' +
       '<span class="chart-rank">' + (index + 1) + '</span>' +
       '<button type="button" class="chart-cover" style="' + coverStyle(track.cover) + '" data-action="play" data-track-id="' + escapeAttr(track.id) + '" data-list="artist" aria-label="Играть"></button>' +
-      '<div class="chart-copy"><strong>' + escapeHtml(track.title || '') + '</strong><small>' + escapeHtml(track.artist || name) + '</small></div>' +
+      '<div class="chart-copy"><strong>' + escapeHtml(track.title || '') + csrBadge(track) + '</strong><small>' + escapeHtml(track.artist || name) + '</small></div>' +
       '<span class="chart-duration">' + formatTime(track.duration) + '</span></div>').join('') + '</div>' : '';
 
     const aboutHtml = description ? '<div class="artist-about-card">' + escapeHtml(description) + '</div>' : '';
     const showAllTracks = tracks.length > top.length;
 
     return '<div class="artist-page">' + hero +
-      artistSection('Популярные треки', top.length ? rows(top, 'artist') : '<p class="artist-empty">Треки не найдены.</p>', true) +
+      artistSection('Популярные треки', top.length ? rows(top, 'artist', true) : '<p class="artist-empty">Треки не найдены.</p>', true) +
       artistSection('Альбомы и релизы', albums.length ? artistCards(albums, 'open-album') : '') +
       artistSection('Похожие исполнители', similar.length ? artistCards(similar, 'open-artist') : '') +
       artistSection('Плейлисты', playlists.length ? artistCards(playlists, 'open-playlist') : '') +
       artistSection('Чарт месяца', chartHtml) +
       artistSection('Коллаборации', collabs.length ? artistCards(collabs, 'open-artist') : '') +
       artistSection('Об исполнителе', aboutHtml) +
-      (showAllTracks ? artistSection('Все треки', rows(tracks, 'artist'), true) : '') +
+      (showAllTracks ? artistSection('Все треки', rows(tracks, 'artist', true), true) : '') +
       '</div>';
   }
 
@@ -961,25 +1104,29 @@
     return (state.lyrics && state.lyrics.lines) || [];
   }
 
-  function renderLyricsPage() {
-    const track = state.current;
-    const lines = lyricsLines();
+  function lyricMarkup(line) {
+    const text = String(line.text || '');
+    const tokens = [...text.matchAll(/<(\d{1,3}):(\d{2}(?:[.:]\d{1,3})?)>([^<]*)/g)];
+    if (!tokens.length) return escapeHtml(text);
+    return escapeHtml(text.slice(0,tokens[0].index)) + tokens.map(match => {
+      const at = Number(match[1])*60 + Number(match[2].replace(':','.'));
+      return '<span class="lyric-word" data-at="' + at + '">' + escapeHtml(match[3]) + '</span>';
+    }).join('');
+  }
+  let lyricsRequest = 0;
+  function renderLyricsTools() {
+    const tools = $('#fs-lyrics-tools .fs-lyrics-options');
+    if (!tools) return;
     const sources = ['auto', 'lrclib', 'yandex', 'genius'];
     const sourceButtons = sources.map((source) =>
       '<button type="button" class="tab-button' + ((state.settings.lyricsSource || 'auto') === source ? ' is-active' : '') +
       '" data-extra-action="lyrics-source" data-source="' + source + '">' +
       ({ auto: 'Авто', lrclib: 'LRCLIB', yandex: 'Яндекс', genius: 'Genius' }[source]) + '</button>').join('');
-    const body = !track
-      ? emptyState({ icon: icon('note'), title: 'Включите трек', text: 'Текст появится для текущей песни.' })
-      : '<div class="lyrics-head"><div class="lyrics-cover" style="' + coverStyle(track.cover) + '"></div><div><strong>' + escapeHtml(track.title) + '</strong><small>' + escapeHtml(track.artist) + '</small></div></div>' +
-        '<div class="tab-bar">' + sourceButtons + '</div>' +
-        (state.lyricsLoading ? '<p class="page-subtitle">Ищу текст…</p>' : '') +
-        (state.lyricsError ? '<p class="error-text">' + escapeHtml(state.lyricsError) + '</p>' : '') +
-        (lines.length
-          ? '<div class="lyrics-lines" id="lyrics-lines">' + lines.map((line, index) =>
-            '<button type="button" class="lyric-line" data-index="' + index + '"' + (line.time != null ? ' data-time="' + line.time + '"' : '') + '>' +
-            escapeHtml(line.text) + '</button>').join('') + '</div>'
-          : emptyState({ icon: icon('note'), title: 'Текст не найден', text: 'Попробуйте другой источник или проверьте токен Genius.' })) +
+    tools.innerHTML = '<div class="tab-bar">' + sourceButtons +
+        '<button class="tab-button" data-extra-action="load-lrc">Открыть LRC</button>' +
+        '<button class="tab-button" data-extra-action="offset-minus" title="Показать текст позже">−0,1 с</button>' +
+        '<button class="tab-button" data-extra-action="offset-reset" title="Сброс сдвига" id="offset-value">' + (state.lyricOffset || 0).toFixed(1) + ' с</button>' +
+        '<button class="tab-button" data-extra-action="offset-plus" title="Показать текст раньше">+0,1 с</button></div>' +
         '<div class="action-row">' + smallButton('lyrics-reload', 'Обновить текст') +
         smallButton('genius-search-current', 'Найти на Genius') +
         (state.settings.geniusToken ? smallButton('genius-clear-cache', 'Очистить кэш Genius') : '') + '</div>' +
@@ -988,7 +1135,6 @@
           state.geniusResults.map((hit) => '<div class="library-item"><div class="library-copy"><strong>' + escapeHtml(hit.title) + '</strong><small>' + escapeHtml(hit.artist) + '</small></div>' +
           '<div class="library-actions">' + smallButton('genius-open-song', 'Открыть', ' data-id="' + escapeAttr(hit.id) + '"') +
           smallButton('genius-open-artist', 'Артист', ' data-id="' + escapeAttr(hit.artistId) + '"') + '</div></div>').join('') + '</div></div>' : '');
-    return head('Тексты', 'Слова и аннотации', 'Синхронизация с воспроизведением') + body;
   }
 
   function renderGeniusSong(song) {
@@ -1007,28 +1153,34 @@
 
   async function loadLyrics(force) {
     const track = state.current;
-    if (!track || track.localPath || state.lyricsLoading) return;
-    if (state.lyricsTrack === track.id && state.lyrics && !force) return;
+    if (!track || track.localPath) return;
     const requestedId = track.id;
-    if (state.settings.lyricsSource === 'genius') {
-      await geniusSearchCurrent();
-      return;
-    }
+    if (!force && (String(state.lyricsTrack) === String(requestedId) ||
+        String(state.lyricsPending) === String(requestedId))) return;
+    const request = ++lyricsRequest;
+    state.lyricsPending = requestedId;
     state.lyricsLoading = true;
     state.lyricsError = '';
-    if (state.view === 'lyrics') renderCurrentView();
-    const result = await api.getLyrics({ track, source: state.settings.lyricsSource || 'lrclib' });
+    if (state.fullscreenOpen) renderLyricsOverlay();
+    let result;
+    try {
+      if (state.settings.lyricsSource === 'genius') {
+        await geniusSearchCurrent();
+        result = {ok:false, error:'Выберите песню в результатах Genius'};
+      } else result = await api.getLyrics({track,source:state.settings.lyricsSource || 'auto'});
+    } catch (error) { result = {ok:false,error:error.message}; }
+    if (request !== lyricsRequest) return;
+    state.lyricsPending = null;
     state.lyricsLoading = false;
-    if (!state.current || String(state.current.id) !== String(requestedId)) return;
+    if (String(state.current?.id) !== String(requestedId)) return;
     if (result && result.ok) {
       state.lyrics = result.value;
       state.lyricsTrack = requestedId;
     } else {
       state.lyrics = null;
-      state.lyricsTrack = null;
+      state.lyricsTrack = requestedId;
       state.lyricsError = (result && result.error) || 'Текст недоступен';
     }
-    if (state.view === 'lyrics') renderCurrentView();
     if (state.fullscreenOpen) renderLyricsOverlay();
     syncLyrics(audio.currentTime * 1000);
   }
@@ -1051,7 +1203,16 @@
     host.addEventListener('touchstart', markScrolling, { passive: true });
   }
 
+  let timelineCache;
   function lyricTimeline() {
+    const lines=lyricsLines();
+    const duration=Number(audio.duration)||state.current?.duration;
+    if(timelineCache?.lines!==lines || timelineCache.duration!==duration || timelineCache.length!==lines.length){
+      timelineCache={lines,duration,length:lines.length,value:buildTimeline()};
+    }
+    return timelineCache.value;
+  }
+  function buildTimeline() {
     const lines = lyricsLines();
     if (!lines.length) return { times: [] };
     const raw = lines.map((line) => {
@@ -1068,7 +1229,7 @@
       const maxTimed = Math.max.apply(null, timed);
       if (maxTimed > duration * 1.6) scale = 0.001;
     }
-    if (timed.length >= 2 && Math.max.apply(null, timed) > 0) {
+    if (timed.length) {
       const times = raw.map((value) => (Number.isFinite(value) ? value * scale : null));
       for (let index = 0; index < times.length; index += 1) {
         if (times[index] != null) continue;
@@ -1096,9 +1257,10 @@
   }
 
   function syncLyrics(positionMs) {
+    if (!state.fullscreenOpen || !state.fullscreenLyrics) return;
     const lines = lyricsLines();
     if (!lines.length) return;
-    const seconds = Number(positionMs) / 1000;
+    const seconds = Number(positionMs) / 1000 + (state.lyricOffset || 0);
     if (!Number.isFinite(seconds)) return;
     const timeline = lyricTimeline().times;
     let active = -1;
@@ -1108,27 +1270,35 @@
       if (time > seconds + 0.15) break;
       active = index;
     }
-    [$('#lyrics-lines'), $('#fs-lyrics-lines'), $('#mobile-lyrics-lines')].forEach((host) => {
-      if (!host) return;
-      const buttons = Array.from(host.querySelectorAll('.lyric-line, .fs-lyric-line'));
-      buttons.forEach((button, index) => button.classList.toggle('is-active', index === active));
-      if (host.dataset.userScrolling) {
-        host.dataset.scrolledActiveIndex = String(active);
-        return;
-      }
-      if (host.dataset.scrolledActiveIndex === String(active)) return;
+    const host = $('#fs-lyrics-lines');
+    if (!host) return;
+    const buttons=host.children;
+    const previous=buttons[host.dataset.activeLine];
+    if(previous!==buttons[active]){
+      previous?.classList.remove('is-active');
+      buttons[active]?.classList.add('is-active');
+      host.dataset.activeLine=String(active);
+    }else if(previous && !previous.classList.contains('is-active')) previous.classList.add('is-active');
+    if (buttons[active]) {
+      const words = [...buttons[active].querySelectorAll('.lyric-word')];
+      for (const word of words) word.classList.toggle('heard', Number(word.dataset.at) <= seconds);
+    }
+    if (host.dataset.userScrolling) {
       host.dataset.scrolledActiveIndex = String(active);
-      if (active < 0 || !buttons[active]) return;
-      const behavior = state.settings.animations === false ? 'auto' : 'smooth';
-      if (host.scrollHeight > host.clientHeight + 4) {
-        const hostBox = host.getBoundingClientRect();
-        const nodeBox = buttons[active].getBoundingClientRect();
-        const top = nodeBox.top - hostBox.top + host.scrollTop - host.clientHeight / 2 + nodeBox.height / 2;
-        host.scrollTo({ top: Math.max(0, top), behavior });
-      } else {
-        buttons[active].scrollIntoView({ block: 'center', inline: 'nearest', behavior });
-      }
-    });
+      return;
+    }
+    if (host.dataset.scrolledActiveIndex === String(active)) return;
+    host.dataset.scrolledActiveIndex = String(active);
+    if (active < 0 || !buttons[active]) return;
+    const behavior = state.settings.animations === false ? 'auto' : 'smooth';
+    if (host.scrollHeight > host.clientHeight + 4) {
+      const hostBox = host.getBoundingClientRect();
+      const nodeBox = buttons[active].getBoundingClientRect();
+      const top = nodeBox.top - hostBox.top + host.scrollTop - host.clientHeight / 2 + nodeBox.height / 2;
+      host.scrollTo({ top: Math.max(0, top), behavior });
+    } else {
+      buttons[active].scrollIntoView({ block: 'center', inline: 'nearest', behavior });
+    }
   }
 
   async function geniusSearchCurrent() {
@@ -1142,7 +1312,7 @@
     const result = await api.geniusSearch(query);
     if (!result || !result.ok) { toast((result && result.error) || 'Genius недоступен', true); return; }
     state.geniusResults = (result.value || []).slice(0, 8);
-    if (state.view === 'lyrics') renderCurrentView();
+    if (state.fullscreenLyrics) renderLyricsTools();
   }
 
   async function geniusOpenSong(id) {
@@ -1154,7 +1324,6 @@
       state.lyricsTrack = state.current && state.current.id;
       state.lyricsError = '';
     }
-    if (state.view === 'lyrics') renderCurrentView();
     if (state.fullscreenOpen) renderLyricsOverlay();
   }
 
@@ -1162,98 +1331,106 @@
   /* Маленький визуализатор в такт музыке                                */
   /* ------------------------------------------------------------------ */
 
-  function waveBarElements(host) {
-    const tracker = state.waveBars;
-    if (tracker.host !== host) {
-      tracker.bars = Array.from(host.querySelectorAll('i'));
-      tracker.levels = new Array(tracker.bars.length).fill(0.2);
-      tracker.host = host;
-    }
-    return tracker.bars;
-  }
 
-  function updateWaveBars() {
-    const host = $('.wave-bars');
-    if (!host || state.fullscreenOpen) return;
-    const bars = waveBarElements(host);
-    if (!bars.length) return;
-    const analyser = state.visualizer.analyser;
-    if (!analyser) { host.classList.remove('is-live'); return; }
-    host.classList.add('is-live');
-    if (audio.paused) {
-      bars.forEach((bar) => { bar.style.height = '22%'; bar.style.opacity = '0.42'; });
-      return;
-    }
-
-    const tracker = state.waveBars;
-    if (!tracker.data || tracker.data.length !== analyser.frequencyBinCount) {
-      tracker.data = new Uint8Array(analyser.frequencyBinCount);
-    }
-    const data = tracker.data;
-    analyser.getByteFrequencyData(data);
-    const waveMode = state.settings.visualizerMode === 'wave';
-    let waveData = null;
-    if (waveMode) {
-      if (!tracker.waveData || tracker.waveData.length !== analyser.fftSize) {
-        tracker.waveData = new Uint8Array(analyser.fftSize);
-      }
-      waveData = tracker.waveData;
-      analyser.getByteTimeDomainData(waveData);
-    }
-    const now = performance.now();
-    const bassBins = Math.max(2, Math.floor(data.length * 0.055));
-    let bass = 0;
-    for (let i = 0; i < bassBins; i += 1) bass += data[i] || 0;
-    bass = bass / bassBins / 255;
-    if (bass > tracker.bass * 1.18 && bass > 0.16 && now - tracker.beatAt > 180) {
-      tracker.pulse = 1;
-      tracker.beatAt = now;
-    }
-    tracker.bass = tracker.bass * 0.9 + bass * 0.1;
-    tracker.pulse *= 0.86;
-
-    bars.forEach((bar, index) => {
-      const from = Math.floor(Math.pow(index / bars.length, 1.55) * (data.length - 4)) + 1;
-      const to = Math.max(from + 1, Math.floor(Math.pow((index + 1) / bars.length, 1.55) * (data.length - 4)) + 2);
-      let value = 0;
-      if (waveMode && waveData) {
-        const waveFrom = Math.floor((index / bars.length) * waveData.length);
-        const waveTo = Math.max(waveFrom + 1, Math.floor(((index + 1) / bars.length) * waveData.length));
-        for (let i = waveFrom; i < waveTo; i += 1) value += Math.abs((waveData[i] || 128) - 128) / 128;
-        value /= waveTo - waveFrom;
-      } else {
-        let sum = 0;
-        for (let i = from; i < to; i += 1) sum += data[i] || 0;
-        value = sum / (to - from) / 255;
-      }
-      const boost = tracker.pulse * (index < 4 ? 0.26 : 0.1);
-      const target = Math.min(1, 0.07 + value * 0.92 + boost);
-      tracker.levels[index] += (target - tracker.levels[index]) * 0.34;
-      bar.style.height = Math.round(10 + tracker.levels[index] * 90) + '%';
-      bar.style.opacity = String(0.48 + tracker.levels[index] * 0.5);
+  function spectrumBands(analyser, sampleRate, count) {
+    const resolutions = sampleRate / analyser.fftSize;
+    const low = 45;
+    const high = Math.min(12000, sampleRate / 2);
+    const bins = analyser.frequencyBinCount;
+    return Array.from({ length: count }, (_, index) => {
+      const start = Math.floor(low * Math.pow(high / low, index / count) / resolutions);
+      const end = Math.ceil(low * Math.pow(high / low, (index + 1) / count) / resolutions);
+      const from = Math.min(bins - 1, Math.max(1, start));
+      return [from, Math.min(bins, Math.max(from + 1, end))];
     });
   }
 
-  function stopWaveBars() {
-    if (state.waveBars.frame) cancelAnimationFrame(state.waveBars.frame);
-    state.waveBars.frame = null;
+  function visualizerHost() {
+    return state.fullscreenOpen ? $('#fs-wave') : $('#player-spectrum');
   }
 
-  function waveBarLoop() {
-    if (audio.paused || document.hidden || state.fullscreenOpen) { stopWaveBars(); return; }
-    updateWaveBars();
-    state.waveBars.frame = requestAnimationFrame(waveBarLoop);
-  }
+  function updateWaveBars() {
+    const host = visualizerHost();
+    const analyser = state.audioGraph?.analyser;
+    if (!host || !analyser || audio.paused) return;
 
-  function startWaveBars() {
-    applyAudioGraph();
-    if (!state.waveBars.frame && !audio.paused && !document.hidden && !state.fullscreenOpen) {
-      state.waveBars.frame = requestAnimationFrame(waveBarLoop);
+    const tracker = state.waveBars;
+    if (tracker.host !== host || tracker.analyser !== analyser) {
+      tracker.host = host;
+      tracker.analyser = analyser;
+      tracker.bars = Array.from(host.children);
+      tracker.drawn = new Array(tracker.bars.length);
+      tracker.levels = Array(tracker.bars.length).fill(.12);
+      tracker.bands = spectrumBands(analyser, state.audioGraph.context.sampleRate, tracker.bars.length);
+      tracker.spectrum = new Uint8Array(analyser.frequencyBinCount);
+      tracker.waveform = new Uint8Array(analyser.fftSize);
+    }
+
+    const waveMode = state.settings.visualizerMode === 'wave';
+    if (waveMode) analyser.getByteTimeDomainData(tracker.waveform);
+    else analyser.getByteFrequencyData(tracker.spectrum);
+
+    for(let index=0; index<tracker.bars.length; index++){
+      let magnitude;
+      if (waveMode) {
+        const samples = tracker.waveform;
+        const from = Math.floor(index * samples.length / tracker.bars.length);
+        const to = Math.floor((index + 1) * samples.length / tracker.bars.length);
+        let sum = 0;
+        for (let sample = from; sample < to; sample++) sum += ((samples[sample] - 128) / 128) ** 2;
+        magnitude = Math.min(1, Math.sqrt(sum / Math.max(1, to - from)) * 3);
+      } else {
+        const [from, to] = tracker.bands[index];
+        let peak = 0;
+        let sum = 0;
+        for (let bin = from; bin < to; bin++) {
+          const sample = tracker.spectrum[bin] / 255;
+          peak = Math.max(peak, sample);
+          sum += sample;
+        }
+        magnitude = (.62 * peak) + (.38 * sum / (to - from));
+      }
+
+      const target = .025 + .975 * Math.pow(magnitude, .82);
+      const level = tracker.levels[index];
+      const next = level + (target - level) * (target > level ? .65 : .29);
+      tracker.levels[index] = next;
+      const value=next.toFixed(3);
+      if(tracker.drawn[index]!==value){
+        tracker.bars[index].style.setProperty('--wave-level',value);
+        tracker.drawn[index]=value;
+      }
     }
   }
 
+  function stopWaveBars() {
+    const tracker = state.waveBars;
+    if (tracker.frame) cancelAnimationFrame(tracker.frame);
+    tracker.frame = null;
+    tracker.host = null;
+    tracker.lastFrame = 0;
+  }
+
+  function waveBarLoop(now) {
+    const tracker = state.waveBars;
+    if (!state.settings.showWave || audio.paused || document.hidden) { stopWaveBars(); return; }
+    const interval = state.settings.lowSpecMode ? 42 : 28;
+    if (now - tracker.lastFrame >= interval) {
+      tracker.lastFrame = now;
+      updateWaveBars();
+    }
+    tracker.frame = requestAnimationFrame(waveBarLoop);
+  }
+
+  function startWaveBars() {
+    if (!state.settings.showWave || state.waveBars.frame || audio.paused || document.hidden || !applyAudioGraph()) return;
+    state.waveBars.frame = requestAnimationFrame(waveBarLoop);
+  }
+
   audio.addEventListener('play', startWaveBars);
-  audio.addEventListener('pause', () => { stopWaveBars(); updateWaveBars(); });
+  audio.addEventListener('playing', startWaveBars);
+  audio.addEventListener('pause', stopWaveBars);
+  audio.addEventListener('ended', stopWaveBars);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) stopWaveBars();
     else startWaveBars();
@@ -1334,10 +1511,10 @@
       ? '<button type="button" class="small-button" disabled>Загружаю похожие…</button>'
       : (similarTrack ? '<button type="button" class="small-button" data-extra-action="queue-similar" data-track-id="' + escapeAttr(similarTrack.id) + '">Похожие</button>' : '');
     const actions = similarTrack ? similarButton : '';
-    return head('Очередь', 'Очередь', queue.length + ' треков' + (current ? ' · играет: ' + escapeHtml(current.artist || '') + ' — ' + escapeHtml(current.title) : ''), actions) +
+    return head('Очередь', 'Очередь', state.hooks.countTracks(queue.length) + (current ? ' · играет: ' + escapeHtml(current.artist || '') + ' — ' + escapeHtml(current.title) : ''), actions) +
       panel('Список воспроизведения',
         '<div class="queue-page">' + currentRow + '<div class="track-list">' + nextRows + '</div></div>' +
-        (state.similarTracks && state.similarTracks.length ? '<div class="queue-next-label">Похожие треки</div><div class="track-list">' + state.similarTracks.map((track, index) => trackRow(track, index, 'queue')).join('') + '</div>' : ''), true);
+        (state.similarTracks && state.similarTracks.length ? '<div class="queue-next-label">Похожие треки</div><div class="track-list">' + state.similarTracks.map((track, index) => trackRow(track, index, 'similar')).join('') + '</div>' : ''), true);
   }
 
   function renderHistoryPage() {
@@ -1346,7 +1523,7 @@
       return head('История', 'История прослушивания', 'Треки, которые вы слушали совсем недавно') +
         emptyState({ icon: icon('history'), title: 'Пока пусто', text: 'Включите трек — и он появится в истории.' });
     }
-    return head('История', 'История прослушивания', history.length + ' треков · последние прослушивания') +
+    return head('История', 'История прослушивания', state.hooks.countTracks(history.length) + ' · последние прослушивания') +
       panel('Недавние треки', '<div class="track-list">' + history.map((track, index) => trackRow(track, index, 'history')).join('') + '</div>', true);
   }
 
@@ -1385,40 +1562,132 @@
   /* Статистика                                                          */
   /* ------------------------------------------------------------------ */
 
-  function renderStats() {
-    let stats = {};
-    try { stats = JSON.parse(localStorage.getItem('volna:stats') || '{}'); } catch (_) {}
-    const days = Object.keys(stats).filter((key) => /^\d{4}-\d{2}-\d{2}$/.test(key)).sort().reverse();
-    const totalSeconds = days.reduce((sum, key) => sum + (Number(stats[key].seconds) || 0), 0);
-    const totalTracks = days.reduce((sum, key) => sum + (Number(stats[key].tracks) || 0), 0);
-    const hours = Math.floor(totalSeconds / 3600);
-    const minutes = Math.floor((totalSeconds % 3600) / 60);
-    const rowsHtml = days.slice(0, 30).map((key) =>
-      '<div class="setting-row"><div class="setting-copy"><div class="setting-name">' + escapeHtml(key) + '</div></div>' +
-      '<span class="setting-value">' + formatTime((Number(stats[key].seconds) || 0) * 1000) + ' · ' +
-      (Number(stats[key].tracks) || 0) + ' треков</span></div>').join('');
-    const collectTop = (field) => {
-      const totals = {};
-      days.forEach((key) => {
-        const block = stats[key] && stats[key][field];
-        Object.keys(block || {}).forEach((name) => { totals[name] = (totals[name] || 0) + Number(block[name] || 0); });
-      });
-      return Object.keys(totals).sort((a, b) => totals[b] - totals[a]).slice(0, 10);
-    };
-    const topList = (field) => {
-      const names = collectTop(field);
-      return names.length ? names.map((name, index) =>
-        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">' + (index + 1) + '. ' + escapeHtml(name) + '</div></div></div>').join('')
-        : '<p class="panel-text">Пока нет данных.</p>';
-    };
-    return head('Статистика', 'Ваше прослушивание', 'Время, треки и любимые исполнители') +
-      panel('Всего', '<div class="stat-grid"><div><strong>' + hours + ' ч ' + minutes + ' мин</strong><span>прослушано</span></div>' +
-        '<div><strong>' + totalTracks + '</strong><span>треков</span></div><div><strong>' + days.length + '</strong><span>дней</span></div></div>', true) +
-      panel('Топ треков', topList('topTracks'), true) +
-      panel('Топ исполнителей', topList('topArtists'), true) +
-      panel('По дням', rowsHtml || '<p class="panel-text">Статистика появится после первого прослушивания.</p>', true) +
-      '<div class="action-row">' + smallButton('stats-reset', 'Сбросить статистику') + '</div>';
+  const statsView = {period:7, page:0, rank:'tracks'};
+  const statsNumber = new Intl.NumberFormat('ru-RU');
+  const shortDate = new Intl.DateTimeFormat('ru-RU',{day:'numeric', month:'short'});
+  const fullDate = new Intl.DateTimeFormat('ru-RU',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  const statsGlyph = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 10v4m4-8v12m4-15v18m4-13v8m4-6v4"/></svg>';
+
+  function listeningTime(seconds) {
+    const n = Math.max(0,Math.floor(seconds));
+    const hours = Math.floor(n/3600), minutes = Math.floor(n/60)%60;
+    if (hours) return statsNumber.format(hours)+' ч '+String(minutes).padStart(2,'0')+' мин';
+    if (minutes) return minutes+' мин';
+    return n+' с';
   }
+  function playsLabel(n) {
+    const suffix = n%100>=11 && n%100<=14 ? 'ий' : n%10===1 ? 'ие' : n%10>=2 && n%10<=4 ? 'ия' : 'ий';
+    return statsNumber.format(n)+' прослушиван'+suffix;
+  }
+  function profileStatsHint() {
+    const day = app.readStats()[app.statsDate()];
+    return day?.seconds ? 'Сегодня · '+listeningTime(day.seconds)+' · '+playsLabel(day.tracks) : 'Время, треки и исполнители';
+  }
+  function profileStatsLink() {
+    return `<button type="button" class="profile-stats-link" data-extra-action="account-stats">
+      ${statsGlyph}<span><strong>Статистика</strong><small>${profileStatsHint()}</small></span>${icon('forward')}</button>`;
+  }
+  function statsRange() {
+    const data = app.readStats();
+    const now = new Date();
+    const dateAt = offset => new Date(now.getFullYear(),now.getMonth(),now.getDate()-offset,12);
+    const today = app.statsDate(now);
+    const keys = Object.keys(data).filter(k=>/^\d{4}-\d\d-\d\d$/.test(k) && k<=today && data[k]?.seconds>0).sort().reverse();
+    const start = statsView.period ? app.statsDate(dateAt(statsView.period-1)) : '';
+    const active = keys.filter(k=>k>=start);
+    const days = statsView.period ? Array.from({length:statsView.period},(_,i)=>app.statsDate(dateAt(i))) : active;
+    const songs = new Map(), artists = new Map();
+    function add(map,key,name,artist,count) {
+      if (!name || !(Number(count)>0)) return;
+      const item = map.get(key) || {name,artist,count:0,id:String(key).replace(/^track:/,'')};
+      item.count+=Number(count);
+      map.set(key,item);
+    }
+    let seconds=0, plays=0;
+    for (const key of active) {
+      const day = data[key];
+      seconds += Number(day.seconds);
+      plays += Number(day.tracks) || 0;
+      // Preserve older profiles, whose daily totals only stored names.
+      for (const [name,n] of Object.entries(day.topTracks || {})) add(songs,name,name,'',n);
+      for (const [name,n] of Object.entries(day.topArtists || {})) add(artists,name,name,'',n);
+      for (const [id,song] of Object.entries(day.songs || {})) {
+        add(songs,id,song.title,song.artist,song.count);
+        const artist = song.artist.split(',')[0].trim();
+        add(artists,artist,artist,'',song.count);
+      }
+    }
+    const rank = [...(statsView.rank==='tracks'?songs:artists).values()].sort((a,b)=>b.count-a.count || a.name.localeCompare(b.name,'ru'));
+    return {data,today,yesterday:app.statsDate(dateAt(1)),days,active,seconds,plays,rank,hasData:!!keys.length};
+  }
+
+  function statsBody() {
+    const {data,today,yesterday,days,active,seconds,plays,rank,hasData} = statsRange();
+    const metric = (name,value) => `<div><dt>${name}</dt><dd>${value}</dd></div>`;
+    const totals = `<dl class="listen-summary">
+      ${metric('Время прослушивания',listeningTime(seconds))}
+      ${metric('Прослушивания',statsNumber.format(plays))}
+      ${metric('Активные дни',active.length)}
+      ${metric('В среднем за активный день',listeningTime(active.length ? seconds/active.length : 0))}
+    </dl>`;
+    if (!active.length) return totals + `<div class="listen-empty">${statsGlyph}
+      <strong>${hasData?'За этот период прослушиваний нет':'Здесь появится твоя статистика'}</strong>
+      ${hasData?'<button type="button" data-extra-action="stats-period" data-period="0">Показать всё время</button>':'<button type="button" data-extra-action="stats-home">К музыке</button>'}</div>`;
+    const max = active.reduce((n,k)=>Math.max(n,data[k].seconds),1);
+    const lastPage = Math.ceil(days.length/7)-1;
+    const page = statsView.page = Math.min(lastPage,Math.max(0,statsView.page));
+    const slice = days.slice(page*7,page*7+7);
+    const week = slice.map(key=>{
+      const day=data[key], date=new Date(key+'T12:00:00');
+      const label=key===today?'Сегодня':key===yesterday?'Вчера':shortDate.format(date);
+      const n = Number(day?.tracks)||0;
+      return `<li class="listen-day${day?.seconds?'':' silent'}" title="${fullDate.format(date)} · ${playsLabel(n)}">
+        <time datetime="${key}">${label}</time>
+        <span class="listen-meter"><i style="width:${(day?.seconds||0)/max*100}%"></i></span>
+        <strong>${day?.seconds?listeningTime(day.seconds):'—'}</strong>
+        <span>${statsNumber.format(n)}</span></li>`;
+    }).join('');
+    const top = rank.slice(0,10).map(({id,name,artist,count},i)=>`<li title="${escapeAttr([name,artist,playsLabel(count)].filter(Boolean).join(' · '))}">
+      <span class="listen-rank">${i+1}</span><div>${statsView.rank==='tracks'?csrTitle({id,title:name,artist}):'<strong>'+escapeHtml(name)+'</strong>'}${artist?' <small>'+escapeHtml(artist)+'</small>':''}</div>
+      <span>${statsNumber.format(count)}</span></li>`).join('');
+    const tab = (key,name)=>`<button type="button" data-extra-action="stats-rank" data-rank="${key}" aria-pressed="${statsView.rank===key}">${name}</button>`;
+    return totals+`<div class="listen-grid">
+      <section><header><h2>По дням</h2>${lastPage?`<div class="listen-pages">
+        <button data-extra-action="stats-page" aria-label="Раньше" data-step="1" ${page===lastPage?'disabled':''}>${icon('back')}</button>
+        <span>${page+1} / ${lastPage+1}</span>
+        <button data-extra-action="stats-page" aria-label="Позже" data-step="-1" ${page===0?'disabled':''}>${icon('forward')}</button></div>`:''}</header>
+        <div class="listen-day listen-labels"><span>Дата</span><span></span><span>Время</span><span>Запуски</span></div>
+        <ol>${week}</ol></section>
+      <section><header><h2>Топ-10</h2><div class="listen-tabs">${tab('tracks','Треки')}${tab('artists','Артисты')}</div></header>
+        <ol class="listen-top" aria-label="По числу прослушиваний" tabindex="0">${top || '<li>Пока нет данных</li>'}</ol></section>
+    </div><footer><span>Статистика на этом устройстве</span><button type="button" data-extra-action="stats-reset">Сбросить статистику</button></footer>`;
+  }
+
+  function renderStats() {
+    const periods = [[7,'7 дней'],[30,'30 дней'],[0,'Всё время']];
+    return `<div class="listen-page"><header><h1>Статистика</h1>
+      <div class="listen-tabs" aria-label="Период">${periods.map(([n,label])=>
+        `<button type="button" data-extra-action="stats-period" data-period="${n}" aria-pressed="${statsView.period===n}">${label}</button>`).join('')}
+      </div></header><div class="listen-body">${statsBody()}</div></div>`;
+  }
+
+  function refreshStats(keepScroll=true) {
+    const link = $('.profile-stats-link',overlay);
+    if (link) link.querySelector('small').textContent = profileStatsHint();
+    const body = $('.listen-body',view);
+    if (!body) return;
+    const scroll = $('.listen-top',body)?.scrollTop || 0;
+    const focus = [...body.querySelectorAll('button,.listen-top')].indexOf(document.activeElement);
+    const html = statsBody();
+    if (body._content===html) return;
+    body.innerHTML = html;
+    body._content = html;
+    const top = $('.listen-top',body);
+    if (keepScroll && top) top.scrollTop=scroll;
+    if (focus>=0) body.querySelectorAll('button,.listen-top')[focus]?.focus({preventScroll:true});
+  }
+  state.hooks.refreshStats = refreshStats;
+
 
   /* ------------------------------------------------------------------ */
   /* Дополнительные панели настроек                                      */
@@ -1436,34 +1705,69 @@
     const user = state.user;
     const authed = Boolean(state.authed && user);
     const guest = Boolean(state.guest);
-    const avatar = authed
-      ? '<div class="account-avatar"' + (user.avatar ? ' style="background-image:url(\'' + escapeAttr(user.avatar) + '\')"' : '') + '>' +
-        (user.avatar ? '' : escapeHtml(accountInitials(user.name))) + '</div>'
-      : '<div class="account-avatar">' + (guest ? 'Г' : 'В') + '</div>';
     const name = authed
       ? escapeHtml(user.name) + (user.plus ? '<span class="plus-badge">PLUS</span>' : '')
       : (guest ? 'Гостевой режим' : 'Вы не вошли');
     const status = authed
-      ? '@' + escapeHtml(user.login || 'yandex')
+      ? (user.login ? '@' + escapeHtml(user.login) + ' · ' : '') + 'Яндекс Музыка'
       : (guest ? 'Доступны поиск, радио и превью треков' : 'Войдите по коду или включите гостевой режим');
     const actions = authed
       ? '<button type="button" class="small-button danger" data-extra-action="account-logout">Выйти из аккаунта</button>'
-      : '<button type="button" class="small-button" data-extra-action="account-login">Войти по коду</button>' +
+      : '<button type="button" class="small-button" data-extra-action="account-login">Войти через Яндекс</button>' +
         '<button type="button" class="small-button" data-extra-action="account-guest">' +
         (guest ? 'Выйти из гостя' : 'Слушать как гость') + '</button>';
-    host.innerHTML = '<div class="modal-backdrop" data-extra-action="close-account-modal">' +
-      '<div class="modal account-modal" role="dialog" aria-modal="true" aria-label="Аккаунт">' +
-      '<div class="modal-head"><div><h2>Аккаунт</h2>' +
-      '<p class="sound-head-sub">Вход, гостевой режим и токен</p></div>' +
-      '<button type="button" class="mini-button" data-extra-action="close-account-modal" aria-label="Закрыть">' +
-      icon('close') + '</button></div>' +
-      '<div class="account-card-modal">' + avatar +
-      '<div><div class="account-name">' + name + '</div><div class="account-login">' + status + '</div></div></div>' +
-      '<div class="account-modal-actions">' + actions + '</div>' +
+    const prefs=state.hooks.localProfile();
+    const s=state.settings;
+    const jump=(action,title,subtitle)=>`<button type="button" class="profile-jump" data-extra-action="account-${action}">
+      <span><strong>${title}</strong><small>${subtitle}</small></span>${icon('forward')}</button>`;
+    const count=n=>n ? statsNumber.format(n)+' '+(n%100>=11 && n%100<=14?'плейлистов':n%10===1?'плейлист':n%10>=2 && n%10<=4?'плейлиста':'плейлистов') : '';
+    const linkCount=(length,fallback)=>length ? state.hooks.countTracks(length) : fallback;
+    const toggle=(key,name)=>`<label class="profile-field"><span>${name}</span><input aria-label="${name}" class="switch" type="checkbox" data-setting="${key}" ${s[key]?'checked':''}></label>`;
+    const field=(key,name,placeholder)=>`<label class="profile-field"><span>${name}</span><input type="text" class="text-input" data-setting="${key}" value="${escapeAttr(s[key]||'')}" placeholder="${escapeAttr(placeholder)}"></label>`;
+    host.innerHTML=`<div class="modal-backdrop world-backdrop">
+      <section class="modal account-modal profile-dialog world" role="dialog" aria-modal="true" aria-label="Профиль">
+      ${worldBar('Профиль','close-account-modal')}
+      <div class="world-scroll"><div class="profile-layout">
+        <aside>
+          <div class="profile-identity surface">
+            <div class="account-card-modal"><div class="account-avatar"></div>
+            <div><div class="account-name">${name}</div><div class="account-login">${status}</div></div></div>
+            <div class="profile-photo-line"><span data-avatar-source></span>
+            ${authed ? smallButton('refresh-profile','Обновить') : ''}
+            ${authed && prefs.avatar?smallButton('select-avatar',prefs.photoSource==='local'?'Фото Яндекса':'Своё фото'):''}</div>
+          </div>
+          ${profileStatsLink()}
+          <div class="surface access-panel"><h3>Яндекс Музыка</h3>
+            <div class="account-modal-actions">${actions}</div>
+            <details><summary>Вход по токену</summary>` +
+
+
       '<div class="account-modal-token"><input id="token-input" class="text-input" type="password" placeholder="Или вставьте OAuth-токен" autocomplete="off">' +
       '<button type="button" class="small-button" data-extra-action="account-token">Применить</button></div>' +
-      '<p class="account-modal-hint">Токен хранится локально. Вход по коду откроет окно с кодом и ссылкой на Яндекс.</p>' +
-      '</div></div>';
+      '<p class="account-modal-hint">Токен хранится локально. Подтвердите вход в Яндекс в браузере.</p>' +
+        `</details></div>
+        </aside>
+        <div class="profile-body">
+          <section><h2>Моя музыка</h2><div class="profile-links">
+          ${authed?jump('library','Коллекция',count(state.playlists.length)||'Альбомы, артисты и плейлисты'):''}
+          ${authed||guest?jump('likes','Любимое',linkCount(state.likes.length,'Любимые треки')):''}
+          ${jump('history','История',linkCount(state.history.length,'Недавно слушали'))}
+          ${jump('downloads','Скачано',linkCount(state.downloads.length,'Музыка на устройстве'))}
+          ${authed?jump('dislikes','Не нравится',linkCount(state.library?.dislikes?.length,'Скрытые треки')):''}
+          </div></section>
+          <section class="surface profile-fields"><header><h2>Слушать вместе</h2>${smallButton('profile-room','Открыть комнату')}</header>
+            ${field('togetherNick','Ник в комнате',prefs.name||user?.name||'Гость')}
+            ${toggle('togetherEnabled','Показывать «Вместе» в меню')}
+          </section>
+          <section class="surface profile-fields"><h2>Активность в Discord</h2>
+            ${toggle('discordEnabled','Показывать текущий трек')}
+            ${field('discordClientId','Discord Client ID','По умолчанию')}
+          </section>
+          <button type="button" class="profile-wizard" data-extra-action="open-onboarding">Пройти настройку заново ${icon('forward')}</button>
+        </div></div></div></section></div>`;
+    focusWorld();
+
+    state.hooks.paintProfile();
   }
 
   function openSoundModal() {
@@ -1545,13 +1849,7 @@
       '</section>' +
       '</div></div></div>';
     enhanceSelects(host);
-    host.querySelectorAll('input[type="range"]').forEach((input) => {
-      const min = Number(input.min || 0);
-      const max = Number(input.max || 100);
-      const value = Number(input.value || 0);
-      const percent = max === min ? 0 : Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100));
-      input.style.setProperty('--fill', percent + '%');
-    });
+    host.querySelectorAll('input[type="range"]').forEach(updateRangeFill);
   }
 
   function fadeOutOverlay() {
@@ -1590,6 +1888,63 @@
     if (bands) bands.classList.toggle('is-off', !settings.equalizerEnabled);
   }
 
+
+  const THEME_COLOR_GROUPS = [
+    ['Окно и панели', [['background','Основной фон'],['backgroundAlt','Фон второго плана'],['surface','Панели'],['surfaceAlt','Плотные панели и окна'],['border','Границы']]],
+    ['Текст и акцент', [['text','Основной текст'],['textMuted','Дополнительный текст'],['accent','Акцент и кнопка воспроизведения']]],
+    ['Боковое меню', [['sidebar','Боковая панель'],['sidebarButton','Кнопки меню'],['sidebarButtonHover','Наведение'],['sidebarButtonActive','Активная кнопка меню']]],
+    ['Плеер и текст песни', [['player','Фон плеера'],['playerText','Текст плеера'],['lyricsBg','Фон строк на странице текста'],['lyricsText','Текст песни'],['lyricsActive','Активная строка']]],
+  ];
+  let themeConfigReturnFocus;
+
+  function updateThemeConfigurator() {
+    const button = $('[data-extra-action="open-theme-config"]', view);
+    const automatic = coverModeValue(state.settings.coverTheme) !== 'off';
+    if (button) {
+      button.disabled = automatic;
+      const hint = $('#theme-config-hint', view);
+      if (hint) hint.textContent = automatic ? 'Выключите тему по обложке, чтобы изменить цвета.' : 'Цвет и прозрачность каждого элемента в отдельном окне.';
+    }
+    if (automatic && $('.theme-config', overlay)) closeThemeConfigurator();
+  }
+
+  function openThemeConfigurator(trigger) {
+    if (coverModeValue(state.settings.coverTheme) !== 'off') return;
+    closeSelectMenu();
+    themeConfigReturnFocus = trigger;
+    const rows = THEME_COLOR_GROUPS.map(([group, entries], index) =>
+      '<details class="theme-config-group"' + (index === 0 ? ' open' : '') + '><summary>' + group + '</summary>' +
+      entries.map(([key, label]) => {
+        const parsed = rgbaToHexAlpha(key==='accent' ? getComputedStyle(document.documentElement).getPropertyValue('--accent') : state.settings.themeColors?.[key] ?? '#ffffff');
+        const alpha = key !== 'accent';
+        return '<div class="theme-config-row"><label for="palette-' + key + '">' + label + '</label>' +
+          '<div class="theme-config-controls"><input id="palette-' + key + '" type="color" class="color-picker" data-color-key="' + key + '"' +
+          ' value="' + parsed.hex + '">' +
+          (alpha ? '<input type="range" class="color-alpha" min="0" max="100" value="' + parsed.alpha +
+            '" data-color-alpha="' + key + '" aria-label="Непрозрачность: ' + label + '">' : '') +
+          '<span class="color-hex" data-color-hex="' + key + '">' + parsed.hex.toUpperCase() + (alpha ? ' · ' + parsed.alpha + '%' : '') + '</span></div></div>';
+      }).join('') + '</details>').join('');
+    overlay.innerHTML = '<div class="modal-backdrop" data-extra-action="close-theme-config">' +
+      '<section class="modal theme-config" role="dialog" aria-modal="true" aria-labelledby="theme-config-title">' +
+      '<header class="modal-head"><div><h2 id="theme-config-title">Конфигуратор темы</h2><p class="sound-head-sub">Цвета применяются и сохраняются сразу.</p></div>' +
+      '<button type="button" class="mini-button" data-extra-action="close-theme-config" aria-label="Закрыть">' + icon('close') + '</button></header>' +
+      '<div class="theme-config-layout"><div class="theme-config-preview" aria-label="Предпросмотр темы">' +
+      '<div class="theme-preview-sidebar"><span>Главное</span><span>Коллекция</span></div>' +
+      '<div class="theme-preview-content"><strong>Любимое</strong><small>Название трека</small></div>' +
+      '<div class="theme-preview-player"><span>' + icon('play') + '</span>Сейчас играет</div>' +
+      '</div><div class="theme-config-options">' + rows + '</div></div></section></div>';
+    const modal = $('.theme-config', overlay);
+    modal.querySelector('button').focus();
+    app.paintRanges(modal);
+    modal.addEventListener('toggle', () => app.paintRanges(modal), true);
+  }
+
+  function closeThemeConfigurator() {
+    fadeOutOverlay();
+    themeConfigReturnFocus?.focus();
+    themeConfigReturnFocus = null;
+  }
+
   function settingsExtra() {
     const s = state.settings;
     const toggle = (name, key, hint) => '<div class="setting-row"><div class="setting-copy"><div class="setting-name">' + name +
@@ -1604,15 +1959,6 @@
       '<option value="' + escapeAttr(value) + '"' + (current === value ? ' selected' : '') + '>' +
       escapeHtml(labels[value] || value) + '</option>').join('');
 
-    const colorRow = (name, key) => {
-      const parsed = rgbaToHexAlpha((s.themeColors && s.themeColors[key]) || '#ffffff');
-      return '<div class="setting-row color-row"><div class="setting-copy"><div class="setting-name">' + name +
-        '</div><div class="setting-hint">Откройте палитру и выберите цвет; ползунок — прозрачность</div></div>' +
-        '<div class="color-control">' +
-        '<input type="color" class="color-picker" data-color-group="themeColors" data-color-key="' + escapeAttr(key) + '" value="' + parsed.hex + '">' +
-        '<input type="range" class="color-alpha" min="0" max="100" value="' + parsed.alpha + '" data-color-alpha="' + escapeAttr(key) + '">' +
-        '<span class="color-hex" data-color-hex="' + escapeAttr(key) + '">' + parsed.hex.toUpperCase() + ' · ' + parsed.alpha + '%</span></div></div>';
-    };
     const presetList = app.allThemePresets ? app.allThemePresets() : {};
     const presetOrder = ['mono', 'mono-light', 'liquid-glass', 'liquid-glass-light', 'glass-md3e', 'md3e-dark', 'md3e', 'dark', 'violet', 'mint', 'cream'];
     const presetKeys = Object.keys(presetList).sort((a, b) => {
@@ -1621,14 +1967,15 @@
       if (left !== -1 || right !== -1) return (left === -1 ? presetOrder.length : left) - (right === -1 ? presetOrder.length : right);
       return String(presetList[a].label || a).localeCompare(String(presetList[b].label || b), 'ru');
     });
-    const presetOptions = presetKeys.map((id) =>
-      '<option value="' + escapeAttr(id) + '"' + (s.themePreset === id ? ' selected' : '') + '>' +
+    const autoColors=coverModeValue(s.coverTheme)!=='off';
+    const presetOptions = (autoColors?'<option disabled selected value="">Выключено</option>':'') + presetKeys.map((id) =>
+      '<option value="' + escapeAttr(id) + '"' + (!autoColors && s.themePreset === id ? ' selected' : '') + '>' +
       escapeHtml(presetList[id].label || id) + '</option>').join('');
     const layoutKeys = [['cover', 'Обложка'], ['title', 'Название'], ['artist', 'Исполнитель'], ['progress', 'Прогресс'],
       ['shuffle', 'Перемешивание'], ['repeat', 'Повтор'], ['volume', 'Громкость'],
-      ['like', 'Лайк']];
+      ['like', 'Лайк'], ['dislike','Дизлайк'], ['eq','Эквалайзер']];
     const layoutToggles = layoutKeys.map(([key, label]) => '<label class="chip-toggle" title="Показать или скрыть: ' + escapeAttr(label) + '">' +
-      '<input type="checkbox" data-layout="' + key + '"' + (s.playerLayout && s.playerLayout[key] !== false ? ' checked' : '') + '> ' + label + '</label>').join('');
+      '<input type="checkbox" data-layout="' + key + '"' + (s.playerLayout?.[key] !== false ? ' checked' : '') + '> ' + label + '</label>').join('');
 
     const uiStyleCurrent = ['liquid-glass', 'md3e', 'glass-md3e'].includes(s.uiTheme) ? s.uiTheme : 'liquid-glass';
     const uiStyleCards = [
@@ -1643,116 +1990,164 @@
       '<span class="ui-style-sub">' + sub + '</span></button>').join('');
 
     return panel('Темы и стиль интерфейса',
-      '<p class="panel-text">Выберите дизайн-систему — классическую, Apple Liquid Glass или Material Design 3 Expressive (MD3E) — и при желании настройте цветовую палитру.</p>' +
+      '<p class="panel-text">Стиль меняет форму кнопок и панелей. Цвета настраиваются отдельно.</p>' +
       '<div class="ui-style-grid">' + uiStyleCards + '</div>' +
-      select('Цветовой пресет', 'themePreset', presetOptions) +
+      select('Цветовой пресет', 'themePreset', presetOptions, 'Выбор пресета отключает тему по обложке и заменяет ручную палитру.') +
       select('Тема по обложке', 'coverTheme',
         '<option value="off"' + (coverModeValue(s.coverTheme) === 'off' ? ' selected' : '') + '>Выключено</option>' +
         '<option value="light"' + (coverModeValue(s.coverTheme) === 'light' ? ' selected' : '') + '>Светлая</option>' +
         '<option value="dark"' + (coverModeValue(s.coverTheme) === 'dark' ? ' selected' : '') + '>Тёмная</option>',
         'Светлая берёт светлые яркие цвета обложки, тёмная — тёмные яркие') +
-      toggle('Анимация запуска', 'startupAnimation', 'Логотип плавно улетает в верхний угол') +
-      colorRow('Текст', 'text') +
-      colorRow('Дополнительный текст', 'textMuted') +
-      colorRow('Фон', 'background') +
-      colorRow('Фон второго плана', 'backgroundAlt') +
-      colorRow('Панели', 'surface') +
-      colorRow('Панели (плотные)', 'surfaceAlt') +
-      colorRow('Границы', 'border') +
-      colorRow('Боковая панель', 'sidebar') +
-      colorRow('Кнопки меню', 'sidebarButton') +
-      colorRow('Кнопки меню при наведении', 'sidebarButtonHover') +
-      colorRow('Активная кнопка меню', 'sidebarButtonActive') +
-      colorRow('Плеер', 'player') +
-      colorRow('Текст плеера', 'playerText') +
-      colorRow('Фон текста песни', 'lyricsBg') +
-      colorRow('Текст песни', 'lyricsText') +
-      colorRow('Активная строка текста', 'lyricsActive'), true, 'appearance') +
+      toggle('Анимация запуска', 'startupAnimation', 'Котик прыгает к логотипу и открывает окно волной') +
+      '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Ручная палитра</div>' +
+      '<div id="theme-config-hint" class="setting-hint">' + (coverModeValue(s.coverTheme) === 'off'
+        ? 'Цвет и прозрачность каждого элемента в отдельном окне.' : 'Выключите тему по обложке, чтобы изменить цвета.') +
+      '</div></div>' + smallButton('open-theme-config', 'Открыть конфигуратор', coverModeValue(s.coverTheme) !== 'off' ? ' disabled' : '') +
+      '</div>', true, 'appearance') +
 
       panel('Интерфейс',
+      slider('Масштаб интерфейса', 'uiScale', 80, 150, s.uiScale || 100, (s.uiScale || 100) + '%') +
       toggle('Плавные анимации', 'animations', 'Отключите для максимальной отзывчивости') +
-      toggle('Звук запуска', 'startupSound', 'Короткий аккорд при старте приложения') +
+      toggle('Звук запуска', 'startupSound', 'Мягкий звук в момент приземления котика') +
       toggle('Басовые звуки интерфейса', 'uiSounds', 'Мягкий тактильный отклик при кликах и переключениях') +
-      toggle('Тонкие полосы прокрутки', 'thinScrollbars', 'Компактный вид скроллбаров') +
-      '<div class="setting-row" style="flex-direction:column;align-items:stretch;gap:10px"><div class="setting-copy"><div class="setting-name">Форма обложек</div><div class="setting-hint">9 выразительных фигур (Apple, Material 3 и декоративные)</div></div>' +
-      '<div class="cover-shape-grid">' +
-      [['square', 'Квадрат'], ['rounded', 'Скругл.'], ['squircle', 'Скверкл'], ['circle', 'Круг'], ['cookie', 'Печенье'], ['clover', 'Клевер'], ['hex', 'Гекса'], ['diamond', 'Ромб'], ['heart', 'Сердце']].map(([id, lbl]) =>
-        '<button type="button" class="cover-shape-card' + ((s.coverShape || 'rounded') === id ? ' is-on' : '') + '" data-extra-action="set-cover-shape" data-shape="' + id + '">' +
-        '<span class="cover-shape-demo shape-demo-' + id + '"></span><span>' + lbl + '</span></button>').join('') +
-      '</div></div>' +
+      select('Форма обложки', 'coverShape', app.coverShapeGroups.map(group =>
+        '<optgroup label="' + escapeAttr(group.label) + '">' +
+        group.shapes.map(([id, label]) => '<option value="' + id + '"' + ((s.coverShape || 'rounded') === id ? ' selected' : '') +
+          '>' + label + '</option>').join('') + '</optgroup>').join(''),
+        'Применяется к плееру и спискам') +
+      select('Вращение обложек', 'coverMotion', options(['playing', 'hover', 'off'],
+        { playing: 'При воспроизведении', hover: 'При наведении', off: 'Выключено' }, s.coverMotion || 'playing'),
+        'В главном, нижнем и полноэкранном плеере') +
       select('Плотность списков', 'listDensity', options(['comfortable', 'compact'],
         { comfortable: 'Свободно', compact: 'Компактно' }, s.listDensity === 'compact' ? 'compact' : 'comfortable')) +
       toggle('Показывать обложки', 'showCovers', 'Скрыть для минималистичного вида'), true, 'appearance') +
 
       panel('Элементы плеера',
         '<p class="panel-text">Отмеченные элементы видны в плеере. Окно «Звук и эквалайзер» открывается кнопкой на плеере или кнопкой ниже.</p>' +
+        toggle('Визуализатор', 'showWave', 'Движение в такт музыке на фоне плеера') +
+        select('Вид визуализатора', 'visualizerMode', options(['bars','wave'],
+          {bars:'Спектр частот',wave:'Звуковая волна'},s.visualizerMode || 'bars')) +
         '<div class="chip-row">' + layoutToggles + '</div>' +
         '<div class="action-row">' + smallButton('open-sound', 'Звук и эквалайзер') + smallButton('player-layout-reset', 'Сбросить раскладку') + '</div>', true, 'player') +
 
-      panel('Цензура и AI-музыка',
-        toggle('Обход цензуры', 'censorBypass', 'Подменять треки незацензуренной версией из FckCensorData') +
-        toggle('Метка цензуры', 'showCensorshipMarker', 'Отмечать треки из FckCensorData. Выключается отдельно от подмены.') +
+      (panel('Цензура и AI-музыка',
+        (state.authed ? toggle('Обход цензуры', 'censorBypass', 'Подменять треки незацензуренной версией из FckCensorData') : '') +
+        (state.authed ? toggle('Метка csr', 'showCensorshipMarker', 'Отмечать треки из FckCensorData. Выключается отдельно от подмены.') : '') +
+        toggle('Проверять метки AI', 'checkAiBadges', 'Проверять видимые и играющие треки по ID через Slopless') +
         toggle('Скрывать AI-музыку', 'hideAiMusic', 'Скрывать треки с меткой slopless') +
         toggle('Автодизлайк AI', 'aiAutoDislike', 'Ставить дизлайк и переключать') +
-        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Слова для замены</div><div class="setting-hint">Через запятую</div></div>' +
+        (state.authed ? '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Слова для замены</div><div class="setting-hint">Через запятую</div></div>' +
         '<input class="text-input" data-setting="censorWords" value="' + escapeAttr(Array.isArray(s.censorWords) ? s.censorWords.join(', ') : String(s.censorWords || '')) + '"></div>' +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Замены</div><div class="setting-hint">Слово = замена или id = https://… для своей аудиозамены</div></div>' +
         '<input class="text-input" data-setting="censorReplacements" value="' + escapeAttr(Object.keys(s.censorReplacements || {}).map((key) => key + '=' + s.censorReplacements[key]).join(', ')) + '"></div>' +
-        '<div class="action-row">' + smallButton('apply-censor', 'Применить замены') + '</div>', false, 'library') +
+        '<div class="action-row">' + smallButton('apply-censor', 'Применить замены') + '</div>' : ''), false, 'library')) +
 
       panel('Тексты и Genius',
         select('Источник текста', 'lyricsSource', options(['auto', 'yandex', 'lrclib', 'genius'],
           { auto: 'Авто', yandex: 'Яндекс', lrclib: 'LRCLIB', genius: 'Genius' }, s.lyricsSource || 'auto')) +
         '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Genius token</div><div class="setting-hint">Client access token</div></div>' +
         '<input class="text-input" type="password" data-setting="geniusToken" value="' + escapeAttr(s.geniusToken || '') + '"></div>' +
-        '<div class="action-row">' + smallButton('genius-check', 'Проверить токен') + smallButton('open-lyrics', 'Тексты') + '</div>', false, 'text') +
+        '<div class="action-row">' + smallButton('genius-check', 'Проверить токен') + '</div>', false, 'text') +
 
-      panel('Слушать вместе и система',
-        toggle('Совместное прослушивание', 'togetherEnabled', 'Показывать кнопки комнаты') +
-        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Ник</div></div>' +
-        '<input class="text-input" data-setting="togetherNick" value="' + escapeAttr(s.togetherNick || '') + '"></div>' +
-        toggle('Discord Rich Presence', 'discordEnabled', 'Показывать текущий трек в Discord') +
-        '<div class="setting-row"><div class="setting-copy"><div class="setting-name">Discord Client ID</div></div>' +
-        '<input class="text-input" data-setting="discordClientId" value="' + escapeAttr(s.discordClientId || '') + '"></div>' +
+      panel('Система',
         toggle('Автоматическая проверка обновлений', 'autoCheckUpdates', 'Раз в сутки, при запуске') +
         toggle('Режим слабого ПК', 'lowSpecMode', 'Отключает тяжёлые блюры, анимации и ставит видео-обои на паузу') +
-        toggle('Сворачивать в трей', 'minimizeToTray', 'Кнопка закрытия скрывает окно') +
-        toggle('Глобальные горячие клавиши', 'globalHotkeys', 'Ctrl+Alt+P / ← / → / ↓') +
-        '<div class="action-row">' + smallButton('open-together', 'Комната') + smallButton('open-stats', 'Статистика') + '</div>', false, 'system');
+        toggle('Сворачивать в трей', 'minimizeToTray', 'Кнопка закрытия скрывает окно'), false, 'system');
   }
 
   /* ------------------------------------------------------------------ */
   /* Цензура и 정책 треков                                               */
   /* ------------------------------------------------------------------ */
 
-  async function checkAi(track) {
-    if (!track || track.localPath) return false;
-    const key = String(track.id);
-    if (state.aiCache.has(key)) {
-      track.ai = state.aiCache.get(key);
-      return track.ai;
-    }
-    const result = await api.aiTrack(track.id);
-    if (result && result.ok) {
-      let ai = Boolean(result.value && result.value.ai);
-      if (!ai && track.artistId) {
-        const artist = await api.aiArtist(track.artistId);
-        ai = Boolean(artist && artist.ok && artist.value && artist.value.ai);
-      }
-      state.aiCache.set(key, ai);
-      track.ai = ai;
-      return ai;
-    }
-    return false;
+  const trackId = t => String(t.id).split(':')[0];
+  const pendingAi = new Map(), retryAi = new Map();
+  function retryLater(id,ms) {
+    if (retryAi.size>=1000) retryAi.delete(retryAi.keys().next().value);
+    retryAi.set(id,Date.now()+ms);
   }
+  const aiEnabled=()=>(state.settings.checkAiBadges || state.settings.hideAiMusic || state.settings.aiAutoDislike);
+  const isAi = track => Boolean(track.ai || state.aiCache.get(trackId(track)));
+  async function checkAi(track) {
+    if (!track?.id || track.localPath) return false;
+    const id = trackId(track);
+    if (isAi(track) || !aiEnabled() || !/^\d+$/.test(id) || state.aiCache.has(id) || retryAi.get(id)>Date.now()) return isAi(track);
+    if (!pendingAi.has(id)) {
+      const job = api.aiTrack(id).then(result=>{
+        const info = result?.ok && result.value;
+        if (!info || info.known===false) {
+          retryLater(id,300000);
+          return false;
+        }
+        const positive = info.ai === true;
+        state.aiCache.set(id,positive);
+        if (state.aiCache.size>4000) state.aiCache.delete(state.aiCache.keys().next().value);
+        return positive;
+      }).catch(()=>{retryLater(id,30000);return false;}).finally(()=>pendingAi.delete(id));
+      pendingAi.set(id,job);
+    }
+    return pendingAi.get(id);
+  }
+
+  // Check visible rows only. A score for one song never labels the entire artist.
+  const visibleRows = new Set(), rowTracks = new WeakMap();
+  let activeChecks = 0;
+  function paintAi(row,track) {
+    const positive = isAi(track);
+    row.classList.toggle('is-hidden-track',Boolean(state.settings.hideAiMusic && positive));
+    if (positive) markAi(row,{ai:true});
+    else row.querySelector('.ai-mark')?.remove();
+  }
+  function pumpAi() {
+    while (activeChecks<3 && visibleRows.size && aiEnabled()) {
+      const row = visibleRows.values().next().value;
+      visibleRows.delete(row);
+      aiObserver.unobserve(row);
+      const track = rowTracks.get(row);
+      if (!track || !row.isConnected) continue;
+      activeChecks++;
+      checkAi(track).then(()=>{
+        if (row.isConnected && rowTracks.get(row)===track) paintAi(row,track);
+      }).finally(()=>{activeChecks--;pumpAi();});
+    }
+  }
+  const aiObserver = new IntersectionObserver(entries=>{
+    for (const entry of entries) {
+      if (entry.isIntersecting) visibleRows.add(entry.target);
+      else visibleRows.delete(entry.target);
+    }
+    pumpAi();
+  });
+  function playerAi(track) {
+    const title = $('#player-title');
+    if (!title || !track || !isAi(track) || title.querySelector('.ai-mark')) return;
+    markAi(title,{ai:true});
+  }
+  state.hooks.playerAi = playerAi;
+  state.hooks.isAi = isAi;
+  let checkingPlayback;
+  async function checkPlaying(track) {
+    if (checkingPlayback===track) return;
+    checkingPlayback=track;
+    try {
+      if (!await checkAi(track) || state.current!==track || !aiEnabled()) return;
+      playerAi(track);
+      for (const row of view.querySelectorAll('.track-row[data-track-id], .track-card[data-track-id]')) {
+        if (row.dataset.trackId.split(':')[0]===trackId(track)) paintAi(row,track);
+      }
+      if (!audio.paused && state.settings.aiAutoDislike && !isDisliked(track)) toggleDislike(track);
+    } finally { if (checkingPlayback===track) checkingPlayback=null; }
+  }
+
 
   function trackPolicy(track) {
     if (!track) return null;
+    if(!state.authed || state.guest)return {title:track.title,artist:track.artist,marked:false,ai:isAi(track)};
     let title = String(track.title || '');
     let artist = String(track.artist || '');
     const replacements = state.settings.censorReplacements || {};
     const words = (Array.isArray(state.settings.censorWords) ? state.settings.censorWords : String(state.settings.censorWords || '').split(',')).map((w) => String(w).trim()).filter(Boolean);
-    let marked = state.censorIds.has(String(track.id));
+    const id = trackId(track);
+    let marked = state.censorIds.has(id) || /^https?:\/\//i.test(replacements[id] || replacements[track.id] || '');
     words.forEach((word) => {
       const clean = String(word).trim();
       if (!clean) return;
@@ -1770,7 +2165,46 @@
       title = info.title || title;
       if (info.artists && info.artists.length) artist = info.artists.join(', ');
     }
-    return { title, artist, marked, ai: Boolean(track.ai) };
+    return { title, artist, marked, ai: isAi(track) };
+  }
+
+  function csrVisible(track){
+    return !!(track && state.authed && !state.guest &&
+      state.settings.showCensorshipMarker!==false && trackPolicy(track)?.marked);
+  }
+  function csrBadge(track){
+    return csrVisible(track)?'<span class="censor-mark" title="В Яндекс Музыке эта версия отмечена как цензурированная"><span>csr</span></span>':'';
+  }
+  function csrTitle(track){
+    return `<strong data-csr-id="${escapeAttr(String(track.id))}">${escapeHtml(trackPolicy(track).title)}${csrBadge(track)}</strong>`;
+  }
+  function paintCsr(node,track){
+    if(!node)return;
+    const mark=node.querySelector('.censor-mark');
+    if(!csrVisible(track))mark?.remove();
+    else if(!mark)node.insertAdjacentHTML('beforeend',csrBadge(track));
+  }
+  function syncCsr(){
+    for(const node of $$('#player-title,#mobile-title,#fs-title,#side-now-title'))paintCsr(node,state.current);
+    for(const node of $$('[data-csr-id]'))paintCsr(node,{id:node.dataset.csrId,title:node.firstChild?.textContent});
+    for(const node of $$('.track-row[data-track-id],.track-card[data-track-id]')){
+      const title=node.querySelector('.row-title,.track-card-title');
+      paintCsr(title,rowTracks.get(node)||{id:node.dataset.trackId,title:title?.firstChild?.textContent});
+    }
+  }
+  Object.assign(state.hooks,{csrTitle,csrBadge,paintCsr,syncCsr});
+
+
+  function trackMarkerHost(element) {
+    const copy = element.querySelector('.row-copy');
+    if (!copy) return element.querySelector('.row-actions') || element;
+    let flags = copy.querySelector('.row-flags');
+    if (!flags) {
+      flags = document.createElement('span');
+      flags.className = 'row-flags';
+      copy.appendChild(flags);
+    }
+    return flags;
   }
 
   function markAi(element, policy) {
@@ -1779,7 +2213,7 @@
     mark.className = 'ai-mark';
     mark.textContent = 'AI';
     mark.title = 'Возможно, AI-музыка (slopless)';
-    (element.querySelector('.row-actions') || element).appendChild(mark);
+    trackMarkerHost(element).appendChild(mark);
   }
 
   /* ------------------------------------------------------------------ */
@@ -1806,7 +2240,15 @@
     if (!label) return;
     const option = select.options[select.selectedIndex];
     label.textContent = option ? option.textContent : '';
+    if (select.dataset.setting === 'coverShape' && option) label.prepend(coverShapeSample(option.value));
     trigger.title = option ? option.textContent : '';
+  }
+
+  function coverShapeSample(shape) {
+    const sample = document.createElement('span');
+    sample.className = 'cover-shape-demo shape-demo-' + shape;
+    sample.setAttribute('aria-hidden', 'true');
+    return sample;
   }
 
   function openThemedSelect(select, trigger) {
@@ -1815,18 +2257,32 @@
     const menu = document.createElement('div');
     menu.className = 'themed-select-menu';
     menu.setAttribute('role', 'listbox');
+    const shapes = select.dataset.setting === 'coverShape';
+    if (shapes) menu.classList.add('cover-shape-menu');
     Array.from(select.options).forEach((option) => {
+      if(option.disabled)return;
       const item = document.createElement('button');
       item.type = 'button';
       item.className = 'themed-select-option' + (option.selected ? ' is-selected' : '');
       item.setAttribute('role', 'option');
       item.setAttribute('aria-selected', option.selected ? 'true' : 'false');
       item.textContent = option.textContent;
+      if(select.dataset.setting==='themePreset'){
+        const colors=app.allThemePresets()[option.value]?.colors||{};
+        const sample=document.createElement('span');
+        sample.className='palette-dots';
+        for(const color of [colors.bg || colors.background || '#090910',colors.accent || '#def5cb',colors.text || '#ffffff']){
+          const dot=document.createElement('i');dot.style.backgroundColor=color;sample.append(dot);
+        }
+        item.prepend(sample);
+      }
+      if (shapes) item.prepend(coverShapeSample(option.value));
       item.addEventListener('click', (event) => {
         event.preventDefault();
         event.stopPropagation();
         closeSelectMenu();
-        if (select.value === option.value) return;
+        trigger.focus();
+        if (select.value === option.value && select.dataset.setting !== 'themePreset') return;
         select.value = option.value;
         select.dispatchEvent(new Event('change', { bubbles: true }));
       });
@@ -1881,6 +2337,11 @@
     closeSelectMenu();
   }, true);
   document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && $('.theme-config', overlay)) {
+      event.preventDefault();
+      closeThemeConfigurator();
+      return;
+    }
     if (event.key === 'Escape' && openSelectMenu) {
       event.preventDefault();
       closeSelectMenu();
@@ -1911,73 +2372,37 @@
     if (!root) return;
     closeSelectMenu();
     enhanceSelects(root);
-    const showMarker = state.settings.showCensorshipMarker !== false;
-    $$('[data-track-id]', root).forEach((element) => {
+    refreshTrackFlags(root);
+    armLyricsAutoScroll($('#fs-lyrics-lines'));
+    if (typeof app.syncCurrentRow === 'function') app.syncCurrentRow();
+  }
+
+  function refreshTrackFlags(root=view) {
+    aiObserver.disconnect();
+    visibleRows.clear();
+    $$('.track-row[data-track-id], .track-card[data-track-id]', root).forEach((element) => {
       const id = element.dataset.trackId;
       if (!id) return;
-      const track = findTrack(id) || state.catalogTracks.find((item) => String(item.id) === String(id));
+      const list = element.querySelector('.row-play, .track-card-play')?.dataset.list;
+      const track = (list ? findTrack(id, list) : null) || findTrack(id);
       if (!track) return;
       const policy = trackPolicy(track);
       if (!policy) return;
-      if (state.settings.hideAiMusic && policy.ai) {
-        element.classList.add('is-hidden-track');
-        return;
-      }
+      rowTracks.set(element,track);
+      paintAi(element,track);
+      if ((state.settings.checkAiBadges || state.settings.hideAiMusic) && !policy.ai && !track.localPath) aiObserver.observe(element);
       const titleNode = element.querySelector('.row-title, .track-card-title, #player-title');
       const artistNode = element.querySelector('.row-artist, .track-card-artist, #player-artist');
-      if (showMarker && titleNode && policy.title !== track.title) titleNode.textContent = policy.title;
-      if (showMarker && artistNode && policy.artist !== track.artist) artistNode.textContent = policy.artist;
-      if (showMarker && policy.marked && !element.querySelector('.censor-mark')) {
-        const mark = document.createElement('span');
-        mark.className = 'censor-mark';
-        mark.textContent = 'Ц';
-        mark.title = 'Трек помечен как цензурированный';
-        (element.querySelector('.row-actions') || element).appendChild(mark);
-      }
-      markAi(element, policy);
+      if (titleNode && policy.title !== track.title) titleNode.textContent = policy.title;
+      if (artistNode && policy.artist !== track.artist) artistNode.textContent = policy.artist;
+      paintCsr(titleNode,track);
     });
-    armLyricsAutoScroll($('#lyrics-lines'));
-    armLyricsAutoScroll($('#fs-lyrics-lines'));
-    armLyricsAutoScroll($('#mobile-lyrics-lines'));
-    if (typeof app.syncCurrentRow === 'function') app.syncCurrentRow();
   }
+  state.hooks.refreshTrackFlags = refreshTrackFlags;
 
   /* ------------------------------------------------------------------ */
   /* Поиск: альбомы, артисты, плейлисты                                  */
   /* ------------------------------------------------------------------ */
-
-  function renderSearchExtras() {
-    const extra = state.searchExtra || { albums: [], artists: [], playlists: [] };
-    const sections = [];
-    if (extra.albums && extra.albums.length) {
-      sections.push('<div class="section"><h3 class="panel-title">Альбомы</h3><div class="card-grid">' +
-        extra.albums.slice(0, 12).map((item) =>
-          '<button type="button" class="mood-card" data-extra-action="open-album" data-id="' + escapeAttr(item.id) + '" style="' + coverStyle(item.cover) + '">' +
-          '<span class="mood-title">' + escapeHtml(item.title) + '</span><span class="mood-sub">' + escapeHtml(item.artist) + '</span></button>').join('') + '</div></div>');
-    }
-    if (extra.artists && extra.artists.length) {
-      sections.push('<div class="section"><h3 class="panel-title">Исполнители</h3><div class="card-grid">' +
-        extra.artists.slice(0, 12).map((item) =>
-          '<button type="button" class="mood-card" data-extra-action="open-artist" data-id="' + escapeAttr(item.id) + '" style="' + coverStyle(item.cover) + '">' +
-          '<span class="mood-title">' + escapeHtml(item.name) + '</span><span class="mood-sub">Исполнитель</span></button>').join('') + '</div></div>');
-    }
-    if (extra.playlists && extra.playlists.length) {
-      sections.push('<div class="section"><h3 class="panel-title">Плейлисты</h3><div class="library-list">' +
-        extra.playlists.slice(0, 12).map((item) =>
-          '<div class="library-item"><div class="library-copy"><strong>' + escapeHtml(item.title) + '</strong><small>' + escapeHtml(item.ownerUid || '') + '</small></div>' +
-          '<div class="library-actions">' + smallButton('open-remote-playlist', 'Открыть', ' data-kind="' + escapeAttr(item.kind) + '" data-uid="' + escapeAttr(item.ownerUid) + '"') + '</div></div>').join('') + '</div></div>');
-    }
-    if (sections.length) view.insertAdjacentHTML('beforeend', sections.join(''));
-  }
-
-  async function searchDone(query) {
-    if (!query.trim()) { state.searchExtra = { albums: [], artists: [], playlists: [] }; return; }
-    const result = await api.searchFull(query);
-    if (!result || !result.ok) return;
-    state.searchExtra = result.value || { albums: [], artists: [], playlists: [] };
-    if (state.view !== 'search') return;
-    renderSearchExtras();
-  }
 
   /* ------------------------------------------------------------------ */
   /* Обновления                                                           */
@@ -2119,40 +2544,24 @@
   /* ------------------------------------------------------------------ */
 
   function handleAction(action, element) {
-    if (action === 'set-cover-shape') {
-      const shape = String((element && element.dataset ? element.dataset.shape : '') || 'rounded');
-      state.settings.coverShape = shape;
-      applyAppearance();
-      scheduleSettingsSave();
-      if (state.view === 'settings') {
-        const top = view.scrollTop;
-        renderCurrentView();
-        view.scrollTop = top;
-      }
+    if (action === 'open-theme-config') {
+      openThemeConfigurator(element);
+      return true;
+    }
+    if (action === 'close-theme-config') {
+      closeThemeConfigurator();
       return true;
     }
     if (action === 'set-ui-theme') {
       const styleId = String((element && element.dataset ? element.dataset.uiTheme : '') || 'liquid-glass');
       const normalized = ['liquid-glass', 'md3e', 'glass-md3e'].includes(styleId) ? styleId : 'liquid-glass';
-      const coverActive = coverModeValue(state.settings.coverTheme) !== 'off';
-      const currentPreset = String(state.settings.themePreset || 'liquid-glass');
-      const isMatchingPreset =
-        (normalized === 'liquid-glass' && (currentPreset === 'liquid-glass' || currentPreset === 'liquid-glass-light')) ||
-        (normalized === 'md3e' && (currentPreset === 'md3e' || currentPreset === 'md3e-dark')) ||
-        (normalized === 'glass-md3e' && currentPreset === 'glass-md3e');
-      if (!coverActive && !isMatchingPreset && app.applyThemePreset) {
-        const targetPreset = normalized === 'liquid-glass' ? 'liquid-glass' : (normalized === 'md3e' ? 'md3e-dark' : 'glass-md3e');
-        app.applyThemePreset(targetPreset);
-      } else {
-        state.settings.uiTheme = normalized;
-        applyAppearance();
-        if (coverActive && state.hooks.coverPaletteToggle) state.hooks.coverPaletteToggle();
-        scheduleSettingsSave();
-        if (state.view === 'settings') {
-          const top = view.scrollTop;
-          renderCurrentView();
-          view.scrollTop = top;
-        }
+      state.settings.uiTheme = normalized;
+      applyAppearance();
+      scheduleSettingsSave();
+      for (const card of view.querySelectorAll('[data-extra-action="set-ui-theme"]')) {
+        const selected = card.dataset.uiTheme===normalized;
+        card.classList.toggle('is-on',selected);
+        card.setAttribute('aria-pressed',String(selected));
       }
       return true;
     }
@@ -2161,7 +2570,7 @@
       return true;
     }
     if (action === 'onboarding-next') {
-      if (onboardingStepIndex >= 3) { finishOnboarding(); return true; }
+      if (onboardingStepIndex >= steps.length-1) { finishOnboarding(); return true; }
       onboardingStepIndex += 1;
       onboardingRender();
       return true;
@@ -2174,16 +2583,9 @@
     if (action === 'onboarding-theme') {
       const id = String((element && element.dataset ? element.dataset.onboardingTheme : '') || 'liquid-glass');
       const normalized = ['liquid-glass', 'md3e', 'glass-md3e'].includes(id) ? id : 'liquid-glass';
-      const coverActive = coverModeValue(state.settings.coverTheme) !== 'off';
-      if (coverActive) {
-        state.settings.uiTheme = normalized;
-        applyAppearance();
-        if (state.hooks.coverPaletteToggle) state.hooks.coverPaletteToggle();
-        scheduleSettingsSave();
-      } else if (app.applyThemePreset) {
-        const presetId = normalized === 'md3e' ? 'md3e-dark' : normalized;
-        app.applyThemePreset(presetId);
-      }
+      state.settings.uiTheme = normalized;
+      applyAppearance();
+      scheduleSettingsSave();
       onboardingRender();
       return true;
     }
@@ -2207,30 +2609,16 @@
       onboardingRender();
       return true;
     }
-    if (action === 'onboarding-quality') {
-      const q = String((element && element.dataset ? element.dataset.quality : '') || 'hq');
-      state.settings.quality = ['lossless', 'hq', 'nq'].includes(q) ? q : 'hq';
-      scheduleSettingsSave();
-      onboardingRender();
+    if(action === 'setup-choice'){
+      const {key,value}=element.dataset;
+      const option=wizardOptions[key]?.find(([id])=>String(id)===value);
+      if(option){state.settings[key]=option[0];applyAppearance();scheduleSettingsSave();onboardingRender();}
       return true;
     }
-    if (action === 'onboarding-crossfade') {
-      const sec = Math.min(12, Math.max(0, Number(element && element.dataset ? element.dataset.crossfade : 0) || 0));
-      state.settings.crossfade = sec;
-      scheduleSettingsSave();
-      onboardingRender();
-      return true;
-    }
-    if (action === 'onboarding-toggle') {
-      const key = String((element && element.dataset ? element.dataset.key : '') || '');
-      if (['autoCheckUpdates', 'minimizeToTray', 'startupAnimation'].includes(key)) {
-        state.settings[key] = !state.settings[key];
-        applyAppearance();
-        scheduleSettingsSave();
-        onboardingRender();
-      }
-      return true;
-    }
+    if(action==='refresh-profile'){element.disabled=true; Promise.resolve(state.hooks.refreshProfile()).finally(()=>element.disabled=false);return true;}
+    if(action==='select-avatar'){state.hooks.selectAvatar();return true;}
+    if(action==='profile-room'){fadeOutOverlay();switchView('together');refreshTogether();return true;}
+    if(action==='account-dislikes'){fadeOutOverlay();state.libraryTab='dislikes';switchView('library');return true;}
     if (action === 'onboarding-login') {
       finishOnboarding();
       if (app.login) app.login();
@@ -2248,11 +2636,12 @@
     if (action === 'collection-like') {
       const kind = element && element.dataset ? element.dataset.kind : '';
       const id = element && element.dataset ? element.dataset.id : '';
-      const liked = toggleCollectionLike(kind, id);
-      if (element) {
-        element.classList.toggle('is-active', liked);
-        element.innerHTML = icon(liked ? 'heartFill' : 'heart');
-      }
+      toggleCollectionLike(kind, id, element);
+      return true;
+    }
+    if (action === 'catalog-play') {
+      const tracks = state.catalogTracks;
+      if (tracks.length) playTrack(tracks[0], tracks, { force: true, keepOrder: true });
       return true;
     }
     if (action === 'artist-play-top') {
@@ -2327,6 +2716,12 @@
       if (app.enterGuest) app.enterGuest();
       return true;
     }
+    if (['account-library', 'account-likes', 'account-downloads','account-history','account-stats'].includes(action)) {
+      fadeOutOverlay();
+      if(action==='account-library') state.libraryTab='tracks';
+      switchView(action.slice('account-'.length));
+      return true;
+    }
     if (action === 'account-logout') {
       fadeOutOverlay();
       if (app.logout) app.logout();
@@ -2348,6 +2743,7 @@
           toast('Токен принят');
           fadeOutOverlay();
           if (app.loadHome) app.loadHome();
+          app.loadLikes();
           if (state.view === 'settings') renderCurrentView();
         } else {
           toast((result && result.error) || 'Токен не подошёл', true);
@@ -2361,8 +2757,7 @@
       return true;
     }
     if (action === 'theme-save') {
-      const name = window.prompt('Название пресета темы', 'Моя тема');
-      if (name && app.saveThemePreset) app.saveThemePreset(name);
+      state.hooks.askName('Название пресета темы', 'Моя тема', app.saveThemePreset);
       return true;
     }
     if (action === 'theme-delete') {
@@ -2381,7 +2776,7 @@
         button.classList.toggle('is-active', button.dataset.category === category);
       });
       const target = document.getElementById('settings-' + category);
-      if (target && target.scrollIntoView) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (target) target.scrollIntoView({ behavior: document.body.classList.contains('no-animations') ? 'instant' : 'smooth', block: 'start' });
       return true;
     }
     if (action === 'settings-category') {
@@ -2428,16 +2823,17 @@
       return true;
     }
     if (action === 'refresh-wave-extra') { app.loadHome(); return true; }
-    if (action === 'library-tab') { state.libraryTab = element.dataset.tab; renderCurrentView(); return true; }
+    if (action === 'library-tab') { state.hooks.clearFilter(); state.libraryTab = element.dataset.tab; renderCurrentView(); return true; }
     if (action === 'library-menu') { state.libraryMenuOpen = !state.libraryMenuOpen; renderCurrentView(); return true; }
     if (action === 'library-menu-section') {
+      state.hooks.clearFilter();
       state.libraryTab = element.dataset.tab;
       state.libraryMenuOpen = false;
       renderCurrentView();
       return true;
     }
     if (action === 'library-menu-playlist') { openPlaylist(element.dataset.kind); return true; }
-    if (action === 'refresh-library') { state.libraryLoaded = false; ensureLibrary().then(renderCurrentView); return true; }
+    if (action === 'refresh-library') { switchView('library'); return true; }
     if (action === 'open-album') { openAlbum(element.dataset.id); return true; }
     if (action === 'queue-similar') {
       const track = state.current;
@@ -2460,38 +2856,26 @@
     if (action === 'open-artist') { openArtist(element.dataset.id); return true; }
     if (action === 'open-playlist') { openPlaylist(element.dataset.kind); return true; }
     if (action === 'open-remote-playlist') {
-      const result = api.getPlaylist(element.dataset.uid + ':' + element.dataset.kind);
-      result.then((data) => {
-        if (!data || !data.ok) { toast((data && data.error) || 'Плейлист недоступен', true); return; }
-        state.catalogItem = data.value.playlist;
-        setCatalog(data.value.tracks, 'playlist');
-        state.view = 'playlist';
-        app.setActiveNav('');
-        renderCurrentView();
-      });
+      openPlaylist(element.dataset.uid + ':' + element.dataset.kind);
       return true;
     }
-    if (action === 'back-home') { switchView('home'); return true; }
+    if (action === 'back-home') { const back = $('#go-back'); if (back && !back.disabled) back.click(); else switchView('home'); return true; }
     if (action === 'playlist-play') {
-      api.getPlaylist(element.dataset.kind).then((data) => {
+      playlistData(element.dataset.kind).then((data) => {
         if (data && data.ok && data.value.tracks.length) playTrack(data.value.tracks[0], data.value.tracks);
       });
       return true;
     }
-    if (action === 'playlist-create') {
-      const title = prompt('Название плейлиста', 'Новый плейлист');
-      if (!title) return true;
-      api.createPlaylist({ title, visibility: 'private' }).then((result) => {
-        if (result && result.ok) { state.libraryLoaded = false; ensureLibrary().then(renderCurrentView); toast('Плейлист создан'); }
-        else toast((result && result.error) || 'Не удалось создать плейлист', true);
-      });
-      return true;
-    }
-    if (action === 'playlist-rename') {
-      const title = prompt('Новое название');
-      if (title) api.updatePlaylist({ kind: element.dataset.kind, title }).then((result) => {
-        if (result && result.ok) { state.libraryLoaded = false; ensureLibrary().then(renderCurrentView); }
-        else toast((result && result.error) || 'Ошибка', true);
+    if (action === 'import-playlist-file') { state.hooks.importPlaylist(); return true; }
+    if (action === 'playlist-create' || action === 'playlist-rename') {
+      const create = action === 'playlist-create';
+      state.hooks.askName(create ? 'Создать плейлист' : 'Новое название', create ? 'Новый плейлист' : '', async title => {
+        const response = create ? await api.createPlaylist({title,visibility:'private'}) : await api.updatePlaylist({kind:element.dataset.kind,title});
+        if (!response?.ok) return toast(response?.error || 'Не удалось сохранить плейлист',true);
+        state.libraryLoaded = false;
+        await ensureLibrary();
+        if (state.view === 'library') renderCurrentView();
+        toast('Плейлист сохранён');
       });
       return true;
     }
@@ -2515,11 +2899,12 @@
       const hidden = new Set(state.settings.hiddenPlaylists || []);
       hidden.add(element.dataset.kind);
       state.settings.hiddenPlaylists = Array.from(hidden);
+      state.hooks.refreshShortcuts();
       scheduleSettingsSave();
       renderCurrentView();
       return true;
     }
-    if (action === 'playlist-show-hidden') { state.settings.hiddenPlaylists = []; scheduleSettingsSave(); renderCurrentView(); return true; }
+    if (action === 'playlist-show-hidden') { state.settings.hiddenPlaylists = []; state.hooks.refreshShortcuts(); scheduleSettingsSave(); renderCurrentView(); return true; }
     if (action === 'playlist-export') {
       api.exportLibrary({ kind: 'playlist', kindId: element.dataset.kind || state.catalogItem && state.catalogItem.kind, format: 'txt' }).then((result) => {
         if (result && result.ok) toast('Экспортировано: ' + result.path);
@@ -2544,6 +2929,7 @@
     if (action === 'playlist-add-current') {
       if (!state.current || !state.catalogItem || !state.catalogItem.kind) return true;
       api.playlistTracks({ kind: state.catalogItem.kind, trackIds: [state.current.id], action: 'add' }).then((result) => {
+        if (result?.ok) checkAccount().playlistCache.clear();
         toast(result && result.ok ? 'Трек добавлен' : ((result && result.error) || 'Ошибка'), !(result && result.ok));
       });
       return true;
@@ -2559,13 +2945,37 @@
       });
       return true;
     }
+    if (action.startsWith('offset-')) {
+      state.lyricOffset = action === 'offset-reset' ? 0 : Math.round(((state.lyricOffset || 0) + (action === 'offset-plus' ? .1 : -.1))*10)/10;
+      $('#offset-value').textContent = state.lyricOffset.toFixed(1)+' с';
+      syncLyrics(audio.currentTime*1000);
+      return true;
+    }
+    if (action === 'load-lrc') {
+      const track = state.current;
+      if (!track) { toast('Сначала выберите трек'); return true; }
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = '.lrc,.txt';
+      input.onchange = async () => {
+        const file = input.files[0];
+        if (!file || file.size > 1048576) return toast('Выберите файл до 1 МБ');
+        const lines = state.hooks.readLrc(await file.text());
+        if (track !== state.current) return;
+        if (!lines.length) return toast('В файле нет строк с таймкодами');
+        ++lyricsRequest;
+        Object.assign(state,{lyrics:{source:'LRC',lines},lyricsPending:null,lyricsTrack:track.id,lyricsLoading:false,lyricsError:''});
+        if (state.fullscreenOpen) renderLyricsOverlay();
+      };
+      input.click();
+      return true;
+    }
     if (action === 'lyrics-reload') { loadLyrics(true); return true; }
     if (action === 'lyrics-source') {
       state.settings.lyricsSource = element.dataset.source;
       state.lyrics = null;
       state.lyricsTrack = null;
       scheduleSettingsSave();
-      renderCurrentView();
       loadLyrics(true);
       return true;
     }
@@ -2595,11 +3005,39 @@
       toast('Кэш будет обновлён при следующем запросе');
       return true;
     }
-    if (action === 'open-lyrics') { switchView('lyrics'); loadLyrics(); return true; }
     if (action === 'open-url') { api.openExternal(element.dataset.url); return true; }
     if (action === 'close-overlay') { overlay.innerHTML = ''; return true; }
-    if (action === 'open-stats') { state.view = 'stats'; app.setActiveNav(''); renderCurrentView(); return true; }
-    if (action === 'stats-reset') { localStorage.removeItem('volna:stats'); renderCurrentView(); return true; }
+    if (action === 'stats-home') { switchView('home'); return true; }
+    if (action === 'open-stats') { switchView('stats'); return true; }
+    if (action === 'stats-period') {
+      statsView.period = Number(element.dataset.period);
+      statsView.page = 0;
+      for (const button of view.querySelectorAll('.listen-tabs [data-period]')) {
+        button.setAttribute('aria-pressed',String(Number(button.dataset.period)===statsView.period));
+      }
+      refreshStats(false);
+      return true;
+    }
+    if (action === 'stats-page') {
+      statsView.page += Number(element.dataset.step);
+      refreshStats();
+      return true;
+    }
+    if (action === 'stats-rank') {
+      statsView.rank = element.dataset.rank;
+      refreshStats(false);
+      return true;
+    }
+    if (action === 'stats-reset') {
+      if (confirm('Сбросить статистику прослушиваний на этом устройстве за всё время? История и любимые треки сохранятся.')) {
+        try {
+          app.resetStats();
+          toast('Статистика сброшена');
+        } catch { toast('Не удалось сбросить статистику',true); }
+      }
+      return true;
+    }
+
     if (action === 'player-layout-reset') {
       state.settings.playerLayout = { cover: true, title: true, artist: true, progress: true, shuffle: true, repeat: true, eq: true, volume: true, like: true, dislike: true };
       scheduleSettingsSave();
@@ -2608,11 +3046,10 @@
       return true;
     }
     if (action === 'apply-censor') {
-      state.settings.censorWords = String(state.settings.censorWords || '').split(',').map((word) => word.trim()).filter(Boolean);
-      const pairs = String(state.settings.censorReplacements || '').split(',').map((item) => item.split('=')).filter((pair) => pair.length === 2);
-      const map = {};
-      pairs.forEach(([key, value]) => { map[key.trim()] = value.trim(); });
-      state.settings.censorReplacements = map;
+      for (const key of ['censorWords','censorReplacements']) {
+        const input = view.querySelector('[data-setting="'+key+'"]');
+        input?.dispatchEvent(new Event('change', {bubbles:true}));
+      }
       scheduleSettingsSave();
       renderCurrentView();
       toast('Замены применены');
@@ -2656,12 +3093,7 @@
   function ensureFsWave() {
     const host = $('#fs-wave');
     if (!host || host.childElementCount) return;
-    let html = '';
-    for (let index = 0; index < 44; index += 1) {
-      const height = 18 + Math.round(Math.abs(Math.sin(index * 1.7)) * 72);
-      html += '<i style="--h:' + height + ';--d:' + (index % 12) + '"></i>';
-    }
-    host.innerHTML = html;
+    host.replaceChildren(...Array.from({ length: 96 }, () => document.createElement('i')));
   }
 
   function updateFullscreenProgress() {
@@ -2670,8 +3102,9 @@
     const total = $('#fs-time-total');
     const duration = Number(audio.duration) || 0;
     const seeking = Boolean(bar && state.seekingProgress && state.seekingInput === bar);
-    if (current && !seeking) current.textContent = formatTime(audio.currentTime * 1000);
-    if (total) total.textContent = formatTime(duration * 1000);
+    const elapsed=formatTime(audio.currentTime*1000),end=formatTime(duration*1000);
+    if(current && !seeking && current.textContent!==elapsed)current.textContent=elapsed;
+    if(total && total.textContent!==end)total.textContent=end;
     if (bar && duration && !seeking) {
       bar.value = String(Math.round((audio.currentTime / duration) * 1000));
       updateRangeFill(bar);
@@ -2679,17 +3112,22 @@
   }
 
   function renderFullscreen() {
+    state.hooks.syncVinyl?.();
     const host = $('#fullscreen-player');
     if (!host || !state.fullscreenOpen) return;
     const track = state.current;
     const cover = $('#fs-cover');
-    if (cover) cover.style.cssText = track ? coverStyle(track.cover) : '';
+    if (cover) {
+      const url = track && cover.dataset.missingId===String(track.id) ? 'assets/logo.png' : track?.cover;
+      cover.style.backgroundImage = url ? 'url(' + JSON.stringify(url) + ')' : '';
+    }
     const backdrop = $('#fs-backdrop');
     if (backdrop) backdrop.style.backgroundImage = track && track.cover ? 'url("' + track.cover + '")' : 'none';
     ensureFsWave();
     const title = $('#fs-title');
     const artist = $('#fs-artist');
     if (title) title.textContent = track ? track.title : 'Ничего не играет';
+    paintCsr(title,track);
     if (artist) artist.textContent = track ? (track.artist || 'Неизвестный исполнитель') : 'Включите трек';
     const play = $('#fs-play');
     if (play) play.innerHTML = icon(audio.paused ? 'play' : 'pause');
@@ -2718,8 +3156,12 @@
     updateFullscreenProgress();
   }
 
+  let renderedLyrics;
   function renderLyricsOverlay() {
     const host = $('#fs-lyrics-lines');
+    const tools = $('#fs-lyrics-tools');
+    if (tools && !state.fullscreenLyrics) tools.open = false;
+    if (state.fullscreenLyrics) renderLyricsTools();
     if (!host) return;
     const lines = lyricsLines();
     const source = $('#fs-lyrics-source');
@@ -2728,10 +3170,18 @@
         ? 'Ищу текст…'
         : (state.lyrics && state.lyrics.source ? state.lyrics.source : (state.settings.lyricsSource || 'auto'));
     }
+    // Preserve the actual nodes and scroll position across playback updates.
+    const content = lines.length ? lines : state.lyricsError || '';
+    if (renderedLyrics?.host === host && renderedLyrics.content === content) {
+      syncLyrics(audio.currentTime * 1000);
+      return;
+    }
+    renderedLyrics = {host, content};
+    delete host.dataset.activeLine;
     host.innerHTML = lines.length
       ? lines.map((line, index) =>
         '<button type="button" class="fs-lyric-line" data-index="' + index + '" style="--i:' + Math.min(index, 18) + '"' +
-        (line.time != null ? ' data-time="' + line.time + '"' : '') + '>' + escapeHtml(line.text) + '</button>').join('')
+        (line.time != null ? ' data-time="' + line.time + '"' : '') + '>' + lyricMarkup(line) + '</button>').join('')
       : '<p class="fs-lyrics-empty">' + escapeHtml(state.lyricsError || 'Текст появится для текущей песни') + '</p>';
     delete host.dataset.scrolledActiveIndex;
     armLyricsAutoScroll(host);
@@ -2743,19 +3193,20 @@
     if (!host) return;
     const should = force === undefined ? !state.fullscreenOpen : Boolean(force);
     state.fullscreenOpen = should;
+    if (!should) $('#fs-lyrics-tools').open = false;
     if (should) state.fullscreenLyrics = showLyrics === undefined ? false : Boolean(showLyrics);
     else state.fullscreenLyrics = false;
     host.classList.toggle('is-open', should);
     host.classList.toggle('show-lyrics', should && state.fullscreenLyrics);
     host.setAttribute('aria-hidden', should ? 'false' : 'true');
     document.body.classList.toggle('fullscreen-player-open', should);
-    const visualizer = $('#visualizer');
-    if (visualizer) visualizer.classList.toggle('visualizer-hidden', should);
+    if (!should) state.hooks.syncVinyl?.();
+
     if (should) {
-      stopWaveBars();
       renderFullscreen();
+      startWaveBars();
       renderLyricsOverlay();
-      if (state.fullscreenLyrics && !state.lyrics && state.current && !state.current.localPath) loadLyrics(true);
+      if (state.fullscreenLyrics && !state.lyrics && state.current && !state.current.localPath) loadLyrics();
     } else {
       startWaveBars();
     }
@@ -2784,7 +3235,7 @@
     renderFullscreen();
     renderLyricsOverlay();
     animateFullscreenSwitch();
-    if (state.fullscreenLyrics && !state.lyrics && state.current && !state.current.localPath) loadLyrics(true);
+    if (state.fullscreenLyrics && !state.lyrics && state.current && !state.current.localPath) loadLyrics();
   }
 
   function bindFullscreenEvents() {
@@ -2813,6 +3264,18 @@
     if (fsDislike) fsDislike.addEventListener('click', () => { if (state.current) toggleDislike(state.current); renderFullscreen(); });
     const fsText = $('#fs-text');
     if (fsText) fsText.addEventListener('click', toggleFullscreenLyrics);
+    const tools = $('#fs-lyrics-tools');
+    tools.addEventListener('click', event => {
+      const button = event.target.closest('[data-extra-action]');
+      if (!button) return;
+      const action = button.dataset.extraAction;
+      if (action === 'genius-open-artist') closeFullscreen();
+      handleAction(action, button);
+      if (['genius-open-song','load-lrc','lyrics-reload'].includes(action)) tools.open = false;
+    });
+    document.addEventListener('pointerdown', event => {
+      if (tools.open && !tools.contains(event.target)) tools.open = false;
+    });
     const fsShuffle = $('#fs-shuffle');
     if (fsShuffle) fsShuffle.addEventListener('click', () => {
       if (app.toggleShuffleMode) app.toggleShuffleMode();
@@ -2824,17 +3287,26 @@
       renderFullscreen();
     });
     const closeFs = $('#fs-close');
-    if (closeFs) closeFs.addEventListener('click', closeFullscreen);
+    if(closeFs){
+      const toolbar=document.createElement('div');
+      toolbar.className='fs-toolbar';
+      closeFs.before(toolbar);
+      toolbar.append(closeFs);
+      closeFs.addEventListener('click',closeFullscreen);
+    }
     if (host) host.addEventListener('click', (event) => {
       if (event.target === host) closeFullscreen();
     });
     const lyricsHost = $('#fs-lyrics-lines');
     if (lyricsHost) lyricsHost.addEventListener('click', (event) => {
       const button = event.target.closest('.fs-lyric-line[data-time]');
-      if (button) audio.currentTime = Number(button.dataset.time);
+      if (button) audio.currentTime = Math.max(0,Number(button.dataset.time) - (state.lyricOffset || 0));
     });
     document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && state.fullscreenOpen) closeFullscreen();
+      if (event.key === 'Escape' && state.fullscreenOpen) {
+        if (tools.open) tools.open = false;
+        else closeFullscreen();
+      }
     });
   }
 
@@ -2844,108 +3316,184 @@
 
   let onboardingStepIndex = 0;
 
-  function onboardingRender() {
-    if (!overlay) return;
-    const s = state.settings;
-    const currentStyle = ['liquid-glass', 'md3e', 'glass-md3e'].includes(s.uiTheme) ? s.uiTheme : 'liquid-glass';
-    const currentPreset = String(s.themePreset || 'mono');
-    const isLightTone = ['mono-light', 'liquid-glass-light', 'md3e', 'cream'].includes(currentPreset);
-    const coverMode = coverModeValue(s.coverTheme);
-    const quality = s.quality || 'hq';
-    const crossfade = Number(s.crossfade) || 0;
-
-    let stepHtml = '';
-    if (onboardingStepIndex === 0) {
-      stepHtml = '<div class="onboarding-step onboarding-welcome">' +
-        '<div class="onboarding-logo"><img src="assets/logo.png" alt="meoWWave"></div>' +
-        '<h3 class="onboarding-title">Добро пожаловать в meoWWave</h3>' +
-        '<p class="onboarding-text">Давайте за минуту настроим внешний вид, звук и обновления под тебя. Всё это можно поменять позже в «Настройках».</p>' +
-        '</div>';
-    } else if (onboardingStepIndex === 1) {
-      const styleCards = [
-        ['liquid-glass', 'Apple Liquid Glass', 'Стеклянные поверхности, блики и SF-типографика'],
-        ['md3e', 'MD3E (Material 3)', 'Тональные контейнеры и Expressive-формы'],
-        ['glass-md3e', 'Glass + MD3E', 'Гибрид стекла Liquid Glass и форм Material 3'],
-      ].map(([id, title, sub]) =>
-        '<button type="button" class="theme-choice' + (currentStyle === id ? ' is-on' : '') +
-        '" data-extra-action="onboarding-theme" data-onboarding-theme="' + id + '">' +
-        '<span class="theme-choice-name">' + title + '</span>' +
-        '<span class="theme-choice-sub">' + sub + '</span></button>').join('');
-      const tonePills = '<div class="onboarding-row"><span class="onboarding-label">Палитра</span><div class="onboarding-pills">' +
-        '<button type="button" class="onboarding-pill' + (!isLightTone && coverMode === 'off' ? ' is-on' : '') + '" data-extra-action="onboarding-tone" data-tone="dark">Тёмная</button>' +
-        '<button type="button" class="onboarding-pill' + (isLightTone && coverMode === 'off' ? ' is-on' : '') + '" data-extra-action="onboarding-tone" data-tone="light">Светлая</button>' +
-        '</div></div>';
-      const coverPills = '<div class="onboarding-row"><span class="onboarding-label">Тема по обложке</span><div class="onboarding-pills">' +
-        [['off', 'Выкл'], ['dark', 'Тёмная'], ['light', 'Светлая']].map(([m, lbl]) =>
-          '<button type="button" class="onboarding-pill' + (coverMode === m ? ' is-on' : '') + '" data-extra-action="onboarding-cover" data-cover-mode="' + m + '">' + lbl + '</button>').join('') +
-        '</div></div>';
-      stepHtml = '<div class="onboarding-step">' +
-        '<h3 class="onboarding-title">Стиль интерфейса</h3>' +
-        '<p class="onboarding-text">Изменения видны сразу на фоне — выбери то, что ближе.</p>' +
-        '<div class="onboarding-choices">' + styleCards + '</div>' +
-        tonePills + coverPills + '</div>';
-    } else if (onboardingStepIndex === 2) {
-      const qPills = [['lossless', 'Максимальное'], ['hq', 'Высокое'], ['nq', 'Обычное']].map(([val, lbl]) =>
-        '<button type="button" class="onboarding-pill' + (quality === val ? ' is-on' : '') + '" data-extra-action="onboarding-quality" data-quality="' + val + '">' + lbl + '</button>').join('');
-      const cfPills = [[0, 'Выкл'], [3, '3 с'], [6, '6 с']].map(([val, lbl]) =>
-        '<button type="button" class="onboarding-pill' + (crossfade === val ? ' is-on' : '') + '" data-extra-action="onboarding-crossfade" data-crossfade="' + val + '">' + lbl + '</button>').join('');
-      const toggleItem = (key, title, hint) =>
-        '<button type="button" class="onboarding-toggle' + (s[key] !== false && Boolean(s[key]) ? ' is-on' : '') + '" data-extra-action="onboarding-toggle" data-key="' + key + '">' +
-        '<span><strong>' + title + '</strong><small>' + hint + '</small></span>' +
-        '<span class="onboarding-check">' + (s[key] !== false && Boolean(s[key]) ? 'Вкл' : 'Выкл') + '</span></button>';
-      stepHtml = '<div class="onboarding-step">' +
-        '<h3 class="onboarding-title">Звук и поведение</h3>' +
-        '<div class="onboarding-row"><span class="onboarding-label">Качество звука</span><div class="onboarding-pills">' + qPills + '</div></div>' +
-        '<div class="onboarding-row"><span class="onboarding-label">Кроссфейд</span><div class="onboarding-pills">' + cfPills + '</div></div>' +
-        '<div class="onboarding-toggles">' +
-        toggleItem('autoCheckUpdates', 'Автопроверка обновлений', 'Показывать окно при выходе новой версии') +
-        toggleItem('minimizeToTray', 'Сворачивать в трей', 'Закрытие окна оставляет музыку в фоне') +
-        toggleItem('startupAnimation', 'Анимация запуска', 'Быстрый полёт кота по дуге при старте') +
-        '</div></div>';
-    } else {
-      const authBlock = state.authed
-        ? '<p class="onboarding-text">Аккаунт Яндекса уже подключён — полные треки и «Моя волна» готовы.</p>'
-        : '<p class="onboarding-text">Войди в аккаунт Яндекса для полных треков и библиотеки, либо начни в гостевом режиме (поиск и превью).</p>' +
-          '<div class="onboarding-auth-row">' +
-          '<button type="button" class="small-button" data-extra-action="onboarding-login">Войти по коду</button>' +
-          '<button type="button" class="small-button" data-extra-action="onboarding-guest">Слушать как гость</button>' +
-          '</div>';
-      stepHtml = '<div class="onboarding-step">' +
-        '<h3 class="onboarding-title">Всё готово!</h3>' +
-        authBlock +
-        '<p class="onboarding-text">При желании этот мастер всегда можно открыть снова в «Настройки → О приложении».</p>' +
-        '</div>';
-    }
-
-    const dots = [0, 1, 2, 3].map((i) => '<span class="onboarding-dot' + (i === onboardingStepIndex ? ' is-on' : '') + '"></span>').join('');
-    const leftBtn = onboardingStepIndex === 0
-      ? '<button type="button" class="small-button" data-extra-action="onboarding-skip">Пропустить</button>'
-      : '<button type="button" class="small-button" data-extra-action="onboarding-prev">Назад</button>';
-    const nextAction = onboardingStepIndex >= 3 ? 'onboarding-finish' : 'onboarding-next';
-    const nextText = onboardingStepIndex === 0 ? 'Начать настройку' : (onboardingStepIndex >= 3 ? 'Готово' : 'Далее');
-
-    overlay.innerHTML =
-      '<div class="modal-backdrop onboarding-backdrop" data-extra-action="onboarding-close">' +
-      '<div class="onboarding-window" role="dialog" aria-modal="true" aria-label="Первоначальная настройка">' +
-      '<div class="onboarding-head"><div class="onboarding-kicker">meoWWave · первый запуск</div>' +
-      '<div class="onboarding-dots">' + dots + '</div>' +
-      '<button type="button" class="mini-button" data-extra-action="onboarding-close" aria-label="Закрыть">' + icon('close') + '</button></div>' +
-      stepHtml +
-      '<div class="onboarding-actions">' + leftBtn +
-      '<button type="button" class="small-button onboarding-primary" data-extra-action="' + nextAction + '">' + nextText + '</button>' +
-      '</div></div></div>';
+  const steps=['Знакомство','Оформление','Плеер','Звук','Запуск','Вход'];
+  function worldBar(label,close) {
+    return `<header class="world-bar"><img src="assets/logo.png" alt=""><b>meoWWave</b><span>${label}</span>
+      <button type="button" data-extra-action="${close}" title="Закрыть (Esc)" aria-label="Закрыть">${icon('close')}</button></header>`;
   }
+  function focusWorld(previous) {
+    const world=overlay.querySelector('.world');
+    const buttons=[...world.querySelectorAll('button')];
+    const matching=previous && buttons.find(b=>JSON.stringify({...b.dataset})===previous);
+    (matching || world.querySelector('[data-extra-action="onboarding-next"],[data-extra-action="onboarding-login"],[data-extra-action="onboarding-finish"]') || world.querySelector('.edit-local-profile,.profile-stats-link') || world.querySelector('.world-bar>button')).focus({preventScroll:true});
+  }
+  overlay.addEventListener('keydown',e=>{
+    const world=e.target.closest('.world');
+    if (!world || document.querySelector('dialog[open]')) return;
+    if (e.key==='Escape') {
+      e.preventDefault();e.stopPropagation();
+      world.querySelector('.world-bar>button').click();
+    }
+    if(e.key==='Tab'){
+      const items=[...world.querySelectorAll('button:not(:disabled),input,summary')].filter(n=>n.getClientRects().length);
+      if(e.shiftKey && e.target===items[0]){e.preventDefault();items.at(-1)?.focus();}
+      if(!e.shiftKey && e.target===items.at(-1)){e.preventDefault();items[0]?.focus();}
+    }
+  });
+  const wizardOptions={
+    coverShape:app.coverShapeGroups.flatMap(g=>g.shapes),
+    coverMotion:[['playing','При воспроизведении'],['hover','При наведении'],['off','Без вращения']],
+    listDensity:[['comfortable','Свободно'],['compact','Компактно']],
+    fullscreenStyle:[['cover','Обложка'],['vinyl','Винил'],['dj','DJ-винил'],['cassette','Кассета'],['reel','Катушки'],['cd','CD']],
+    quality:[['nq','Обычное'],['hq','Высокое'],['lossless','Максимальное']],
+    crossfade:[[0,'Без перехода'],[3,'3 с'],[6,'6 с'],[9,'9 с'],[12,'12 с']],
+    visualizerMode:[['bars','Спектр'],['wave','Волна']]
+  };
+  let demoScene, demoAudio;
+  function releaseDemo(){
+    demoScene?.destroy();
+    demoScene=null;
+    demoAudio?.close().catch(()=>{});
+    demoAudio=null;
+  }
+  function previewSetup(){
+    const node=overlay.querySelector('.setup-preview');
+    releaseDemo();
+    if(!node)return;
+    const s=state.settings,n=onboardingStepIndex;
+    const cover='<div class="sample-art cover-shape-demo"><img src="assets/logo.png" alt=""></div>';
+    const track=(title,artist,time)=>`<div class="sample-row">${s.showCovers?cover:''}<span><b>${title}</b><small>${artist}</small></span><small>${time}</small></div>`;
+    if(n===1){
+      node.dataset.tone=coverModeValue(s.coverTheme);
+      node.classList.toggle('tight',s.listDensity==='compact');
+      node.innerHTML=track('Полночь','Моя волна','3:42')+track('Тёплый свет','Любимое','2:57');
+    }
+    if(n===2){
+      const mode=s.fullscreenStyle||'cover';
+      const label=wizardOptions.fullscreenStyle.find(([id])=>id===mode)?.[1]||'Обложка';
+      const waves=s.showWave?`<div class="sample-wave">${Array.from({length:27},(_,i)=>`<i style="height:${Math.round(15+80*Math.abs(Math.sin(i*(s.visualizerMode==='wave'?.2:1.75))))}%;animation-delay:-${i*61}ms"></i>`).join('')}</div>`:'';
+      node.innerHTML=`<div class="sample-player" data-spin="${escapeAttr(s.coverMotion)}">${cover}<div><b>${label}</b><small>${wizardOptions.coverShape.find(([id])=>id===s.coverShape)?.[1]||'Обложка'}</small>${waves}</div></div>`;
+      if(mode!=='cover'){
+        const stage=document.createElement('div');stage.className='demo-stage';node.prepend(stage);
+        const fallback=()=>{if(stage.isConnected)stage.textContent='Для 3D нужен WebGL';};
+        import('./assets/vinyl/scene.mjs').then(mod=>{
+          if(!stage.isConnected)return;
+          demoScene=mod.createPlayer(stage,{state:{settings:s,current:{id:'example',duration:180000}},audio:app.audio,audioEls:[],api:app.api},fallback,mode);
+          demoScene.sync(true);
+        }).catch(fallback);
+      }
+    }
+    if(n===3){
+      const seconds=Number(s.crossfade)||0;
+      const text={lossless:'Без потерь · больше трафика',hq:'Высокое · баланс качества и трафика',nq:'Обычное · экономия трафика'};
+      node.innerHTML=`<b>${text[s.quality]||'Качество звука'}</b><div class="sample-fade" style="--overlap:${Math.min(36,seconds*3)}%"><span>Трек 1</span><span>Трек 2</span></div>
+        <small>${seconds?'Второй трек начнётся за '+seconds+' с до конца первого.':'Следующий трек начнётся после первого.'}</small>
+        <button type="button" class="small-button" data-tone-demo>Послушать переход</button>`;
+      const play=node.querySelector('[data-tone-demo]');
+      play.onclick=()=>{
+        if(demoAudio){previewSetup();return;}
+        const ctx=demoAudio=new AudioContext(),start=ctx.currentTime+.05;
+        const overlap=seconds/4,span=1.3+overlap;
+        play.textContent='Остановить пример'+(seconds?' · ускорено в 4 раза':'');
+        for(const second of [false,true]){
+          const osc=ctx.createOscillator(),gain=ctx.createGain(),t=start+(second?1.3:0);
+          osc.frequency.value=second?329.63:261.63;
+          gain.gain.setValueAtTime(0,t);
+          gain.gain.linearRampToValueAtTime(.055,t+(second&&overlap?overlap:.09));
+          gain.gain.setValueAtTime(.055,t+span-(!second&&overlap?overlap:.12));
+          gain.gain.linearRampToValueAtTime(0,t+span);
+          osc.connect(gain);gain.connect(ctx.destination);
+          if(second)osc.onended=()=>{if(ctx===demoAudio)previewSetup()};
+          osc.start(t);osc.stop(t+span);
+        }
+      };
+    }
+    if(n===4){
+      const labels=['Заставка','Продолжить трек','Закрыть окно'];
+      const notes=[s.startupAnimation?'Прыжок котика':'Без заставки',s.autostart?'С последней позиции':'Оставить на паузе',s.minimizeToTray?'Свернуть в трей':'Завершить работу'];
+      node.innerHTML=labels.map((v,i)=>`<div class="sample-row"><small>${v}</small><b>${notes[i]}</b></div>`).join('')+`<small>${s.lowSpecMode?'Экономный режим · эффекты отключены':s.animations?'Плавные переходы':'Мгновенные переходы'} · ${s.autoCheckUpdates?'Автопроверка обновлений':'Ручные обновления'}</small>`;
+    }
+  }
+  overlay.addEventListener('change',e=>{
+    if(e.target.matches('.wizard [data-setting]'))previewSetup();
+  });
+  new MutationObserver(()=>{if(!overlay.querySelector('.setup-preview'))releaseDemo()}).observe(overlay,{childList:true});
+
+
+  function onboardingRender() {
+    const s=state.settings, n=onboardingStepIndex;
+    const previous=overlay.querySelector('.wizard button:focus');
+    const focus=previous && JSON.stringify({...previous.dataset});
+    const old=overlay.querySelector('.wizard');
+    const same=Number(old?.dataset.step)===n;
+    const scroll=same?old.querySelector('.world-scroll').scrollTop:0;
+    const choice=(title,rows,current,attrs)=>`<div class="setup-group"><strong>${title}</strong><div class="setup-options">${rows.map(([id,text])=>`<button type="button" ${attrs(id)} aria-pressed="${id===current}">${text}</button>`).join('')}</div></div>`;
+    const options=(key,title)=>choice(title,wizardOptions[key],s[key]??wizardOptions[key][0][0],id=>`data-extra-action="setup-choice" data-key="${key}" data-value="${id}"`);
+    const toggle=(key,text)=>`<label class="profile-field"><span>${text}</span><input type="checkbox" class="switch" aria-label="${text}" data-setting="${key}" ${s[key]?'checked':''}></label>`;
+    const cover=coverModeValue(s.coverTheme);
+    let title,content;
+    if(n===0){
+      title='Добро пожаловать в meoWWave';
+      content=`<p>Выбери оформление, настрой плеер и звук, затем войди в Яндекс Музыку или продолжи как гость. Любой параметр можно изменить позже.</p>
+        <div class="welcome-art"><img src="assets/logo.png" alt=""><div><strong>Твоя музыка</strong><small>Любимые треки, плейлисты и Моя волна</small></div></div>`;
+    }else if(n===1){
+      title='Как будет выглядеть приложение?';
+      content=choice('Стиль интерфейса',[['liquid-glass','Liquid Glass'],['md3e','Material 3'],['glass-md3e','Glass + MD3E']],s.uiTheme,id=>`data-extra-action="onboarding-theme" data-onboarding-theme="${id}"`)
+        +choice('Палитра',[['dark','Тёмная'],['light','Светлая']],['mono-light','liquid-glass-light','md3e','cream'].includes(s.themePreset)?'light':'dark',id=>`data-extra-action="onboarding-tone" data-tone="${id}"`)
+        +choice('Цвета по обложке трека',[['off','Выключены'],['dark','Тёмные'],['light','Светлые']],cover,id=>`data-extra-action="onboarding-cover" data-cover-mode="${id}"`)
+        + options('listDensity','Плотность списков')+toggle('showCovers','Обложки в списках');
+    }else if(n===2){
+      title='Выбери вид плеера';
+      content=options('fullscreenStyle','Полноэкранный режим')+options('coverShape','Форма обложки')
+        +options('coverMotion','Вращение обложки')+toggle('showWave','Визуализатор в плеере')+options('visualizerMode','Вид визуализатора');
+    }else if(n===3){
+      title='Настрой звучание';
+      content=options('quality','Качество воспроизведения и загрузок')+options('crossfade','Плавный переход между треками')
+        +toggle('uiSounds','Звуки интерфейса')+toggle('startupSound','Звук при запуске')
+        +toggle('preferLocalFiles','Предпочитать локальные файлы');
+    }else if(n===4){
+      title='Запуск и работа в фоне';
+      content=toggle('startupAnimation','Заставка с котиком')+toggle('animations','Плавные анимации')
+        +toggle('autostart','Возобновлять музыку при запуске')+toggle('minimizeToTray','Сворачивать в трей при закрытии')
+        +toggle('lowSpecMode','Уменьшить нагрузку на компьютер')+toggle('autoCheckUpdates','Проверять обновления при запуске');
+    }else{
+      title=state.authed?'Всё готово':'Подключи музыку';
+      content=state.authed?`<p>Яндекс Музыка · Твой профиль — ${escapeHtml(state.user?.name||'Слушатель')}.</p>`:
+        `<p>Войди по коду, чтобы открыть свою коллекцию и Мою волну. В гостевом режиме доступны поиск и короткие фрагменты песен.</p>
+        <div class="setup-options">${smallButton('onboarding-login','Войти через Яндекс')}${state.guest?'':smallButton('onboarding-guest','Слушать как гость')}</div>`;
+    }
+    const last=n===steps.length-1;
+    overlay.innerHTML=`<div class="modal-backdrop world-backdrop"><section class="modal world wizard" role="dialog" aria-modal="true" aria-label="Настройка meoWWave" data-step="${n}">
+      ${worldBar('Первоначальная настройка','onboarding-close')}
+      <div class="world-scroll"><div class="setup-layout">
+      <aside><ol aria-label="Этапы настройки">${steps.map((label,i)=>`<li ${i===n?'aria-current="step"':''} class="${i<n?'passed':''}"><b>${i<n?'✓':i+1}</b><span>${label}</span></li>`).join('')}</ol>${n>0 && n<5?'<div class="setup-preview" aria-label="Пример"></div>':''}</aside>
+      <div class="setup-content">
+        <small>Шаг ${n+1} из ${steps.length}</small><h1>${title}</h1>
+        ${content}
+        <footer>${smallButton(n?'onboarding-prev':'onboarding-skip',n?'Назад':'Пропустить')}
+        ${smallButton(last?'onboarding-finish':'onboarding-next',last?(!state.authed&&!state.guest?'Войти позже':'Готово'):n?'Далее':'Начать настройку')}</footer>
+      </div></div></div></section></div>`;
+    const world=overlay.querySelector('.wizard');
+    if(old)world.parentElement.classList.add('setup-next');
+    previewSetup();
+    if(same)world.classList.add('same-step');
+    world.querySelector('.world-scroll').scrollTop=scroll;
+    focusWorld(same && focus);
+  }
+
+
 
   function openOnboarding(force) {
     if (!force && state.settings.onboardingDone) return;
-    if (!overlay) return;
+    if(!overlay || (!force && overlay.children.length))return;
     onboardingStepIndex = 0;
     onboardingRender();
   }
 
   function finishOnboarding() {
     state.settings.onboardingDone = true;
-    scheduleSettingsSave();
+    app.flushSettings();
+    if(state.view==='settings')app.renderSettings();
     fadeOutOverlay();
   }
 
@@ -2953,18 +3501,24 @@
   /* Хуки и события                                                      */
   /* ------------------------------------------------------------------ */
 
+  Object.assign(state.hooks, { artistCards, openAlbum, openArtist, openPlaylist, checkAccount, playlistKey, playlistRef, mergePlaylists, trackPolicy });
   state.hooks.renderView = (name) => {
-    if (name === 'search') {
-      renderSearch();
-      renderSearchExtras();
+    if (name === 'queue' || name === 'history') {
+      view.innerHTML = name === 'queue' ? renderQueuePage() : renderHistoryPage();
       return true;
     }
-    if (['library', 'lyrics', 'together', 'stats', 'artist', 'album', 'playlist'].includes(name)) {
+    if (name === 'mix') { state.hooks.showMix(); return true; }
+    if (['artist','album','playlist','search'].includes(name) && state.authed) primeHearts();
+    if (name === 'search') {
+      renderSearch();
+      return true;
+    }
+    if (['library', 'together', 'stats', 'artist', 'album', 'playlist'].includes(name)) {
       if (name === 'library') {
+        checkAccount();
         view.innerHTML = renderLibrary();
-        if (!state.libraryLoaded) ensureLibrary().then(() => { if (state.view === 'library') renderCurrentView(); });
-      } else if (name === 'lyrics') {
-        view.innerHTML = renderLyricsPage(); loadLyrics(); syncLyrics(audio.currentTime * 1000);
+        state.hooks.compactPlaylistActions();
+        if (state.authed && !state.libraryLoaded) ensureLibrary().then(() => { if (state.view === 'library' && state.libraryLoaded) renderCurrentView(); });
       } else if (name === 'together') {
         view.innerHTML = renderTogether();
       } else if (name === 'stats') {
@@ -2979,20 +3533,20 @@
     return false;
   };
   state.hooks.afterRender = afterRender;
+  state.hooks.updateThemeConfigurator = updateThemeConfigurator;
   state.hooks.syncThemedSelect = syncThemedSelect;
   state.hooks.settingsExtra = settingsExtra;
   state.hooks.openSoundModal = openSoundModal;
   state.hooks.closeSoundModal = closeSoundModal;
   state.hooks.openAccountModal = openAccountModal;
+  state.hooks.openOnboarding=openOnboarding;
   state.hooks.afterBoot = function () {
     if (coverModeValue(state.settings.coverTheme) !== 'off' && state.current) {
       applyCoverPalette(state.current);
     }
-    setTimeout(openOnboarding, 2300);
   };
   state.hooks.syncEqPresetUI = updateSoundModalState;
   state.hooks.action = handleAction;
-  state.hooks.searchDone = searchDone;
   state.hooks.setGraphVolume = setGraphVolume;
   state.hooks.setDeckLevel = setDeckLevel;
   state.hooks.fadeDecks = fadeDecks;
@@ -3011,24 +3565,34 @@
   state.hooks.setCoverColors = setCoverColors;
   state.hooks.coverPalette = applyCoverPalette;
   state.hooks.coverPaletteToggle = () => {
+    ++paletteToken;
     lastPaletteCover = '';
     applyCoverPalette(state.current);
   };
 
+  let lastPlaybackId;
   state.hooks.trackChange = (track, playing) => {
+    const playbackId = String(track?.id ?? '');
+    const changed = playbackId !== lastPlaybackId;
+    lastPlaybackId = playbackId;
     applyCoverPalette(track);
+    if (state.offsetTrack !== track?.id) { state.offsetTrack = track?.id; state.lyricOffset = 0; }
     if (String(state.lyricsTrack || '') !== String(track && track.id || '')) {
       state.lyrics = null;
       state.lyricsTrack = null;
+      state.lyricsError = '';
+      state.geniusResults = null;
       state.geniusSong = null;
     }
     if (state.fullscreenOpen) {
       renderFullscreen();
-      renderLyricsOverlay();
-      animateFullscreenSwitch();
-      if (state.fullscreenLyrics) loadLyrics(true);
+      if (changed) {
+        renderLyricsOverlay();
+        animateFullscreenSwitch();
+      }
+      if (state.fullscreenLyrics) loadLyrics();
     }
-    if (state.view === 'lyrics') renderCurrentView();
+    if (['queue','history'].includes(state.view)) renderCurrentView();
     broadcastTogether({
       t: 'state',
       track: track ? { id: track.id, title: track.title, artist: track.artist, cover: track.cover, duration: track.duration } : null,
@@ -3036,17 +3600,11 @@
       position: audio.currentTime * 1000,
       playing,
     });
-    if (track && (state.settings.aiAutoDislike || state.settings.hideAiMusic)) {
-      checkAi(track).then((ai) => {
-        if (!ai) return;
-        if (state.settings.aiAutoDislike) toggleDislike(track);
-      }).catch(() => {});
-    }
+    if (playing && track && aiEnabled()) checkPlaying(track).catch(()=>{});
   };
 
   state.hooks.timeupdate = (position) => {
     syncLyrics(position);
-    updateWaveBars();
     if (state.fullscreenOpen) updateFullscreenProgress();
     const now = Date.now();
     if (now - state.lastTogetherSync > 2500) {
@@ -3056,16 +3614,14 @@
   };
 
   state.hooks.appearance = () => {
-    if (coverModeValue(state.settings.coverTheme) !== 'off' && state.current && !state.coverThemeColors) applyCoverPalette(state.current);
+    if (!paletteAppearanceGuard && coverModeValue(state.settings.coverTheme)!=='off' && state.current) applyCoverPalette(state.current);
     applyTranslations(document);
     syncEqVisibility();
-    if (!paletteAppearanceGuard && state.current && state.current.cover !== lastPaletteCover) {
-      applyCoverPalette(state.current);
-    }
-    $$('[data-layout]', view).forEach((input) => {
-      const layout = Object.assign({}, state.settings.playerLayout || {}, { [input.dataset.layout]: input.checked });
-      state.settings.playerLayout = layout;
-    });
+    $('.nav-item[data-view="together"]').hidden=state.settings.togetherEnabled===false;
+    document.body.classList.toggle('show-spectrum',!!state.settings.showWave);
+    document.body.dataset.spectrumMode=state.settings.visualizerMode || 'bars';
+    if (state.settings.showWave) startWaveBars();
+    else if (state.waveBars.frame) stopWaveBars();
   };
 
   view.addEventListener('click', (event) => {
@@ -3075,19 +3631,17 @@
     handleAction(target.dataset.extraAction, target);
   });
 
-  view.addEventListener('click', (event) => {
-    const line = event.target.closest('.lyric-line');
-    if (!line || line.dataset.time == null) return;
-    audio.currentTime = Number(line.dataset.time);
-    if (audio.paused) audio.play().catch(() => {});
-  });
-
   overlay.addEventListener('click', (event) => {
     const target = event.target.closest('[data-extra-action]');
     if (!target) return;
     if (target.dataset.extraAction === 'onboarding-close') {
       if (target.classList.contains('modal-backdrop') && event.target !== target) return;
       finishOnboarding();
+      return;
+    }
+    if (target.dataset.extraAction === 'close-theme-config') {
+      if (target.classList.contains('modal-backdrop') && event.target !== target) return;
+      closeThemeConfigurator();
       return;
     }
     if (target.dataset.extraAction === 'close-sound-modal') {
@@ -3148,17 +3702,6 @@
       if (state.hooks.applyEqualizerSettings) state.hooks.applyEqualizerSettings();
       if (state.hooks.saveSettingsSoon) state.hooks.saveSettingsSoon();
     }
-  });
-
-  view.addEventListener('input', (event) => {
-    const target = event.target;
-    const key = target.dataset.colorKey || target.dataset.colorAlpha;
-    if (!key) return;
-    const picker = view.querySelector('[data-color-group="themeColors"][data-color-key="' + key + '"]');
-    const alpha = view.querySelector('[data-color-alpha="' + key + '"]');
-    const label = view.querySelector('[data-color-hex="' + key + '"]');
-    if (!picker || !alpha || !label) return;
-    label.textContent = picker.value.toUpperCase() + ' · ' + clampNumber(alpha.value, 100, 0, 100) + '%';
   });
 
   view.addEventListener('change', (event) => {
@@ -3287,3 +3830,5 @@
     else wpVideo.play().catch(() => {});
   });
 })();
+
+

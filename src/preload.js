@@ -1,6 +1,6 @@
 'use strict';
 
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webFrame } = require('electron');
 
 const invoke = (channel, payload) => ipcRenderer.invoke(channel, payload);
 const listen = (channel, callback) => {
@@ -10,6 +10,11 @@ const listen = (channel, callback) => {
 };
 
 contextBridge.exposeInMainWorld('volna', {
+  setInterfaceScale(percent) {
+    if (!Number.isFinite(percent)) return;
+    const factor = Math.min(150, Math.max(80, percent)) / 100;
+    if (Math.abs(webFrame.getZoomFactor() - factor) > 0.00001) webFrame.setZoomFactor(factor);
+  },
   reportError: (payload) => ipcRenderer.send('volna:renderer-error', payload),
   getBootstrap: () => invoke('volna:get-bootstrap'),
   getSettings: () => invoke('volna:get-settings'),
@@ -32,6 +37,7 @@ contextBridge.exposeInMainWorld('volna', {
   copyText: (text) => invoke('volna:clipboard-write', text),
   fetchImageDataUrl: (url) => invoke('volna:fetch-image-data-url', url),
 
+  profilePhoto: () => invoke('volna:profile-photo'),
   authStatus: () => invoke('volna:auth-status'),
   login: () => invoke('volna:login'),
   loginDevice: () => invoke('volna:device-login'),
@@ -42,9 +48,10 @@ contextBridge.exposeInMainWorld('volna', {
 
   search: (text) => invoke('volna:search', text),
   getLikes: () => invoke('volna:get-likes'),
-  getMyWave: () => invoke('volna:get-my-wave'),
+  getMyWave: options => invoke('volna:get-my-wave', options),
+  coverOptions: id => invoke('volna:cover-options',id),
   getWaveSeed: (payload) => invoke('volna:get-wave-seed', payload),
-  getWaveMore: () => invoke('volna:get-wave-more'),
+  getWaveMore: options => invoke('volna:get-wave-more', options),
   resetWaveSession: () => invoke('volna:reset-wave-session'),
   getStream: (payload) => invoke('volna:get-stream', payload),
   download: (payload) => invoke('volna:download', payload),
@@ -56,6 +63,7 @@ contextBridge.exposeInMainWorld('volna', {
   getAlbum: (albumId) => invoke('volna:get-album', { albumId }),
   getArtist: (artistId) => invoke('volna:get-artist', { artistId }),
   getSimilarTracks: (trackId) => invoke('volna:get-similar-tracks', { trackId }),
+  getSaved: kind => invoke('volna:get-saved', { kind }),
   getLibrary: () => invoke('volna:get-library'),
   setLike: (payload) => invoke('volna:set-like', payload),
   setCollectionLike: (payload) => invoke('volna:set-collection-like', payload),
@@ -111,6 +119,8 @@ contextBridge.exposeInMainWorld('volna', {
   onAuthChanged: (callback) => listen('volna:auth-changed', callback),
   onDeviceCode: (callback) => listen('volna:device-code', callback),
   onWindowState: (callback) => listen('volna:window-state', callback),
+  configureHotkeys: patch => invoke('volna:configure-hotkeys',patch),
+  hotkeyStatus: () => invoke('volna:hotkey-status'),
   onHotkey: (callback) => listen('volna:hotkey', callback),
   onTogetherStatus: (callback) => listen('volna:together-status', callback),
   onTogetherMessage: (callback) => listen('volna:together-message', callback),

@@ -1,45 +1,97 @@
-# meoWWave
+<p align="center">
+  <a href="https://github.com/Weeexzzz/meoWWave/releases/tag/v2.0.0"><img src="docs/iris/hero.png" width="100%" alt="meoWWave — неофициальный плеер Яндекс Музыки для Windows x64"></a>
+</p>
 
-Отдельный десктопный музыкальный плеер для Windows с собственной чёрно-белой эстетикой, вдохновлённый Яндекс Музыкой. Не является patched-версией официального приложения и не изменяет установленную Яндекс Музыку. Разработчик: weeexzzz.
+<p align="center">
+  <a href="https://github.com/Weeexzzz/meoWWave/releases/download/v2.0.0/meoWWave-Setup-2.0.0.exe"><img src="docs/iris/setup.png" width="31%" alt="Установить meoWWave 2.0.0 для Windows x64"></a>
+  &nbsp;
+  <a href="https://github.com/Weeexzzz/meoWWave/releases/download/v2.0.0/meoWWave-2.0.0.zip"><img src="docs/iris/zip.png" width="31%" alt="Скачать портативную версию 2.0.0 в ZIP"></a>
+  &nbsp;
+  <a href="https://github.com/Weeexzzz/meoWWave/releases/tag/v2.0.0"><img src="docs/iris/updates.png" width="31%" alt="Что нового в 2.0.0"></a>
+</p>
 
-## Возможности
+<p align="center">
+  <a href="https://github.com/Weeexzzz/meoWWave/releases/latest"><img alt="Версия" height="25" src="https://img.shields.io/github/v/release/Weeexzzz/meoWWave?style=flat-square&amp;label=%D0%92%D0%B5%D1%80%D1%81%D0%B8%D1%8F&amp;labelColor=1a1e35&amp;color=a4adff"></a>
+  &nbsp;
+  <a href="https://github.com/Weeexzzz/meoWWave/releases"><img alt="Всего скачиваний" height="25" src="https://img.shields.io/github/downloads/Weeexzzz/meoWWave/total?style=flat-square&amp;label=%D0%92%D1%81%D0%B5%D0%B3%D0%BE%20%D1%81%D0%BA%D0%B0%D1%87%D0%B8%D0%B2%D0%B0%D0%BD%D0%B8%D0%B9&amp;labelColor=1a1e35&amp;color=a4adff"></a>
+  &nbsp;
+  <a href="https://github.com/Weeexzzz/meoWWave/blob/main/LICENSE"><img alt="Лицензия" height="25" src="https://img.shields.io/github/license/Weeexzzz/meoWWave?style=flat-square&amp;label=%D0%9B%D0%B8%D1%86%D0%B5%D0%BD%D0%B7%D0%B8%D1%8F&amp;labelColor=1a1e35&amp;color=a4adff"></a>
+</p>
 
-- Поиск и воспроизведение через официальные API Яндекс Музыки.
-- Вход по коду устройства или OAuth-токену; гостевой режим доступен для поиска и превью. Полные треки требуют аккаунта Яндекса.
-- «Моя волна» с автоматическим догрузом очереди, без лишних повторов и зависаний.
-- Shuffle, три режима повтора, кроссфейд, обрезка тишины, скорость, таймер сна и 10-полосный эквалайзер.
-- Восстановление очереди, трека и позиции после перезапуска.
-- Библиотека: лайки, дизлайки, плейлисты, скрытые плейлисты, офлайн-поиск, альбомы и страницы исполнителей.
-- Синхронные тексты песен из Яндекса / LRCLIB / Genius с кликом по строке для перемотки.
-- Обход цензуры и отдельная метка цензуры, скрытие AI-треков с опциональным автодизлайком.
-- Свои обои с независимым растяжением по X/Y, стекло, темы с пресетами и палитрой обложки, свой шрифт, гибкие настройки текста и свой файл перевода интерфейса.
-- Полноэкранный плеер с размытием обоев и двухэтапным переходом к тексту. Полноэкранный визуализатор и мини-плеер убраны намеренно.
-- Совместное прослушивание, Discord Rich Presence, глобальные горячие клавиши и проверка обновлений GitHub Release.
+**meoWWave** — отдельное приложение для Windows. Войди в Яндекс, открой свою коллекцию и выбери, с чего начать — с любимого трека, свежего микса или «Моей волны». Официальное приложение менять не нужно.
 
-## Быстрый запуск из исходников
+<p align="center">
+  <a href="https://github.com/Weeexzzz/meoWWave#readme"><img src="docs/iris/preview.gif" width="100%" alt="Меню, вращение обложек и виниловый проигрыватель в meoWWave"></a>
+</p>
 
-Нужны Node.js 20+ и npm.
+## Что послушать
+
+**Моя волна.** Выбери жанр и настрой баланс знакомой музыки и открытий. Если зацепила конкретная песня, нажми на неё правой кнопкой и выбери «Волна по треку». Чтобы вернуться к обычной волне, закрой подсказку на главной.
+
+**Персональные миксы.** Подборки по настроению обновляются каждые 12 часов. Внутри — треки из «Любимого» вперемешку с новыми.
+
+**Коллекция.** Любимые треки, плейлисты, альбомы и исполнители доступны из бокового меню. В профиле можно посмотреть статистику прослушиваний.
+
+## Как настроить плеер
+
+<details>
+<summary><strong>Оформление и снимок главной страницы</strong></summary>
+
+Выбери цветовой пресет или включи тему по обложке. При смене песни интерфейс подхватит её оттенки. Отдельно можно выбрать обои, шрифт, вращение и одну из 13 форм обложки.
+
+![Главная страница с темой по обложке и миксами](docs/iris/home.png)
+
+</details>
+
+<details>
+<summary><strong>Полноэкранный режим и звук</strong></summary>
+
+Нажми на обложку в нижней панели. В полноэкранном режиме открой список видов и выбери обложку, винил, DJ-винил, кассету, катушки или CD. Трёхмерную модель можно повернуть мышью. Для песен с синхронным текстом нажатие на строку перематывает трек.
+
+В разделе «Звук и эквалайзер» доступны 10 полос, пресеты, скорость воспроизведения, кроссфейд и таймер сна.
+
+</details>
+
+<details>
+<summary><strong>Горячие клавиши</strong></summary>
+
+| Действие | По умолчанию |
+| --- | --- |
+| Играть или поставить на паузу | <kbd>Пробел</kbd> |
+| Открыть поиск | <kbd>Ctrl</kbd> + <kbd>K</kbd> |
+| Предыдущий или следующий трек | <kbd>Ctrl</kbd> + <kbd>←</kbd> или <kbd>→</kbd> |
+| Перемотать на 10 секунд | <kbd>←</kbd> или <kbd>→</kbd> |
+| Выключить звук | <kbd>M</kbd> |
+
+Изменить сочетания можно в разделе «Горячие клавиши» в настройках.
+
+</details>
+
+## Установка на Windows x64
+
+1. Скачай [установщик EXE](https://github.com/Weeexzzz/meoWWave/releases/download/v2.0.0/meoWWave-Setup-2.0.0.exe) и запусти его. Для запуска без установки [скачай ZIP](https://github.com/Weeexzzz/meoWWave/releases/download/v2.0.0/meoWWave-2.0.0.zip), распакуй целиком и открой `meoWWave.exe`.
+2. Войди через Яндекс и пройди начальную настройку. Доступ к полным трекам зависит от аккаунта и подписки.
+3. При обновлении закрой старую версию. Настройки хранятся отдельно в `%APPDATA%\meoWWave`.
+
+Сборка без цифровой подписи. [Контрольные суммы SHA-256](docs/iris/SHA256SUMS.txt) · [Все версии](https://github.com/Weeexzzz/meoWWave/releases) · [Сообщить об ошибке](https://github.com/Weeexzzz/meoWWave/issues/new)
+
+<details>
+<summary><strong>Запуск из исходников</strong></summary>
+
+Понадобятся Git, Node.js и npm. В PowerShell выполни
 
 ```powershell
-npm install
-npm start
+git clone https://github.com/Weeexzzz/meoWWave.git
+Set-Location meoWWave
+npx --yes electron@32.3.3 ./src
 ```
 
-Приложение сохраняет настройки и токен в `%APPDATA%\VolnaMusic`, а не в профиле Яндекс Музыки.
+Для сборки под Windows x64 запусти `.\build.ps1`. Результат появится в папке `dist`.
 
-## Готовые сборки
-
-Готовые бинарники лежат в [Releases](https://github.com/Weeexzzz/Yandex-Music-Test/releases/tag/v1.0.0):
-
-- `meoWWave-Setup-1.0.0.exe` — NSIS-установщик, x64.
-- `meoWWave-1.0.0.zip` — портативная версия, распакуйте и запустите `meoWWave.exe`.
-
-Инсталлятор не подписан сертификатом, поэтому Windows может показать предупреждение SmartScreen.
-
-## Сборка standalone-версии
-
-Скрипты сборки лежат в `tools/`. Они ожидают распакованный Electron 32.3.3 в `_work/electron-dist` рядом с исходной рабочей папкой. См. `tools/build-standalone.js` и `tools/builder-config.yml`.
+</details>
 
 ## Лицензия
 
-MIT. См. `LICENSE`.
+Код meoWWave распространяется по [лицензии MIT](LICENSE). У [Three.js](src/assets/vinyl/LICENSE.txt) и шрифта [Arco](src/assets/Arco-OFL.txt) свои лицензии. Проект не связан с Яндексом. Права на музыку, обложки и товарные знаки принадлежат их владельцам.
+
+[Weeexzzz](https://github.com/Weeexzzz) · [Предложить идею](https://github.com/Weeexzzz/meoWWave/issues/new)
